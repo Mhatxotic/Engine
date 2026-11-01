@@ -12,9 +12,10 @@
 namespace ICollector {                 // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICVarDef::P;           using namespace IError::P;
-using namespace IHelper::P;            using namespace ILog::P;
-using namespace IMutex::P;             using namespace IName::P;
-using namespace ISerial::P;            using namespace IStd::P;
+using namespace IHelper::P;            using namespace ILockable::P;
+using namespace ILog::P;               using namespace IMutex::P;
+using namespace IName::P;              using namespace ISerial::P;
+using namespace IStd::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* == Static class try/catch helpers ======================================= **
@@ -30,6 +31,8 @@ namespace P {                          // Start of public module namespace
                        in,             /* Alias of container iter type      */\
                        cn,             /* Alias of cont const iter type     */\
                        h,              /* CLHelper or CLHelperAsync         */\
+                       bt,             /* Alias helper base type            */\
+                       lt,             /* Alias helper lock type            */\
                        hn,             /* Alias of complete helper type     */\
                        s,              /* CLHelperSafe or CLHelperUnsafe    */\
                        x,              /* Extra class body arguments (no ,) */\
@@ -38,29 +41,37 @@ namespace P {                          // Start of public module namespace
   using ln = l<m*>;                    /* Create container type alias       */\
   using in = ln::iterator;             /* Create iterator type alias        */\
   using cn = ln::const_iterator;       /* Create const iterator type alias  */\
-  using hn = h<m,s<m,ln,in>,ln,in>;    /* Create alias for collector type   */\
-  class p;                             /* Collector class prototype         */\
-  static p*c ## p = nullptr;           /* Address to global collector class */\
-  class p :                            /* Begin collector object class      */\
-    public LuaIdent,                   /* Name of object for Lua            */\
-    public hn                          /* Derived by our collector class    */\
+  using bt = CLHelperBase<ln>;         /* Create alias for base type        */\
+  using lt = s<bt>;                    /* Create alias for lock type        */\
+  using hn = h<lt>;                    /* Create alias for collector type   */\
+  struct p;                            /* Collector class prototype         */\
+  static p *c##p = nullptr;            /* Address to global collector class */\
+  struct p :                           /* The collector class body begins   */\
+    private GCHelper<p>, LuaIdent, hn  /* Global ptr, Lua name, CLHelper    */\
     __VA_ARGS__                        /* Any other custom class derives    */\
   { protected: p();                    /* Constructor prototype             */\
     ~p() noexcept(false);              /* Destructor prototype              */\
-    public: x                          /* Any extra variables? (no comma!)  */
+    public: using MemberType = m;      /* Collector member type             */\
+    using BaseType           = bt;     /* Collector helper base type        */\
+    using HelperLockType     = lt;     /* Collector helper lock type        */\
+    using HelperType         = hn;     /* Collector helper type             */\
+    using ListType           = ln;     /* Collector list type               */\
+    using IteratorType       = in;     /* Collector iterator type           */\
+    using ConstIteratorType  = cn;     /* Collector const iterator type     */\
+    x                                  /* Any extra variables? (no comma!)  */
 /* -- Collector header that lets you use a custom container ---------------- */
 #define CTOR_HDR_CUSTCTR(p,m,l,h,s,x,...) \
-  CTOR_HDR_BEGIN(p,m,l,p ## Ctr,p ## It,p ## ItConst,h,p ## Helper,\
-    s,x,## __VA_ARGS__)
+  CTOR_HDR_BEGIN(p,m,l,p##Ctr,p##It,p##ItConst,h,p##Base,h##Lock,\
+    p##Helper,s,x,##__VA_ARGS__)
 /* -- Collector header that assumes STL list for the container type -------- */
 #define CTOR_HDR_DEFCTR(p,m,h,s,x,...) \
-  CTOR_HDR_CUSTCTR(p,m,StdList,h,s,x,## __VA_ARGS__)
+  CTOR_HDR_CUSTCTR(p,m,StdList,h,s,x,##__VA_ARGS__)
 /* -- Collector footer that creates the global class pointer init in core -- */
 #define CTOR_HDR_END };
 /* -- Build a collector class with base classes and body ------------------- */
 #define CTOR_BEGIN(p,m,s,x,...) \
   CTOR_HDR_DEFCTR(p,m,CLHelper,        /* Insert standard header            */\
-    s,x,## __VA_ARGS__)                /*   with body and custom derives    */\
+    s,x,##__VA_ARGS__)                 /*   with body and custom derives    */\
   CTOR_HDR_END                         /* Insert standard footer             */
 /* -- Build a collector class body with a fully custom body ---------------- */
 #define CTOR_BEGIN_NOBASE(p,m,s,...) \
@@ -76,18 +87,18 @@ namespace P {                          // Start of public module namespace
   CTOR_HDR_END                         /* Insert standard footer             */
 /* -- Thread safe collector with user-defined variables or classes --------- */
 #define CTOR_BEGIN_ASYNC(p,m,h,x,...) \
-  CTOR_HDR_DEFCTR(p,m,CLHelperAsync,h,x,## __VA_ARGS__) \
+  CTOR_HDR_DEFCTR(p,m,CLHelperAsync,h,x,##__VA_ARGS__) \
   CTOR_HDR_END
 /* -- Tailing collector class macro with init and deinit calls ------------- */
 #define CTOR_END_EX(p,                 /* The parent (collector) class type */\
                     m,                 /* The child (member) class type     */\
                     e,                 /* Lua class id enum (luadef.hpp)    */\
                     i,                 /* Constructor initialisation code   */\
-                    d,                 /* Destructor de-initialisation code */\
+                    d,                 /* Destructor deinitialisation code  */\
                     ...)               /* Constructor initialisers code     */\
   DTORHELPER(p::~p, if(IHDeInitialise()){d;} ) \
-  p::p() : LuaIdent{#m, LMT_ ## e}, __VA_ARGS__ \
-    { c ## p=this; IHInitialise(); i; }
+  p::p() : GCHelper{this,&c##p}, LuaIdent{#m,LMT_##e}, __VA_ARGS__ \
+    { IHInitialise(); i; }
 /* -- Tailing collector class macro that inits a collector helper ---------- */
 #define CTOR_END(p,m,c,i,d,...) \
   CTOR_END_EX(p,m,c,i,d,CLHelper{STR(p)} __VA_ARGS__)
@@ -95,24 +106,23 @@ namespace P {                          // Start of public module namespace
 #define CTOR_END_NOINITS(p,m,c) CTOR_END(p,m,c,,,)
 /* -- Tailing async collector class macro with init and deinit calls ------- */
 #define CTOR_END_ASYNC(p,m,c,e,i,d,...)  /* 'e' is the EvtMain event id     */\
-  CTOR_END_EX(p,m,c,i,d,CLHelperAsync{STR(p), EMC_MP_ ## e} __VA_ARGS__);
+  CTOR_END_EX(p,m,c,i,d,CLHelperAsync{STR(p), EMC_MP_##e} __VA_ARGS__);
 /* -- Tailing async collector class macro with no init nor deinit calls ---- */
 #define CTOR_END_ASYNC_NOFUNCS(p,m,c,e,...) \
-  CTOR_END_ASYNC(p,m,c,e,,,,## __VA_ARGS__)
+  CTOR_END_ASYNC(p,m,c,e,,,,##__VA_ARGS__)
 /* -- Start building a member class for a collector ------------------------ */
 #define CTOR_MEM_BEGIN_EX(p,           /* The collector type                */\
                           m,           /* The member type                   */\
-                          i,           /* The iterator type                 */\
                           s,           /* ICHelperSafe or ICHelperUnsafe    */\
                           n,           /* The completed helper type alias   */\
                           ...)         /* Extra arguments                   */\
-  using n = ICHelper<p,m,s<p,m,i>,i>;  /* Make an alias for the locktype    */\
+  using n = ICHelper<s<p>>;            /* Make an alias for the locktype    */\
   class m : public n                   /* Begin the member class            */\
     __VA_ARGS__                        /* Add extra arguments if needed      */
 /* -- Start building a member class for a collector ------------------------ */
 #define CTOR_MEM_BEGIN(p,m,s,...) \
-  CTOR_MEM_BEGIN_EX(p,m,p ## It,s,ICHelper ## m,## __VA_ARGS__)
-/* -- Start building a member class for a collector ------------------------ */
+  CTOR_MEM_BEGIN_EX(p,m,s,ICHelper##m,##__VA_ARGS__)
+/* -- Same as above but adds a serial counter class ------------------------ */
 #define CTOR_MEM_BEGIN_CSLAVE(p,m,s) \
   CTOR_MEM_BEGIN(p,m,s,,public SerialSlave<>)
 /* -- All in one collector and member builder ------------------------------ */
@@ -120,16 +130,15 @@ namespace P {                          // Start of public module namespace
   CTOR_BEGIN_NOBB(p,m,h)               /* Start building collector class    */\
   CTOR_MEM_BEGIN_CSLAVE(p,m,s)         /* Start building member class        */
 /* -- Start building a member class for a collector ------------------------ */
-#define CTOR_MEM_BEGIN_ASYNC_EX(p,m,i,s,n,a,...) \
-  using n = ICHelper<p,m,s<p,m,i>,i>;  /* Create alias for locktype class   */\
-  using a = AsyncLoader<m,n>;          /* Create alias for loader class     */\
+#define CTOR_MEM_BEGIN_ASYNC_EX(p,m,s,n,a,...) \
+  using n = ICHelper<s<p>>;            /* Create alias for locktype class   */\
+  using a = AsyncLoader<n>;            /* Create alias for loader class     */\
   class m : public n                   /* Begin the member class            */\
     __VA_ARGS__                        /* Add extra arguments if needed      */
 /* -- Start building a member class for a collector ------------------------ */
 #define CTOR_MEM_BEGIN_ASYNC(p,m,s,...) \
-  CTOR_MEM_BEGIN_ASYNC_EX(p,m,p ## It,s,ICHelper ## m, \
-    AsyncLoader ## m,## __VA_ARGS__)
-/* -- Start building a member class for a collector ------------------------ */
+  CTOR_MEM_BEGIN_ASYNC_EX(p,m,s,ICHelper##m,AsyncLoader##m,##__VA_ARGS__)
+/* -- Same as above but adds a serial counter class ------------------------ */
 #define CTOR_MEM_BEGIN_ASYNC_CSLAVE(p,m,s) \
   CTOR_MEM_BEGIN_ASYNC(p,m,s,,         /* Use expanded macro                */\
     public SerialSlave<>)              /* Counter id slave class             */
@@ -142,16 +151,21 @@ namespace P {                          // Start of public module namespace
 ** ## Derive this class into the main class to allow collection of child  ## **
 ** ## classes.                                                            ## **
 ** ######################################################################### **
-** ------------------------------------------------------------------------- */
-template<class MemberType, class ListType, class IteratorType>
-class CLHelperBase :
+** -- Template types ------------------------------------------------------- */
+template<class CollectorListType>
+/* -- Class body ----------------------------------------------------------- */
+struct CLHelperBase :                  // Members initially public
   /* -- Base classes ------------------------------------------------------- */
-  public SerialMaster<>,               // Counter master class
-  public ListType,                     // The list of members
-  public InitHelper                    // Initialisation helper
-{ /* -- Private variables -------------------------------------------------- */
+  SerialMaster<>,                      // Counter master class
+  CollectorListType,                   // The list of members
+  InitHelper                           // Initialisation helper
+{ /* -- Public typedefs ---------------------------------------------------- */
+  using ListType     = CollectorListType;
+  using MemberType   = StdRemovePointer<typename ListType::value_type>;
+  using IteratorType = ListType::iterator;
+  /* -- Private variables ----------------------------------------- */ private:
   size_t           stMaximum;          // Maximum children allowed
-  /* -- Return last item in the list ------------------------------- */ public:
+  /* -- Return last item in the list ---------------------------- */ protected:
   IteratorType CLBaseGetLastItemUnsafe() { return this->end(); }
   /* -- Return if collector is empty --------------------------------------- */
   bool CLBaseIsEmptyUnsafe() const { return this->empty(); }
@@ -186,8 +200,10 @@ class CLHelperBase :
       NameGet());
   }
   /* -- Constructor -------------------------------------------------------- */
-  explicit CLHelperBase(const StdStringView &ssvName) :
-    /* -- Initialisers ----------------------------------------------------- */
+  explicit CLHelperBase(
+    /* -- Parameters ------------------------------------------------------- */
+    const StdStringView &ssvName       // The name to call the lock
+    ): /* -- Initialisers -------------------------------------------------- */
     InitHelper{ ssvName },             // Set initialisation helper name
     stMaximum(StdMaxSizeT)             // Initialise maximum objects
     /* -- No code ---------------------------------------------------------- */
@@ -196,13 +212,19 @@ class CLHelperBase :
   CVarReturn CLBaseSetLimitUnsafe(const size_t stLimit)
     { return CVarSimpleSetInt(stMaximum, stLimit); }
 };/* ----------------------------------------------------- Collector::End -- */
-template<class MemberType, class ListType, class IteratorType,
-         class BaseType = CLHelperBase<MemberType, ListType, IteratorType>>
-class CLHelperSafe :
+/* -- Safe collector access with mutex locking ----------------------------- */
+template<class CLHelperBaseType>       // The base CLHelper class type
+/* -- Class body ----------------------------------------------------------- */
+struct CLHelperSafe :
   /* -- Base classes ------------------------------------------------------- */
-  public BaseType,                     // The collector base type
+  public CLHelperBaseType,             // The collector base type
   public MutexLock                     // Mutex helper
-{ /* -- Lock the mutex and return if empty ---------------------- */ protected:
+{ /* -- Public typedefs ---------------------------------------------------- */
+  using BaseType     = CLHelperBaseType;
+  using ListType     = BaseType::ListType;
+  using MemberType   = BaseType::MemberType;
+  using IteratorType = BaseType::IteratorType;
+  /* -- Lock the mutex and return if empty ---------------------- */ protected:
   bool CLEmpty()
     { return MutexCall([this](){ return this->CLBaseIsEmptyUnsafe(); }); }
   /* -- Lock the mutex and check size -------------------------------------- */
@@ -219,10 +241,16 @@ class CLHelperSafe :
   IteratorType CLErase(IteratorType &itObj)
     { return MutexCall([this, &itObj](){
         return this->CLBaseEraseUnsafe(itObj);}); }
+  /* -- Wait for async operations ------------------------------------------ */
+  void CLWaitAsync()
+    { return MutexCall([this](){
+        for(MemberType*const cChild : *this) cChild->AsyncWait(); }); }
   /* -- Constructor -------------------------------------------------------- */
-  explicit CLHelperSafe(const char*const cpT) :
-    /* -- Initialisers ----------------------------------------------------- */
-    BaseType{ cpT }                    // Initialise base type with name
+  explicit CLHelperSafe(
+    /* -- Parameters ------------------------------------------------------- */
+    const StdStringView &ssvName       // The name to call the lock
+    ): /* -- Initialisers -------------------------------------------------- */
+    CLHelperBaseType{ ssvName }        // Initialise base type with name
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Lock the mutex and return the removed iterator --------------------- */
@@ -230,12 +258,18 @@ class CLHelperSafe :
     { return MutexCall([this, stLimit](){
         return this->CLBaseSetLimitUnsafe(stLimit);}); }
 };/* ----------------------------------------------------------------------- */
-template<class MemberType, class ListType, class IteratorType,
-         class BaseType = CLHelperBase<MemberType, ListType, IteratorType>>
-class CLHelperUnsafe :                 // Members initially private
+/* -- Unsafe collector access with no locking ------------------------------ */
+template<class CLHelperBaseType>       // The base CLHelper class type
+/* -- Class body ----------------------------------------------------------- */
+struct CLHelperUnsafe :                // Members initially private
   /* -- Base classes ------------------------------------------------------- */
-  public BaseType                      // The collector base type
-{ /* -- Return if collector is empty ---------------------------- */ protected:
+  public CLHelperBaseType              // The collector base type
+{ /* -- Public typedefs ---------------------------------------------------- */
+  using BaseType     = CLHelperBaseType;
+  using ListType     = BaseType::ListType;
+  using MemberType   = BaseType::MemberType;
+  using IteratorType = BaseType::IteratorType;
+  /* -- Return if collector is empty ---------------------------- */ protected:
   bool CLEmpty() { return this->CLBaseIsEmptyUnsafe(); }
   /* -- Check for overflow ------------------------------------------------- */
   void CLCheck() { this->CLBaseCheckUnsafe(); }
@@ -246,21 +280,32 @@ class CLHelperUnsafe :                 // Members initially private
     { return this->CLBaseAddUnsafe(mtObj); }
   IteratorType CLErase(IteratorType &itObj)
     { return this->CLBaseEraseUnsafe(itObj); }
+  /* -- Wait for async operations ------------------------------------------ */
+  static void CLWaitAsync() {}
   /* -- Constructor -------------------------------------------------------- */
-  explicit CLHelperUnsafe(const char*const cpT) :
-    /* -- Initialisers ----------------------------------------------------- */
-    BaseType{ cpT }                    // Initialise base type with name
+  explicit CLHelperUnsafe(
+    /* -- Parameters ------------------------------------------------------- */
+    const StdStringView &ssvName       // The name to call the lock
+    ): /* -- Initialisers -------------------------------------------------- */
+    CLHelperBaseType{ ssvName }        // Initialise base type with name
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Set maximum objects ------------------------------------------------ */
   CVarReturn CLSetLimit(const size_t stLimit)
     { return this->CLBaseSetLimitUnsafe(stLimit); }
 };/* ----------------------------------------------------------------------- */
-template<class MemberType, class LockType, class ListType, class IteratorType>
+/* -- Collector helper class ----------------------------------------------- */
+template<class CLHelperLockType>       // The access locking type
+/* -- Class body ----------------------------------------------------------- */
 struct CLHelper :                      // Members initially public
   /* -- Base classes ------------------------------------------------------- */
-  public LockType                      // CLHelperSafe or CLHelperUnsafe
-{ /* -- Return last item in list ------------------------------------------- */
+  public CLHelperLockType              // CLHelperSafe or CLHelperUnsafe
+{ /* -- Public typedefs ---------------------------------------------------- */
+  using HelperType   = CLHelper;
+  using LockType     = CLHelperLockType;
+  using MemberType   = typename LockType::MemberType;
+  using IteratorType = typename LockType::IteratorType;
+  /* -- Return last item in list ------------------------------------------- */
   IteratorType CollectorGetLastItemUnsafe()
     { return this->CLBaseGetLastItemUnsafe(); }
   /* -- Destory all members ------------------------------------------------ */
@@ -284,10 +329,15 @@ struct CLHelper :                      // Members initially public
     { return this->CLAdd(mtObj); }
   IteratorType CollectorErase(IteratorType &itObj)
     { return this->CLErase(itObj); }
+  /* -- Wait for asynchronous operations ----------------------------------- */
+  void CollectorWaitAsync()            // cppcheck-suppress functionStatic
+    { this->CLWaitAsync(); }
   /* -- Constructor -------------------------------------------------------- */
-  explicit CLHelper(const char*const cpT) :
-    /* -- Initialisers ----------------------------------------------------- */
-    LockType{ cpT }                    // Initialise lock type with name
+  explicit CLHelper(
+    /* -- Parameters ------------------------------------------------------- */
+    const StdStringView &ssvName       // The name to call the lock
+    ): /* -- Initialisers -------------------------------------------------- */
+    CLHelperLockType{ ssvName }        // Initialise lock type with name
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Destructor --------------------------------------------------------- */
@@ -302,28 +352,39 @@ struct CLHelper :                      // Members initially public
 ** ## register and unregister themselves in the collector and other       ## **
 ** ## neat things.                                                        ## **
 ** ######################################################################### **
-** == Parent class helper ================================================== */
-template<class CollectorType, class MemberType, class IteratorType>
+** -- Template types ------------------------------------------------------- */
+template<class CollectorType>          // The parent collector type
+/* -- Class body ----------------------------------------------------------- */
 struct ICHelperBase                    // Members initially public
-{ /* -- Swap registration with another class ------------------------------- */
-  CollectorType*const cParent;         // Parent class of this object
+{ /* -- Public typedefs ---------------------------------------------------- */
+  using BaseType     = ICHelperBase;
+  using ParentType   = CollectorType;
+  using MemberType   = ParentType::MemberType;
+  using IteratorType = ParentType::IteratorType;
+  /* -- Private variables ----------------------------------------- */ private:
+  IteratorType     cIterator;          // Iterator to this object in parent
+  /* -- Parent collector class ---------------------------------- */ protected:
+  ParentType      &ctParent;           // Reference to collector class
   /* -- Gets a reference to the object contained in the iterator ----------- */
   constexpr static auto &ICHelperItAddr(const IteratorType &cIt)
     { return *StdAddressOf(*cIt); }
-  /* -- Protected variables ------------------------------------- */ protected:
-  IteratorType     cIterator;          // Iterator to this object in parent
+  /* -- Returns if the item is registered already -------------------------- */
+  bool ICHelperBaseIsUnregistered() const
+    { return cIterator == ctParent.CollectorGetLastItemUnsafe(); }
+  bool ICHelperBaseIsRegistered() const
+    { return !ICHelperBaseIsUnregistered(); }
   /* -- Add from collector with set parent --------------------------------- */
   void ICHelperBaseRegister()
   { // Return if already registered else check count and add to collector
-    if(cIterator != cParent->CollectorGetLastItemUnsafe()) return;
-    cParent->CollectorCheckUnsafe();
-    cIterator = cParent->CollectorAddUnsafe(static_cast<MemberType*>(this));
+    if(ICHelperBaseIsRegistered()) return;
+    ctParent.CollectorCheckUnsafe();
+    cIterator = ctParent.CollectorAddUnsafe(static_cast<MemberType*>(this));
   }
   /* -- Erase from collector with set parent ------------------------------- */
   void ICHelperBaseUnregister()
   { // Return if not registered otherwise unregister from collector
-    if(cIterator == cParent->CollectorGetLastItemUnsafe()) return;
-    cIterator = cParent->CollectorEraseUnsafe(cIterator);
+    if(ICHelperBaseIsUnregistered()) return;
+    cIterator = ctParent.CollectorEraseUnsafe(cIterator);
   }
   /* -- Initialisation helpers on construction ----------------------------- */
   static IteratorType
@@ -331,7 +392,11 @@ struct ICHelperBase                    // Members initially public
       { return ctPtr->CollectorAddUnsafe(mtPtr); }
   static IteratorType ICHelperBaseInit(CollectorType*const ctPtr)
     { return ctPtr->CollectorGetLastItemUnsafe(); }
-   /* -- Swap registration ------------------------------------------------- */
+  /* -- Register if other collector is registered -------------------------- */
+  void ICHelperBaseCopyRegistration(const MemberType &mtObj)
+    { if(mtObj.ICHelperBaseIsRegistered()) ICHelperBaseRegister();
+      else ICHelperBaseUnregister(); }
+  /* -- Swap registration -------------------------------------------------- */
   // We ideally want to just replace the pointers in the iterator without
   // actually disturbing any actual iterators because it will be much faster
   // than just erasing the iterator and readding it! We unfortunately cannot
@@ -340,10 +405,10 @@ struct ICHelperBase                    // Members initially public
   { // Convert to non-const
     MemberType &mtObjRef = const_cast<MemberType&>(mtObj);
     // If this class is registered?
-    if(cIterator != this->cParent->CollectorGetLastItemUnsafe())
+    if(ICHelperBaseIsRegistered())
     { // If other is registered? Nothing needs swapping because both iterators
       // are already in the collector list
-      if(mtObjRef.cIterator != this->cParent->CollectorGetLastItemUnsafe())
+      if(mtObjRef.ICHelperBaseIsRegistered())
       { // Just swap iterators and pointers to the members
         StdSwap(cIterator, mtObjRef.cIterator);
         StdSwap(ICHelperItAddr(cIterator), ICHelperItAddr(mtObjRef.cIterator));
@@ -357,12 +422,11 @@ struct ICHelperBase                    // Members initially public
       // is now registered, and not this.
       ICHelperItAddr(mtObjRef.cIterator) = &mtObjRef;
       // We are now unregistered
-      cIterator = this->cParent->CollectorGetLastItemUnsafe();
+      cIterator = ctParent.CollectorGetLastItemUnsafe();
       // Done
       return;
     } // This isn't registered and if other isn't too, just return
-    else if(mtObjRef.cIterator ==
-      this->cParent->CollectorGetLastItemUnsafe()) return;
+    else if(mtObjRef.ICHelperBaseIsUnregistered()) return;
     // Copy other iterator over this iterator because we are using the same
     // physical position in the collector list...
     cIterator = mtObjRef.cIterator;
@@ -371,16 +435,19 @@ struct ICHelperBase                    // Members initially public
     ICHelperItAddr(cIterator) = static_cast<MemberType*>(this);
     // Other member no longer registered. Any use of the iterator in the other
     // class is now undefined behaviour.
-    mtObjRef.cIterator = this->cParent->CollectorGetLastItemUnsafe();
+    mtObjRef.cIterator = ctParent.CollectorGetLastItemUnsafe();
   }
   /* ----------------------------------------------------------------------- */
-  explicit ICHelperBase(CollectorType*const ctPtr, IteratorType &&itObj) :
-    /* -- Initialisers ----------------------------------------------------- */
-    cParent{ ctPtr },                  // Initialise pointer to collector class
-    cIterator{ StdMove(itObj) }        // Initialise iterator
+  explicit ICHelperBase(
+    /* -- Parameters ------------------------------------------------------- */
+    ParentType*const ctPtr,            // Pointer to collector class
+    IteratorType &&itObj               // The iterator to initialise with
+    ): /* -- Initialisers -------------------------------------------------- */
+    cIterator{ StdMove(itObj) },       // Initialise iterator
+    ctParent{ *ctPtr }                 // Initialise pointer to collector class
     /* -- No code ---------------------------------------------------------- */
     {}
-};/* ----------------------------------------------------------------------- */
+};
 /* == Collector class helper WITH locks ==================================== **
 ** ######################################################################### **
 ** ## Derive this class into the IcHelper (main collector) class to make  ## **
@@ -388,13 +455,18 @@ struct ICHelperBase                    // Members initially public
 ** ## objects need this because the list can be accessed and manipulated  ## **
 ** ## in the audio processing thread.                                     ## **
 ** ######################################################################### **
-** ------------------------------------------------------------------------- */
-template<class CollectorType, class MemberType, class IteratorType,
-  class BaseType = ICHelperBase<CollectorType, MemberType, IteratorType>>
-class ICHelperSafe :                   // Members initially private
+** -- Template types ------------------------------------------------------- */
+template<class CollectorType>          // The parent collector type
+/* -- Class body ----------------------------------------------------------- */
+struct ICHelperSafe :                  // Members initially public
   /* -- Base classes ------------------------------------------------------- */
-  public BaseType                      // ICHelper base class
-{ /* -- Initialise registered entry with synchronisation ------------------- */
+  ICHelperBase<CollectorType>          // Base type
+{ /* -- Public typedefs ---------------------------------------------------- */
+  using BaseType     = typename ICHelperSafe::BaseType;
+  using ParentType   = typename ICHelperSafe::ParentType;
+  using MemberType   = ParentType::MemberType;
+  using IteratorType = ParentType::IteratorType;
+  /* -- Initialise registered entry with synchronisation -------- */ protected:
   IteratorType ICHelperInit(CollectorType*const ctPtr,
     MemberType*const mtPtr) const
       { return ctPtr->MutexCall([this, ctPtr, mtPtr](){
@@ -403,22 +475,37 @@ class ICHelperSafe :                   // Members initially private
   IteratorType ICHelperInit(CollectorType*const ctPtr) const
     { return ctPtr->MutexCall([this, ctPtr](){
         return this->ICHelperBaseInit(ctPtr);}); }
-  /* -- Insert from collector list with synchronisation --------- */ protected:
+  /* -- Insert from collector list with synchronisation -------------------- */
   void ICHelperPush()
-    { this->cParent->MutexCall([this](){ this->ICHelperBaseRegister(); }); }
+    { this->ctParent.MutexCall([this](){ this->ICHelperBaseRegister(); }); }
   /* -- Remove from collector list with synchronisation -------------------- */
   void ICHelperErase()
-    { this->cParent->MutexCall([this](){ this->ICHelperBaseUnregister(); }); }
-  /* -- Swap to objects ---------------------------------------------------- */
+    { this->ctParent.MutexCall([this](){ this->ICHelperBaseUnregister(); }); }
+  /* -- Swap objects ------------------------------------------------------- */
   void ICHelperSwap(const MemberType &mtObj)
-    { this->cParent->MutexCall([this, &mtObj](){
+    { this->ctParent.MutexCall([this, &mtObj](){
         this->ICHelperBaseSwapRegistration(mtObj);}); }
+  /* -- Copy objects ------------------------------------------------------- */
+  void ICHelperCopy(const MemberType &mtObj)
+    { this->ctParent.MutexCall([this, &mtObj](){
+        this->ICHelperBaseCopyRegistration(mtObj);}); }
   /* -- Constructor with registration -------------------------------------- */
-  explicit ICHelperSafe(CollectorType*const ctPtr, MemberType*const mtPtr) :
-    BaseType{ ctPtr, StdMove(ICHelperInit(ctPtr, mtPtr)) } {}
+  explicit ICHelperSafe(
+    /* -- Parameters ------------------------------------------------------- */
+    ParentType*const ctPtr,            // Pointer to collector class
+    MemberType*const mtPtr             // Pointer to member class
+    ): /* -- Initialisers -------------------------------------------------- */
+    BaseType{ ctPtr, ICHelperInit(ctPtr, mtPtr) }
+    /* -- No code ---------------------------------------------------------- */
+    {}
   /* -- Constructor without registration ----------------------------------- */
-  explicit ICHelperSafe(CollectorType*const ctPtr) :
-    BaseType{ ctPtr, StdMove(ICHelperInit(ctPtr)) } {}
+  explicit ICHelperSafe(
+    /* -- Parameters ------------------------------------------------------- */
+    ParentType*const ctPtr             // Pointer to collector class
+    ): /* -- Initialisers -------------------------------------------------- */
+    BaseType{ ctPtr, ICHelperInit(ctPtr) }
+    /* -- No code ---------------------------------------------------------- */
+    {}
 };/* ----------------------------------------------------------------------- */
 /* == Collector class helper without locks ================================= **
 ** ######################################################################### **
@@ -427,38 +514,51 @@ class ICHelperSafe :                   // Members initially private
 ** ## know the objects are not going to modify or access the list in a    ## **
 ** ## thread other than the engine thread.                                ## **
 ** ######################################################################### **
-** ------------------------------------------------------------------------- */
-template<class CollectorType, class MemberType, class IteratorType,
-  class BaseType = ICHelperBase<CollectorType, MemberType, IteratorType>>
-class ICHelperUnsafe :                 // Members initially private
+** -- Template types ------------------------------------------------------- */
+template<class CollectorType>          // The parent collector type
+/* -- Class body ----------------------------------------------------------- */
+struct ICHelperUnsafe :                // Members initially public
   /* -- Base classes ------------------------------------------------------- */
-  public BaseType                      // ICHelper base class
-{ /* -- Initialise registered entry without synchronisation ---------------- */
+  ICHelperBase<CollectorType>          // Base type
+{ /* -- Protected typedefs -------------------------------------- */ protected:
+  using BaseType     = typename ICHelperUnsafe::BaseType;
+  using ParentType   = typename ICHelperUnsafe::ParentType;
+  using MemberType   = ParentType::MemberType;
+  using IteratorType = ParentType::IteratorType;
+  /* -- Initialise registered entry without synchronisation ---------------- */
   IteratorType ICHelperInit(           // cppcheck-suppress functionStatic
-    CollectorType*const ctPtr,
+    ParentType*const ctPtr,
     MemberType*const mtPtr) const
       { return this->ICHelperBaseInit(ctPtr, mtPtr); }
   /* -- Initialise unregistered entry without synchronisation -------------- */
   IteratorType ICHelperInit(           // cppcheck-suppress functionStatic
-    CollectorType*const ctPtr) const
+    ParentType*const ctPtr) const
       { return this->ICHelperBaseInit(ctPtr); }
-  /* -- Push object into collector list ------------------------- */ protected:
+  /* -- Push object into collector list ------------------------------------ */
   void ICHelperPush() { this->ICHelperBaseRegister(); }
   /* -- Remove object into collector list ---------------------------------- */
   void ICHelperErase() { this->ICHelperBaseUnregister(); }
   /* -- Remove object from collector list ---------------------------------- */
   void ICHelperSwap(const MemberType &mtObj)
     { this->ICHelperBaseSwapRegistration(mtObj); }
+  /* -- Copy object from collector list ------------------------------------ */
+  void ICHelperCopy(const MemberType &mtObj)
+    { this->ICHelperBaseCopyRegistration(mtObj); }
   /* -- Constructors without registration ---------------------------------- */
-  explicit ICHelperUnsafe(CollectorType*const ctPtr) :
-    /* -- Initialisers ----------------------------------------------------- */
-    BaseType{ ctPtr, StdMove(ICHelperInit(ctPtr)) }
+  explicit ICHelperUnsafe(
+    /* -- Parameters ------------------------------------------------------- */
+    ParentType*const ctPtr             // Pointer to collector class
+    ): /* -- Initialisers -------------------------------------------------- */
+    BaseType{ ctPtr, ICHelperInit(ctPtr) }
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Constructor with registration -------------------------------------- */
-  explicit ICHelperUnsafe(CollectorType*const ctPtr, MemberType*const mtPtr) :
-    /* -- Initialisers ----------------------------------------------------- */
-    BaseType{ ctPtr, StdMove(ICHelperInit(ctPtr, mtPtr)) }
+  explicit ICHelperUnsafe(
+    /* -- Parameters ------------------------------------------------------- */
+    ParentType*const ctPtr,            // Pointer to collector class
+    MemberType*const mtPtr             // Pointer to member class
+    ): /* -- Initialisers -------------------------------------------------- */
+    BaseType{ ctPtr, ICHelperInit(ctPtr, mtPtr) }
     /* -- No code ---------------------------------------------------------- */
     {}
 };/* ----------------------------------------------------------------------- */
@@ -470,58 +570,52 @@ class ICHelperUnsafe :                 // Members initially private
 ** ## as fast as possible. Also members can freely use 'cParent' to       ## **
 ** ## access the collector.                                               ## **
 ** ######################################################################### **
-** ------------------------------------------------------------------------- */
-template<class CollectorType, class MemberType, class LockType,
-  class IteratorType>
+** -- Template types ------------------------------------------------------- */
+template<class LockType>               // The member access locking type
+/* -- Class body ----------------------------------------------------------- */
 struct ICHelper :                      // Members initially public
   /* -- Base classes ------------------------------------------------------- */
-  public LockType,                     // ICHelperSafe or ICHelperUnSafe
-  public virtual NameStr               // Name of object (possibly shared)
-{ /* -- Value type --------------------------------------------------------- */
-  using ParentType = CollectorType;    // For some LuaUtil* functions
+  LockType,                            // ICHelperSafe or ICHelperUnSafe
+  virtual Lockable,                    // Prevent Lua GC from destroying?
+  virtual NameStr                      // Name of object (possibly shared)
+{ /* -- Public typedefs ---------------------------------------------------- */
+  using ParentType   = typename ICHelper::ParentType;
+  using MemberType   = ParentType::MemberType;
+  using IteratorType = ParentType::IteratorType;
   /* -- Swap registration with another class ------------------------------- */
   void CollectorSwapRegistration(const MemberType &mtObj)
     { this->ICHelperSwap(mtObj); }
+  /* -- Copy registration (register if other is registered) ---------------- */
+  void CollectorCopyRegistration(const MemberType &mtObj)
+    { this->ICHelperCopy(mtObj); }
   /* -- Register to list --------------------------------------------------- */
   void CollectorRegister() { this->ICHelperPush(); }
+  /* -- Unregister to list ------------------------------------------------- */
   void CollectorUnregister() { this->ICHelperErase(); }
   /* -- Destructor (unregister if registered) ------------------- */ protected:
   DTORHELPER(~ICHelper, CollectorUnregister())
-  /* -- Constructor (move) ------------------------------------------------- */
-  explicit ICHelper(ICHelper &&icOther) :
-    /* -- Initialisers ----------------------------------------------------- */
-    Name{ StdMove(icOther) },          // Move other identifier
-    LockType{ StdMove(icOther) }       // Move base class members
-    /* -- No code ---------------------------------------------------------- */
-    {}
-  /* -- Constructor (manual registration) ---------------------------------- */
-  explicit ICHelper(const StdString &strN, CollectorType*const ctPtr) :
-    /* -- Initialisers ----------------------------------------------------- */
-    Name{ strN },                      // Initialise identifier
-    LockType{ ctPtr }                  // Initialise with other collector
-    /* -- No code ---------------------------------------------------------- */
-    {}
-  /* -- Constructor (manual registration, virtual) ------------------------- */
-  explicit ICHelper(CollectorType*const ctPtr) :
-    /* -- Initialisers ----------------------------------------------------- */
+  /* -- Move other member constructor -------------------------------------- */
+  explicit ICHelper(
+    /* -- Parameters ------------------------------------------------------- */
+    MemberType &&mOther                // Other member object to swap with
+    ): /* -- Initialisers -------------------------------------------------- */
+    Lockable{ StdMove(mOther) },       // Move lock status
+    Name{ StdMove(mOther) },           // Move other identifier
+    LockType{ &mOther.ctParent }       // Initialise base ICHelper
+    /* -- Swap registration if registered ---------------------------------- */
+    { CollectorSwapRegistration(mOther); }
+  /* -- Constructor with manual registration ------------------------------- */
+  explicit ICHelper(
+    /* -- Parameters ------------------------------------------------------- */
+    ParentType*const ctPtr             // Pointer to collector class
+    ): /* -- Initialisers -------------------------------------------------- */
     LockType{ ctPtr }                  // Initialise with other collector
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Constructor with automatic registration ---------------------------- */
   explicit ICHelper(
     /* -- Parameters ------------------------------------------------------- */
-    const StdString &strN,             // Set object identifier
-    CollectorType*const ctPtr,         // Pointer to collector class
-    MemberType*const mtPtr             // Pointer to member class
-    ): /* -- Initialisers -------------------------------------------------- */
-    Name{ strN },                      // Initialise identifier
-    LockType{ ctPtr, mtPtr }           // Initialise lock type
-    /* -- No code ---------------------------------------------------------- */
-    {}
-  /* -- Constructor with automatic registration (virtual) ------------------ */
-  explicit ICHelper(
-    /* -- Parameters ------------------------------------------------------- */
-    CollectorType*const ctPtr,         // Pointer to collector class
+    ParentType*const ctPtr,            // Pointer to collector class
     MemberType*const mtPtr             // Pointer to member class
     ): /* -- Initialisers -------------------------------------------------- */
     LockType{ ctPtr, mtPtr }           // Initialise lock type

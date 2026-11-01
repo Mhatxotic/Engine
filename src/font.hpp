@@ -18,15 +18,16 @@ using namespace ICollector::P;         using namespace ICoords::P;
 using namespace IDim::P;               using namespace IError::P;
 using namespace IFileMap::P;           using namespace IFlags::P;
 using namespace IFormat::P;            using namespace IFreeType::P;
-using namespace IFtf::P;               using namespace IImageDef::P;
-using namespace IJson::P;              using namespace ILog::P;
-using namespace ILuaIdent::P;          using namespace ILuaLib::P;
-using namespace IMemory::P;            using namespace IOgl::P;
-using namespace IStd::P;               using namespace ISystem::P;
-using namespace ISysUtil::P;           using namespace ITexDef::P;
-using namespace ITexture::P;           using namespace IUtf::P;
-using namespace IUtil::P;              using namespace Lib::FreeType;
-using namespace Lib::GlFW::Types;
+using namespace IFtf::P;               using namespace IGCHelper::P;
+using namespace IImageDef::P;          using namespace IJson::P;
+using namespace ILog::P;               using namespace ILuaIdent::P;
+using namespace ILuaLib::P;            using namespace IMemory::P;
+using namespace IOgl::P;               using namespace IStd::P;
+using namespace ISystem::P;            using namespace ISysUtil::P;
+using namespace ITexDef::P;            using namespace ITexture::P;
+using namespace IUtfCodepoint::P;      using namespace IUtfDecoder::P;
+using namespace IUtil::P;              using namespace LFt;
+using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public namespace
 /* == Font collector class for collector data and custom variables ========= */
@@ -38,7 +39,8 @@ CTOR_BEGIN_NOBB(Fonts, Font, CLHelperUnsafe)
 /* ------------------------------------------------------------------------- */
 class FontBase :                       // Members initially private
   /* -- Base classes ------------------------------------------------------- */
-  public Atlas                         // Atlas class
+  public Atlas,                        // Atlas class
+  public Ftf                           // Freetype font class
 { /* -- Protected typedefs -------------------------------------- */ protected:
   class Glyph :                        // Members initially private
     /* -- Dependencies ----------------------------------------------------- */
@@ -89,6 +91,8 @@ class FontBase :                       // Members initially private
   DimGLFloat       gldfScale,          // Scaled font width and height
                    gldfFont;           // Requested font size for OpenGL
   size_t           stMultiplier;       // 1 if no outline, 2 if outline
+  UtfCodepoint     utcMultiplier,      // Same as 'stMultipler' but 'uint'.
+                   utcDefaultChar;     // Default fallback character
   GLfloat          glfCSpacing,        // Character spacing adjustment
                    glfCSpacingScale,   // Character spacing scaled size
                    glfLSpacing,        // Text line spacing
@@ -100,18 +104,18 @@ class FontBase :                       // Members initially private
   Texture         *tGlyphs;            // Texture for print calls only
   FboItem          fiOutline;          // Outline colour
   /* -- Freetype handles --------------------------------------------------- */
-  Ftf              ftfData;            // FT font data
-  FT_ULong         fulDefaultChar;     // Default fallback character
+  using FtfList = StdList<Ftf>;        // List of extra fonts typedef
+  FtfList          ftflExtras;         // Extra fonts if character not found
   /* -- Default constructor ------------------------------------------------ */
   explicit FontBase(const ImageFlagsConst ifcPurpose = IP_FONT) :
     /* --------------------------------------------------------------------- */
     Atlas{ ifcPurpose },               stMultiplier(1),
+    utcMultiplier(1),                  utcDefaultChar('?'),
     glfCSpacing(0.0f),                 glfCSpacingScale(0.0f),
     glfLSpacing(0.0f),                 glfLSpacingHeight(0.0f),
     glfGlyphSize(0.0f),                glfScale(0.0f),
     glfGPad(0.0f),                     glfGPadScaled(0.0f),
-    tGlyphs(nullptr),                  fiOutline{ 0xFF000000 },
-    fulDefaultChar('?')
+    tGlyphs(nullptr),                  fiOutline{ 0xFF000000 }
     /* --------------------------------------------------------------------- */
     {}
 };/* ----------------------------------------------------------------------- */
@@ -123,81 +127,94 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
 #include "fontglph.hpp"                // Include glyph loading members inline
 #include "fontblit.hpp"                // Include glyph blitting members inline
   /* -- Recalculate line spacing ------------------------------------------- */
-  GLfloat GetLineSpacingHeight() const { return glfLSpacingHeight; }
-  void UpdateHeightPlusLineSpacing()
-    { glfLSpacingHeight = GetLineSpacing() + gldfScale.DimGetHeight(); }
+  GLfloat FontGetLineSpacingHeight() const { return glfLSpacingHeight; }
+  void FontUpdateHeightPlusLineSpacing()
+    { glfLSpacingHeight = FontGetLineSpacing() + gldfScale.DimGetHeight(); }
   /* -- Update character spacing of the font ------------------------------- */
-  GLfloat GetCharSpacingScale() const { return glfCSpacingScale; }
-  void UpdateCharSpacingTimesScale()
-    { glfCSpacingScale = GetCharSpacing() * glfScale; }
+  GLfloat FontGetCharSpacingScale() const { return glfCSpacingScale; }
+  void FontUpdateCharSpacingTimesScale()
+    { glfCSpacingScale = FontGetCharSpacing() * glfScale; }
   /* -- Return text height plus line spacing ------------------------------- */
-  void UpdateGlyphPaddingTimesScale() { glfGPadScaled = glfGPad * glfScale; }
+  void FontUpdateGlyphPaddingTimesScale()
+    { glfGPadScaled = glfGPad * glfScale; }
   /* -- Set glyph size --------------------------------------------- */ public:
-  void SetGlyphSize(const GLfloat glfSize)
-    { glfGlyphSize = glfSize; UpdateGlyphPaddingTimesScale(); }
+  void FontSetGlyphSize(const GLfloat glfSize)
+    { glfGlyphSize = glfSize; FontUpdateGlyphPaddingTimesScale(); }
   /* -- Get character count ------------------------------------------------ */
-  size_t GetCharCount() const { return gvData.size() / stMultiplier; }
+  size_t FontGetCharCount() const { return gvData.size() / stMultiplier; }
   /* -- Get character scale ------------------------------------------------ */
-  GLfloat GetCharScale() const { return glfScale; }
-  /* -- Get bin occupancy -------------------------------------------------- */
-  double GetTexOccupancy() const { return ipData.Occupancy(); }
+  GLfloat FontGetCharScale() const { return glfScale; }
   /* -- Get below baseline height of specified character ------------------- */
-  GLfloat GetBaselineBelow(const Codepoint cChar)
+  GLfloat FontGetBaselineBelow(const UtfCodepoint utcChar)
   { // Now get character info and return data
-    const Glyph &gRef = gvData[CheckGlyph(cChar)];
+    const Glyph &gRef = gvData[FontCheckGlyph(utcChar)];
     return (gRef.CoordsGetY2() - gRef.DimGetHeight()) * glfScale;
   }
   /* -- Get/set line spacing ----------------------------------------------- */
-  GLfloat GetLineSpacing() const { return glfLSpacing; }
-  void SetLineSpacing(const GLfloat glfNLSpacing)
-    { glfLSpacing = glfNLSpacing; UpdateHeightPlusLineSpacing(); }
+  GLfloat FontGetLineSpacing() const { return glfLSpacing; }
+  void FontSetLineSpacing(const GLfloat glfNLSpacing)
+    { glfLSpacing = glfNLSpacing; FontUpdateHeightPlusLineSpacing(); }
   /* -- Set new glyph Y padding and the new scaling value ------------------ */
-  void SetGlyphPadding(const GLfloat glfNGPad)
-    { glfGPad = glfNGPad; UpdateGlyphPaddingTimesScale(); }
+  void FontSetGlyphPadding(const GLfloat glfNGPad)
+    { glfGPad = glfNGPad; FontUpdateGlyphPaddingTimesScale(); }
   /* -- Set character spacing of the font ---------------------------------- */
-  GLfloat GetCharSpacing() const { return glfCSpacing; }
-  void SetCharSpacing(const GLfloat glfNCSpacing)
-    { glfCSpacing = glfNCSpacing; UpdateCharSpacingTimesScale(); }
+  GLfloat FontGetCharSpacing() const { return glfCSpacing; }
+  void FontSetCharSpacing(const GLfloat glfNCSpacing)
+    { glfCSpacing = glfNCSpacing; FontUpdateCharSpacingTimesScale(); }
   /* -- Set size of the font ----------------------------------------------- */
-  void SetSize(const GLfloat glfNScale)
+  void FontSetSize(const GLfloat glfNScale)
   { // Set scale
     glfScale = UtilClamp(glfNScale, 0.0f, 1024.0f);
     // Update scaled dimensions
-    gldfScale.DimSet(GetTileWidthFloat() * glfScale,
-      GetTileHeightFloat() * glfScale);
+    gldfScale.DimSet(TextureTileGetWidthFloat() * glfScale,
+      TextureTileGetHeightFloat() * glfScale);
     // Update glyph size
-    SetGlyphSize(gldfScale.DimGetHeight());
+    FontSetGlyphSize(gldfScale.DimGetHeight());
     // Update frequently used values
-    UpdateCharSpacingTimesScale();
-    UpdateHeightPlusLineSpacing();
+    FontUpdateCharSpacingTimesScale();
+    FontUpdateHeightPlusLineSpacing();
   }
   /* -- Do initialise specified freetype character range ------------------- */
-  void InitFTCharRange(const Codepoint cStart, const Codepoint cEnd)
+  void FontInitFTCharRange(const UtfCodepoint utcStart,
+    const UtfCodepoint utcEnd)
   { // Ignore if not a freetype font.
-    if(!ftfData.IsLoaded()) return;
+    if(FtfIsNotLoaded()) return;
     // Log pre-cache progress
     cLog->LogDebugExSafe("Font '$' pre-caching character range $ to $...",
-      NameGet(), cStart, cEnd);
+      NameGet(), utcStart, utcEnd);
     // Load the specified character range
-    DoInitFTCharRangeApplyStroker<HandleGlyphFunc::FreeType>(cStart, cEnd);
+    FontDoInitFTCharRangeApplyStroker
+      <HandleGlyphFunc::FreeType>(utcStart, utcEnd);
     // Check if any textures need reloading
     AtlasCheckReloadTexture();
     // Log success
     cLog->LogDebugExSafe(
       "Font '$' finished pre-caching character range $ to $.",
-      NameGet(), cStart, cEnd);
+      NameGet(), utcStart, utcEnd);
   }
   /* -- Do initialise all freetype characters in specified string ---------- */
-  void InitFTCharString(const StdStringView ssvString)
+  void FontInitFTCharString(const StdStringView ssvString)
   { // Ignore if string not valid or font not loaded
-    if(ssvString.empty() || !ftfData.IsLoaded()) return;
+    if(ssvString.empty() || FtfIsNotLoaded()) return;
     // Do load string characters
-    DoInitFTCharStringApplyStroker<HandleGlyphFunc::FreeType>(ssvString);
+    FontDoInitFTCharStringApplyStroker<HandleGlyphFunc::FreeType>(ssvString);
     // Check if any textures need reloading
     AtlasCheckReloadTexture();
   }
+  /* -- Do initialise an extra freetype font ------------------------------- */
+  void FontInitExtraFtf(Ftf &ftfSrc)
+  {  // Show that we're loading the file
+    cLog->LogDebugExSafe("Font '$' loading '$' as fallback at index $...",
+      NameGet(), ftfSrc.NameGet(), ftflExtras.size());
+    // Move ftf font to list and set filename of it
+    ftflExtras.emplace_back(StdMove(ftfSrc));
+    // Show that we've loaded the file
+    cLog->LogInfoExSafe(
+      "Font '$' loaded '$' as extra fall-back font.",
+      NameGet(), ftfSrc.NameGet());
+  }
   /* -- Do initialise freetype font ---------------------------------------- */
-  void InitFontFtf(Ftf &ftfSrc, const GLuint gluISize,
+  void FontInitFtf(Ftf &ftfSrc, const GLuint gluISize,
     const GLuint gluNPadding, const OglFilterEnum ofeNFilter,
     const ImageFlagsConst &ifcFlags)
   { // Show that we're loading the file
@@ -205,30 +222,27 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
       ftfSrc.NameGet(), gluISize, gluNPadding, ofeNFilter, StdIOSHex,
       ifcFlags.FlagGet());
     // If source and destination ftf class are not the same?
-    if(&ftfData != &ftfSrc)
-    { // Take ownership of specified freetype identifier and handles
-      NameSwap(ftfSrc);
-      ftfData.SwapFtf(ftfSrc);
-      ftfData.NameSet(NameGet());
-    } // Initialise load flags
+    if(this != &ftfSrc) FtfSwap(ftfSrc);
+    // Initialise load flags
     FlagSet(ifcFlags);
-    SetFontFreeType();
+    ImageDataSetFontFreeType();
     // Outline characters will be stored one after the opaque characters
     // thus doubling the size of the glyph data/texture coord lists. The
     // multiplier is already 1 by default so this just makes it equal 2.
-    if(ftfData.IsOutline()) stMultiplier = 2;
+    if(FtfIsOutline()) { stMultiplier = 2; utcMultiplier = 2; }
     // Initialise the atlas texture
-    AtlasInit<ImageTypeGrayAlpha>(NameGet(),
-      static_cast<GLuint>(ceil(ftfData.DimGetWidth())),
-      static_cast<GLuint>(ceil(ftfData.DimGetHeight())),
+    AtlasInit<ImageTypeGrayAlpha>(ftfSrc.NameGet(),
+      static_cast<GLuint>(ceil(Ftf::DimGetWidth())),
+      static_cast<GLuint>(ceil(Ftf::DimGetHeight())),
       gluISize, gluNPadding, ofeNFilter);
     // Set requested font size for opengl
-    gldfFont.DimSet(ftfData);
+    gldfFont.DimSet(*this);
     // Set default scaled font size and line spacing adjust
-    SetSize(1.0f);
-    glfLSpacingHeight = ftfData.DimGetHeight();
+    FontSetSize(1.0f);
+    glfLSpacingHeight = Ftf::DimGetHeight();
     // Update tile size as GLfloat for opengl
-    dglfTile.DimSet(GetTileWidth<GLfloat>(), GetTileHeight<GLfloat>());
+    dglfTile.DimSet(TextureTileGetWidth<GLfloat>(),
+                    TextureTileGetHeight<GLfloat>());
     // Make enough space for initial tex coords set
     clTiles.resize(1);
     // Show that we've loaded the file
@@ -236,19 +250,22 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
       NameGet(), gluISize, uPadding, ofeFilter, StdIOSHex, ifcFlags.FlagGet());
   }
   /* -- Init a pre-rendered font directly ---------------------------------- */
-  void InitFontImage(Image &imSrc, const GLuint gluTWidth,
+  void FontInitImage(Image &imSrc, const GLuint gluTWidth,
     const GLuint gluTHeight, const GLuint gluPWidth, const GLuint gluPHeight,
-    const OglFilterEnum ofeNFilter, const size_t stCharCount,
-    const size_t stCharBegin, const size_t stCharDefault,
+    const OglFilterEnum ofeNFilter, const UtfCodepoint utcCharCount,
+    const UtfCodepoint utcCharBegin, const UtfCodepoint utcCharDefault,
     const GLFloatVector &vglfWidths)
   { // Show filename
     cLog->LogDebugExSafe("Font loading bitmap '$'...", imSrc.NameGet());
     // Set Font's role as a Bitmap font.
-    SetFontBitmap();
-    // Set ending character
-    const size_t stCharEnd = stCharBegin + stCharCount;
+    ImageDataSetFontBitmap();
+    // Set character ranges as size_t as we do array accesses
+    const size_t stCharCount = static_cast<size_t>(utcCharCount),
+                 stCharBegin = static_cast<size_t>(utcCharBegin),
+                 stCharDefault = static_cast<size_t>(utcCharDefault),
+                 stCharEnd = stCharBegin + stCharCount;
     // Set default character
-    fulDefaultChar = static_cast<decltype(fulDefaultChar)>(stCharDefault);
+    utcDefaultChar = utcCharDefault;
     // Set filter
     ofeFilter = ofeNFilter;
     // Convert tile width and height to float
@@ -294,7 +311,7 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
     clFirst.reserve(stCharEnd);
     clFirst.resize(stCharBegin);
     // Init texture with custom parameters and generate tileset
-    InitTextureImage(imSrc, gluTWidth, gluTHeight, gluPWidth, gluPHeight,
+    TextureInitImage(imSrc, gluTWidth, gluTHeight, gluPWidth, gluPHeight,
       ofeFilter);
     // Initialise the left uninitialised texcoords with the default character
     const CoordData &cdRef = clFirst[stCharDefault];
@@ -306,19 +323,19 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
     StdAdvance(cliItRightBegin, stCharEnd);
     StdFill(par_unseq, cliItRightBegin, clFirst.end(), cdRef);
     // Initialise default font scale and line spacing to height
-    SetSize(1.0f);
+    FontSetSize(1.0f);
     glfLSpacingHeight = fH;
     // Show that we've loaded the file
     cLog->LogInfoExSafe("Font '$' loaded from bitmap (T:$x$;F:$).",
       NameGet(), gluTWidth, gluTHeight, ofeFilter);
   }
   /* -- Init a pre-rendered font with manifest ----------------------------- */
-  void InitFontImageManifest(Image &imSrc, const Json &jsDoc)
+  void FontInitImageManifest(Image &imSrc, const Json &jsDoc)
   { // Show filename
     cLog->LogDebugExSafe("Font loading bitmap '$' with manifest '$'...",
       imSrc.NameGet(), jsDoc.NameGet());
     // Set Font's role as a Bitmap font.
-    SetFontBitmap();
+    ImageDataSetFontBitmap();
     // Make sure correct version
     const unsigned uVersionRequired = 1,
                    uVersion = jsDoc.GetInteger("Version");
@@ -339,11 +356,11 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
     // Check if it's a literal number as prefixed by a hash sign? Convert as a
     // literal number else convert as an a literal character then verify it is
     // in the specified range.
-    fulDefaultChar = jsDoc.GetInteger("Default");
-    if(fulDefaultChar < stCharBegin || fulDefaultChar >= stCharEnd)
+    utcDefaultChar = jsDoc.GetInteger("Default");
+    if(utcDefaultChar < stCharBegin || utcDefaultChar >= stCharEnd)
       XC("Default character index out of range in manifest!",
         "Name",    imSrc.NameGet(), "Manfiest", jsDoc.NameGet(),
-        "Default", fulDefaultChar,  "Minimum",  stCharBegin,
+        "Default", utcDefaultChar,  "Minimum",  stCharBegin,
         "Maximum", stCharEnd,       "Count",    stCharCount);
     // Get filter
     ofeFilter = static_cast<decltype(ofeFilter)>(jsDoc.GetInteger("Filter"));
@@ -352,7 +369,7 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
         "Name",   imSrc.NameGet(), "Manfiest", jsDoc.NameGet(),
         "Filter", ofeFilter);
     // Look for widths and throw if there are none then report them in log
-    using Lib::RapidJson::Value;
+    using LJson::Value;
     const Value &rjvWidths = jsDoc.GetValue("Widths");
     if(!rjvWidths.IsArray())
       XC("Widths array not valid!",
@@ -368,11 +385,11 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
     // Read size of tile. Texture init will clamp this if needed.
     const GLuint uTW = jsDoc.GetInteger("TileWidth"),
                  uTH = jsDoc.GetInteger("TileHeight");
-    if(uTW > cOgl->MaxTexSize() || uTH > cOgl->MaxTexSize())
+    if(uTW > cOgl->OglMaxTexSize() || uTH > cOgl->OglMaxTexSize())
       XC("Invalid tile dimensions in manifest!",
         "Name",    imSrc.NameGet(), "Manfiest", jsDoc.NameGet(),
         "Width",   uTW,             "Height",   uTH,
-        "Maximum", cOgl->MaxTexSize());
+        "Maximum", cOgl->OglMaxTexSize());
     // Convert to float as we need a float version of this in the next loop
     const GLfloat fW = static_cast<GLfloat>(uTW),
                   fH = static_cast<GLfloat>(uTH);
@@ -389,7 +406,7 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
     // Calculate the beginning character minus one
     const size_t stCharBeginM1 = stCharBegin - 1;
     // Get the default character width data
-    const Glyph &gRef = gvData[fulDefaultChar];
+    const Glyph &gRef = gvData[utcDefaultChar];
     // Initialise the left uninitialised glyph widths
     GlyphVectorIt gviLeftEnd{ gvData.begin() };
     StdAdvance(gviLeftEnd, stCharBeginM1);
@@ -407,9 +424,9 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
     const unsigned uPX = jsDoc.GetInteger("TileSpacingWidth"),
                    uPY = jsDoc.GetInteger("TileSpacingHeight");
     // Init texture with custom parameters and generate tileset
-    InitTextureImage(imSrc, uTW, uTH, uPX, uPY, ofeFilter);
+    TextureInitImage(imSrc, uTW, uTH, uPX, uPY, ofeFilter);
     // Get the texture coords for the default character
-    const CoordData &cdRef = clFirst[fulDefaultChar];
+    const CoordData &cdRef = clFirst[utcDefaultChar];
     // Initialise the left uninitialised texcoords with the default character
     CoordListIt cliItLeftEnd{ clFirst.begin() };
     StdAdvance(cliItLeftEnd, stCharBeginM1);
@@ -419,9 +436,9 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
     StdAdvance(cliItRightBegin, stCharEnd);
     StdFill(par_unseq, cliItRightBegin, clFirst.end(), cdRef);
     // Initialise default font scale, line and letter spacing
-    SetSize(static_cast<GLfloat>(jsDoc.GetNumber("InitialScale")));
-    SetLineSpacing(static_cast<GLfloat>(jsDoc.GetNumber("LineSpacing")));
-    SetCharSpacing(static_cast<GLfloat>(jsDoc.GetNumber("LetterSpacing")));
+    FontSetSize(static_cast<GLfloat>(jsDoc.GetNumber("InitialScale")));
+    FontSetLineSpacing(static_cast<GLfloat>(jsDoc.GetNumber("LineSpacing")));
+    FontSetCharSpacing(static_cast<GLfloat>(jsDoc.GetNumber("LetterSpacing")));
     // Show that we've loaded the file
     cLog->LogInfoExSafe("Font '$' loaded from bitmap (T:$x$;F:$).",
       NameGet(), uTW, uTH, ofeFilter);
@@ -433,8 +450,9 @@ CTOR_MEM_BEGIN(Fonts, Font, ICHelperUnsafe, /* n/a */),
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Constructor (without registration) --------------------------------- */
-  explicit Font(const ImageFlagsConst ifcPurpose) :
+  explicit Font(const ImageFlagsConst ifcPurpose, const bool bLocked = false) :
     /* -- Initialisers ----------------------------------------------------- */
+    Lockable{ bLocked },               // Initialise Lua GC lock status
     ICHelperFont{ cFonts },            // Initially unregistered
     FontBase{ ifcPurpose }             // Set purpose
     /* -- No code ---------------------------------------------------------- */
@@ -446,9 +464,9 @@ static void FontDeInitTextures()
 { // Ignore if no fonts
   if(cFonts->empty()) return;
   // De-init all the font textures and log pre/post deinit
-  cLog->LogDebugExSafe("Fonts de-initialising $ objects...", cFonts->size());
-  for(Font*const fCptr : *cFonts) fCptr->DeInit();
-  cLog->LogInfoExSafe("Fonts de-initialising $ objects.", cFonts->size());
+  cLog->LogDebugExSafe("Fonts deinitialising $ objects...", cFonts->size());
+  for(Font*const fCptr : *cFonts) fCptr->TextureDeInit();
+  cLog->LogInfoExSafe("Fonts deinitialising $ objects.", cFonts->size());
 }
 /* -- Reload Font Textures ------------------------------------------------- */
 static void FontReInitTextures()
@@ -456,7 +474,7 @@ static void FontReInitTextures()
   if(cFonts->empty()) return;
   // Reinit all the font textures and log pre/post init
   cLog->LogDebugExSafe("Fonts reinitialising $ objects...", cFonts->size());
-  for(Font*const fCptr : *cFonts) fCptr->ReloadTexture();
+  for(Font*const fCptr : *cFonts) fCptr->TextureReloadTexture();
   cLog->LogInfoExSafe("Fonts reinitialising $ objects.", cFonts->size());
 }
 /* ------------------------------------------------------------------------- */

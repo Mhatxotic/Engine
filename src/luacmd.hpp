@@ -11,7 +11,7 @@ namespace ILuaCommand {                // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IArgs::P;              using namespace ICollector::P;
 using namespace ICommon::P;            using namespace IConsole::P;
-using namespace IError::P;             using namespace ILockable::P;
+using namespace IError::P;             using namespace IGCHelper::P;
 using namespace ILog::P;               using namespace ILuaBase::P;
 using namespace ILuaFunc::P;           using namespace ILuaIdent::P;
 using namespace ILuaLib::P;            using namespace IName::P;
@@ -23,17 +23,15 @@ namespace P {                          // Start of public module namespace
 using LuaCmdPair = StdPair<LuaFunc, CmdMapIt>; // Lua id/cvar list
 MAPPACK_BUILD(LuaCmd, const StdString, LuaCmdPair); // Map for lua vars
 /* -- Variables ollector class for collector data and custom variables ----- */
-CTOR_BEGIN(Commands, Command, CLHelperSafe,
+CTOR_BEGIN(Commands, Command, CLHelperUnsafe,
   /* ----------------------------------------------------------------------- */
   LuaCmdMap        lcmMap;             // Lua console command list
 );/* -- Lua command collector and member class ----------------------------- */
-CTOR_MEM_BEGIN_CSLAVE(Commands, Command, ICHelperUnsafe),
-  /* -- Base classes ------------------------------------------------------- */
-  public Lockable                      // Lua garbage collector instruction
+CTOR_MEM_BEGIN_CSLAVE(Commands, Command, ICHelperUnsafe)
 { /* -- Private variables -------------------------------------------------- */
   LuaCmdMapIt      lcmiIt;             // Iterator to command Console gives us
   /* -- Returns the lua command list --------------------------------------- */
-  LuaCmdMap &GetLuaCmdsList() { return cParent->lcmMap; }
+  LuaCmdMap &GetLuaCmdsList() { return ctParent.lcmMap; }
   /* -- Returns the end of the lua command list ---------------------------- */
   LuaCmdMapIt GetLuaCmdsListEnd() { return GetLuaCmdsList().end(); }
   /* -- Push and get error callback function id ---------------------------- */
@@ -82,7 +80,7 @@ CTOR_MEM_BEGIN_CSLAVE(Commands, Command, ICHelperUnsafe),
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperCommand{                   // Initialise and register the object
       cCommands, this },
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     lcmiIt{ GetLuaCmdsListEnd() }      // Initialise iterator to the last
     /* --------------------------------------------------------------------- */
     {}

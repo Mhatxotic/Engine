@@ -11,15 +11,16 @@
 namespace ILuaFunc {                   // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICollector::P;         using namespace IError::P;
-using namespace ILog::P;               using namespace ILuaBase::P;
-using namespace ILuaIdent::P;          using namespace ILuaLib::P;
-using namespace ILuaRef::P;            using namespace ILuaUtil::P;
-using namespace IName::P;              using namespace ISerial::P;
-using namespace IStd::P;               using namespace ISysUtil::P;
+using namespace IGCHelper::P;          using namespace ILog::P;
+using namespace ILuaBase::P;           using namespace ILuaIdent::P;
+using namespace ILuaLib::P;            using namespace ILuaRef::P;
+using namespace ILuaUtil::P;           using namespace IName::P;
+using namespace ISerial::P;            using namespace IStd::P;
+using namespace ISysUtil::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- LuaFunc ollector class for collector data and custom variables ------- */
-CTOR_BEGIN(LuaFuncs, LuaFunc, CLHelperSafe,,,public LuaRef<1>)
+CTOR_BEGIN(LuaFuncs, LuaFunc, CLHelperUnsafe,,,public LuaRef<1>)
 /* -- LuaFunc base class --------------------------------------------------- */
 class LuaFuncBase                      // Just for de-duplicating initialisers
 { /* -- Private variables -------------------------------------------------- */
@@ -49,9 +50,9 @@ CTOR_MEM_BEGIN_CSLAVE(LuaFuncs, LuaFunc, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
   public LuaFuncBase                   // Using our LuaFunc base class
 { /* -- Get parent state --------------------------------------------------- */
-  lua_State *LuaFuncGetState() const { return cParent->LuaRefGetState(); }
+  lua_State *LuaFuncGetState() const { return ctParent.LuaRefGetState(); }
   /* -- Get empty function reference --------------------------------------- */
-  int LuaFuncGetEmptyFunc() const { return cParent->LuaRefGetId(); }
+  int LuaFuncGetEmptyFunc() const { return ctParent.LuaRefGetId(); }
   /* -- Returns if specified reference is NOT an empty function ------------ */
   bool LuaFuncIsNotRefEmptyFunc(const int iReference) const
     { return iReference != LuaFuncGetEmptyFunc(); }
@@ -167,7 +168,7 @@ CTOR_MEM_BEGIN_CSLAVE(LuaFuncs, LuaFunc, ICHelperUnsafe),
   { // Get referenced function and return if succeeded
     if(LuaUtilGetRefFunc(LuaFuncGetState(), iLiveReference)) return;
     // Push empty function instead
-    LuaUtilGetRefFunc(LuaFuncGetState(), cParent->LuaRefGetFunc());
+    LuaUtilGetRefFunc(LuaFuncGetState(), ctParent.LuaRefGetFunc());
   }
   /* -- Dispatch the requested variables ----------------------------------- */
   template<typename ...VarArgs>void LuaFuncDispatch(VarArgs &&...vaArgs)
@@ -236,7 +237,7 @@ CTOR_MEM_BEGIN_CSLAVE(LuaFuncs, LuaFunc, ICHelperUnsafe),
         iLiveReference, NameGet());
     } // If last item on stack is a regular function?
     else if(LuaBaseIsFunc(LuaFuncGetState(), iIndex))
-    { // Set reference to c function. Do NOT de-initialise empty function
+    { // Set reference to c function. Do NOT deinitialise empty function
       LuaFuncClearRef();
       // Set reference to regular function
       iLiveReference = LuaBaseRef(LuaFuncGetState());
@@ -259,7 +260,7 @@ CTOR_MEM_BEGIN_CSLAVE(LuaFuncs, LuaFunc, ICHelperUnsafe),
   LuaFunc() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperLuaFunc{ cLuaFuncs },      // Init collector class unregistered
-    SerialSlave{ cParent->Serial() }   // Initialise identification number
+    SerialSlave{ ctParent.Serial() }   // Initialise identification number
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Move constructor --------------------------------------------------- */
@@ -267,7 +268,7 @@ CTOR_MEM_BEGIN_CSLAVE(LuaFuncs, LuaFunc, ICHelperUnsafe),
     /* -- Initialisers ----------------------------------------------------- */
     Name{ StdMove(lfOther) },          // Initialise identification
     ICHelperLuaFunc{ cLuaFuncs, this },// Register in collector class
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     LuaFuncBase{ StdMove(lfOther) }    // Move base over
     /* -- Clear other references and unregister other from collector ------- */
     { lfOther.aReferences.fill(LUA_REFNIL); lfOther.CollectorUnregister(); }
@@ -276,7 +277,7 @@ CTOR_MEM_BEGIN_CSLAVE(LuaFuncs, LuaFunc, ICHelperUnsafe),
     /* -- Initialisers ----------------------------------------------------- */
     Name{ strN },                      // Move name of function over
     ICHelperLuaFunc{ cLuaFuncs, this },// Register in collector class
-    SerialSlave{ cParent->Serial() }   // Initialise identification number
+    SerialSlave{ ctParent.Serial() }   // Initialise identification number
     /* -- Set if requested ------------------------------------------------- */
     { if(bSet) LuaFuncSet(); }
   /* -- Name(move) constructor --------------------------------------------- */
@@ -284,7 +285,7 @@ CTOR_MEM_BEGIN_CSLAVE(LuaFuncs, LuaFunc, ICHelperUnsafe),
     /* -- Initialisers ----------------------------------------------------- */
     Name{ StdMove(strN) },             // Move name of function over
     ICHelperLuaFunc{ cLuaFuncs, this },// Register in collector
-    SerialSlave{ cParent->Serial() }   // Initialise identification number
+    SerialSlave{ ctParent.Serial() }   // Initialise identification number
     /* -- Set if requested ------------------------------------------------- */
     { if(bSet) LuaFuncSet(); }
   /* -- Destructor --------------------------------------------------------- */
@@ -302,21 +303,21 @@ static void LuaFuncDeInitRef()
 { // Ignore if no state or function
   if(!cLuaFuncs->LuaRefStateIsSet()) return;
   // Write to log that we're deinitialising
-  cLog->LogDebugSafe("LuaFuncs de-initialising...");
+  cLog->LogDebugSafe("LuaFuncs deinitialising...");
   // If there are references?
   if(!cLuaFuncs->empty())
   { // DeInit all references
-    cLog->LogDebugExSafe("LuaFuncs de-initialising $ engine event refids...",
+    cLog->LogDebugExSafe("LuaFuncs deinitialising $ engine event refids...",
       cLuaFuncs->size());
     for(LuaFunc*const lCptr : *cLuaFuncs) lCptr->LuaFuncDeInit();
-    cLog->LogInfoExSafe("LuaFuncs de-initialised $ engine event refids.",
+    cLog->LogInfoExSafe("LuaFuncs deinitialised $ engine event refids.",
       cLuaFuncs->size());
   } // De-initialise the empty function and log the result
   cLog->LogDebugSafe(cLuaFuncs->LuaRefDeInit() ?
-    "LuaFuncs de-initialised empty function refid." :
-    "LuaFuncs failed to de-init empty function refid.");
+    "LuaFuncs deinitialised empty function refid." :
+    "LuaFuncs failed to deinit empty function refid.");
   // Write to log that we're deinitialising
-  cLog->LogDebugSafe("LuaFuncs de-initialised.");
+  cLog->LogDebugSafe("LuaFuncs deinitialised.");
 }
 /* -- Empty function ------------------------------------------------------- */
 static int LuaFuncEmptyCFunction(lua_State*const) { return 0; }

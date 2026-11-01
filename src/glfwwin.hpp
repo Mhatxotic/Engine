@@ -14,8 +14,8 @@ using namespace ICoord::P;             using namespace IDim::P;
 using namespace IError::P;             using namespace IEvtMain::P;
 using namespace IGlFWBase::P;          using namespace IGlFWUtil::P;
 using namespace ILog::P;               using namespace IStd::P;
-using namespace IString::P;            using namespace IUtf::P;
-using namespace Lib::GlFW;
+using namespace IStdLib::P;            using namespace IString::P;
+using namespace IUtfCodepoint::P;      using namespace LOgl;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* ------------------------------------------------------------------------- */
@@ -45,7 +45,7 @@ class GlFWWindow :                     // GLFW window class
   { // Check if is our window, and check the pointer and return if empty or
     // invalid or a previous event has not been processed yet.
     if(glfwWindow != WinGetHandle() || cpaFiles == nullptr ||
-       UtfIsCStringNotValid(*cpaFiles) || !WinGetFiles().empty())
+       StdIsCStringNotValid(*cpaFiles) || !WinGetFiles().empty())
       return;
     // Because we're in the main thread, we need to tell the engine thread but
     // the problem is that glfw will free 'cpaFiles' after this function
@@ -58,19 +58,19 @@ class GlFWWindow :                     // GLFW window class
     StdForEach(seq, spFiles.begin(), spFiles.end(),
       [this](const char*const cpStr){ WinGetFiles().emplace_back(cpStr); });
     // Now dispatch the event
-    cEvtMain->Add(EMC_INP_DRAGDROP);
+    cEvtMain->EvtCoreAdd(EMC_INP_DRAGDROP);
   }
   /* -- Event handler for 'glfwSetCharCallback' ---------------------------- */
   static void WinOnInputChar(GLFWwindow*const glfwWindow, unsigned uChar)
-    { cEvtMain->Add(EMC_INP_CHAR, reinterpret_cast<void*>(glfwWindow),
-        static_cast<Codepoint>(uChar)); }
+    { cEvtMain->EvtCoreAdd(EMC_INP_CHAR, reinterpret_cast<void*>(glfwWindow),
+        static_cast<UtfCodepoint>(uChar)); }
   /* -- Event handler for 'glfwSetCursorEnterCallback' --------------------- */
   static void WinOnMouseFocus(GLFWwindow*const glfwWindow, int iOnStage)
-    { cEvtMain->Add(EMC_INP_MOUSEFOCUS,
+    { cEvtMain->EvtCoreAdd(EMC_INP_MOUSEFOCUS,
         reinterpret_cast<void*>(glfwWindow), iOnStage); }
   /* -- Event handler for 'glfwSetCursorPosCallback' ----------------------- */
   static void WinOnMouseMove(GLFWwindow*const glfwWindow, double dX, double dY)
-    { cEvtMain->Add(EMC_INP_MOUSEMOVE,
+    { cEvtMain->EvtCoreAdd(EMC_INP_MOUSEMOVE,
         reinterpret_cast<void*>(glfwWindow), dX, dY); }
   /* -- Event handler for 'glfwSetDropCallback' ---------------------------- */
   static void WinOnDragDrop(GLFWwindow*const glfwWindow, int iCount,
@@ -88,7 +88,7 @@ class GlFWWindow :                     // GLFW window class
     const DimInt diSize{ glfwNWindow->WinGetSize() };
     const DimFloat dfScale{ glfwNWindow->WinGetScale() };
     // Dispatch event to engine thread
-    cEvtMain->Add(EMC_VID_FBREINIT, reinterpret_cast<void*>(glfwWindow),
+    cEvtMain->EvtCoreAdd(EMC_VID_FBREINIT, reinterpret_cast<void*>(glfwWindow),
       iWidth, iHeight, ciPos.CoordGetX(), ciPos.CoordGetY(),
       diSize.DimGetWidth(), diSize.DimGetHeight(), dfScale.DimGetWidth(),
       dfScale.DimGetHeight());
@@ -96,70 +96,51 @@ class GlFWWindow :                     // GLFW window class
   /* -- Event handler for 'glfwSetKeyCallback' ----------------------------- */
   static void WinOnKeyPress(GLFWwindow*const glfwWindow, int iKey,
     int iScanCode, int iAction, int iMods)
-  { cEvtMain->Add(EMC_INP_KEYPRESS,
+  { cEvtMain->EvtCoreAdd(EMC_INP_KEYPRESS,
       reinterpret_cast<void*>(glfwWindow), iKey, iScanCode, iAction, iMods); }
   /* -- Event handler for 'glfwSetMouseButtonCallback' --------------------- */
   static void WinOnMousePress(GLFWwindow*const glfwWindow, int iButton,
     int iAction, int iMods)
-  { cEvtMain->Add(EMC_INP_MOUSECLICK,
+  { cEvtMain->EvtCoreAdd(EMC_INP_MOUSECLICK,
       reinterpret_cast<void*>(glfwWindow), iButton, iAction, iMods); }
   /* -- Event handler for 'glfwSetScrollCallback' -------------------------- */
   static void WinOnMouseScroll(GLFWwindow*const glfwWindow, double dX,
     double dY)
-  { cEvtMain->Add(EMC_INP_MOUSESCROLL,
+  { cEvtMain->EvtCoreAdd(EMC_INP_MOUSESCROLL,
       reinterpret_cast<void*>(glfwWindow), dX, dY); }
   /* -- Event handler for 'glfwSetWindowCloseCallback' --------------------- */
   static void WinOnWindowClose(GLFWwindow*const glfwWindow)
   { // GLFW must be denied because we will close the window instead.
     glfwSetWindowShouldClose(glfwWindow, GL_FALSE);
     // Dispatch the event to handle this ourselve.
-    cEvtMain->Add(EMC_WIN_CLOSE, reinterpret_cast<void*>(glfwWindow));
+    cEvtMain->EvtCoreAdd(EMC_WIN_CLOSE, reinterpret_cast<void*>(glfwWindow));
   }
   /* -- Event handler for 'glfwSetWindowContentScaleCallback' -------------- */
   static void WinOnWindowScale(GLFWwindow*const glfwWindow, const float fX,
     const float fY)
-  { cEvtMain->Add(EMC_WIN_SCALE,
+  { cEvtMain->EvtCoreAdd(EMC_WIN_SCALE,
       reinterpret_cast<void*>(glfwWindow), fX, fY); }
   /* -- Event handler for 'glfwSetWindowFocusCallback' --------------------- */
   static void WinOnWindowFocus(GLFWwindow*const glfwWindow, int iFocused)
-    { cEvtMain->Add(EMC_WIN_FOCUS, reinterpret_cast<void*>(glfwWindow),
+    { cEvtMain->EvtCoreAdd(EMC_WIN_FOCUS, reinterpret_cast<void*>(glfwWindow),
         iFocused); }
   /* -- Event handler for 'glfwSetWindowIconifyCallback' ------------------- */
   static void WinOnWindowIconify(GLFWwindow*const glfwWindow, int iIconified)
-    { cEvtMain->Add(EMC_WIN_ICONIFY,
+    { cEvtMain->EvtCoreAdd(EMC_WIN_ICONIFY,
         reinterpret_cast<void*>(glfwWindow), iIconified); }
   /* -- Event handler for 'glfwSetWindowPosCallback' ----------------------- */
   static void WinOnWindowMove(GLFWwindow*const glfwWindow, int iX, int iY)
-    { cEvtMain->Add(EMC_WIN_MOVED,
+    { cEvtMain->EvtCoreAdd(EMC_WIN_MOVED,
         reinterpret_cast<void*>(glfwWindow), iX, iY); }
   /* -- Event handler for 'glfwSetWindowRefreshCallback' ------------------- */
   static void WinOnWindowRefresh(GLFWwindow*const glfwWindow)
-    { cEvtMain->Add(EMC_WIN_REFRESH, reinterpret_cast<void*>(glfwWindow)); }
+    { cEvtMain->EvtCoreAdd(EMC_WIN_REFRESH,
+        reinterpret_cast<void*>(glfwWindow)); }
   /* -- Event handler for 'glfwSetWindowSizeCallback' ---------------------- */
   static void WinOnWindowResize(GLFWwindow*const glfwWindow, int iWidth,
     int iHeight)
-  { cEvtMain->Add(EMC_WIN_RESIZED,
+  { cEvtMain->EvtCoreAdd(EMC_WIN_RESIZED,
       reinterpret_cast<void*>(glfwWindow), iWidth, iHeight); }
-  /* -- Register window events --------------------------------------------- */
-  void WinRegisterEvents() const
-  { // Register glfw event callbacks which will use our event system to
-    // process these events.
-    glfwSetCharCallback(WinGetHandle(), WinOnInputChar);
-    glfwSetCursorEnterCallback(WinGetHandle(), WinOnMouseFocus);
-    glfwSetCursorPosCallback(WinGetHandle(), WinOnMouseMove);
-    glfwSetDropCallback(WinGetHandle(), WinOnDragDrop);
-    glfwSetFramebufferSizeCallback(WinGetHandle(), WinOnFrameBufferSize);
-    glfwSetKeyCallback(WinGetHandle(), WinOnKeyPress);
-    glfwSetMouseButtonCallback(WinGetHandle(), WinOnMousePress);
-    glfwSetScrollCallback(WinGetHandle(), WinOnMouseScroll);
-    glfwSetWindowCloseCallback(WinGetHandle(), WinOnWindowClose);
-    glfwSetWindowContentScaleCallback(WinGetHandle(), WinOnWindowScale);
-    glfwSetWindowFocusCallback(WinGetHandle(), WinOnWindowFocus);
-    glfwSetWindowIconifyCallback(WinGetHandle(), WinOnWindowIconify);
-    glfwSetWindowPosCallback(WinGetHandle(), WinOnWindowMove);
-    glfwSetWindowRefreshCallback(WinGetHandle(), WinOnWindowRefresh);
-    glfwSetWindowSizeCallback(WinGetHandle(), WinOnWindowResize);
-  }
   /* -- Get files -------------------------------------------------- */ public:
   StrVector &WinGetFiles() { return svFiles; }
   /* -- Is the window handle set? ------------------------------------------ */
@@ -207,37 +188,36 @@ class GlFWWindow :                     // GLFW window class
   void WinHide() const { glfwHideWindow(WinGetHandle()); }
   /* -- Send dummy mouse position ------------------------------------------ */
   void WinSendMousePosition() const
-  { // Get current cursor position
+  { // Get current cursor position and dispatch it to the engine thread
     double dX, dY; WinGetCursorPos(dX, dY);
-    // Dispatch it to the engine thread
     WinOnMouseMove(WinGetHandle(), dX, dY);
   }
   /* -- Get window size ---------------------------------------------------- */
   DimInt WinGetSize() const
   { // Put window dimensions inside the dimensions class and return it
     DimInt diDimensions;
-    glfwGetWindowSize(WinGetHandle(), &diDimensions.DimGetWidthRef(),
-                                      &diDimensions.DimGetHeightRef());
+    glfwGetWindowSize(WinGetHandle(),
+      &diDimensions.DimGetWidthRef(), &diDimensions.DimGetHeightRef());
     return diDimensions;
   }
   /* -- Set window size ---------------------------------------------------- */
   void WinSetSize(const DimInt diSize) const
-    { glfwSetWindowSize(WinGetHandle(), diSize.DimGetWidth(),
-                                        diSize.DimGetHeight()); }
+    { glfwSetWindowSize(WinGetHandle(),
+        diSize.DimGetWidth(), diSize.DimGetHeight()); }
   /* -- Get window DPI scale ----------------------------------------------- */
   DimFloat WinGetScale() const
   { // Put window scale inside the dimensions class and return it
     DimFloat dfScale;
-    glfwGetWindowContentScale(WinGetHandle(), &dfScale.DimGetWidthRef(),
-                                              &dfScale.DimGetHeightRef());
+    glfwGetWindowContentScale(WinGetHandle(),
+      &dfScale.DimGetWidthRef(), &dfScale.DimGetHeightRef());
     return dfScale;
   }
   /* -- Get framebuffer size ----------------------------------------------- */
   DimInt WinGetFBSize() const
   { // Put window dimensions inside the dimensions class and return it
     DimInt diDimensions;
-    glfwGetFramebufferSize(WinGetHandle(), &diDimensions.DimGetWidthRef(),
-                                           &diDimensions.DimGetHeightRef());
+    glfwGetFramebufferSize(WinGetHandle(),
+      &diDimensions.DimGetWidthRef(), &diDimensions.DimGetHeightRef());
     return diDimensions;
   }
   /* -- Set or clear cursor graphic ---------------------------------------- */
@@ -260,10 +240,9 @@ class GlFWWindow :                     // GLFW window class
     { WinSetClipboard(strT.data()); }
   /* -- Get clipboard c-string --------------------------------------------- */
   const char *WinGetClipboard() const
-  { // Return clipboard string if available
+  { // Return clipboard string if available else return empty string
     if(const char*const cpData =
       glfwGetClipboardString(WinGetHandle())) return cpData;
-    // Return empty string
     return caBlank;
   }
   /* -- Get clipboard C++ string ------------------------------------------- */
@@ -310,8 +289,9 @@ class GlFWWindow :                     // GLFW window class
     // If using wayland then this functionality is not supported
     if(GlFWIsWayland()) return;
 #endif
-    glfwSetWindowPos(WinGetHandle(), ciPosition.CoordGetX(),
-                                     ciPosition.CoordGetY());
+    // On Linux X11, Windows and MacOS this function is supported
+    glfwSetWindowPos(WinGetHandle(),
+      ciPosition.CoordGetX(), ciPosition.CoordGetY());
   }
   /* -- Get window size ---------------------------------------------------- */
   CoordInt WinGetPos() const
@@ -322,8 +302,8 @@ class GlFWWindow :                     // GLFW window class
 #endif
     // Put window position inside the coordinates class and return it
     CoordInt ciCoord;
-    glfwGetWindowPos(WinGetHandle(), &ciCoord.CoordGetXRef(),
-                                     &ciCoord.CoordGetYRef());
+    glfwGetWindowPos(WinGetHandle(),
+      &ciCoord.CoordGetXRef(), &ciCoord.CoordGetYRef());
     return ciCoord;
   }
   /* -- Swap GL buffers ---------------------------------------------------- */
@@ -338,16 +318,16 @@ class GlFWWindow :                     // GLFW window class
   /* -- Create functions to access all attributes -------------------------- */
 #define SET(nc,nu) \
   /* ---------------------------------------------------------------------- */\
-  void WinSet ## nc ## Attrib[[maybe_unused]](const bool bState) const \
-    { WinSetAttribBoolean(GLFW_ ## nu, bState); } \
-  void WinSet ## nc ## AttribEnabled[[maybe_unused]]() const \
-    { WinSetAttribEnabled(GLFW_ ## nu); } \
-  void WinSet ## nc ## AttribDisabled[[maybe_unused]]() const \
-    { WinSetAttribDisabled(GLFW_ ## nu); } \
-  bool WinIs ## nc ## AttribEnabled[[maybe_unused]]() const \
-    { return WinGetAttribBoolean(GLFW_ ## nu); } \
-  bool WinIs ## nc ## AttribDisabled[[maybe_unused]]() const \
-    { return !WinIs ## nc ## AttribEnabled(); }
+  void WinSet##nc##Attrib[[maybe_unused]](const bool bState) const \
+    { WinSetAttribBoolean(GLFW_##nu, bState); } \
+  void WinSet##nc##AttribEnabled[[maybe_unused]]() const \
+    { WinSetAttribEnabled(GLFW_##nu); } \
+  void WinSet##nc##AttribDisabled[[maybe_unused]]() const \
+    { WinSetAttribDisabled(GLFW_##nu); } \
+  bool WinIs##nc##AttribEnabled[[maybe_unused]]() const \
+    { return WinGetAttribBoolean(GLFW_##nu); } \
+  bool WinIs##nc##AttribDisabled[[maybe_unused]]() const \
+    { return !WinIs##nc##AttribEnabled(); }
   /* ----------------------------------------------------------------------- */
   SET(AutoIconify, AUTO_ICONIFY)       // Set window auto-minimise state
   SET(CentreCursor, CENTER_CURSOR)     // Set window cursor centre state
@@ -379,8 +359,23 @@ class GlFWWindow :                     // GLFW window class
   /* -- Check current context ---------------------------------------------- */
   bool WinIsCurrentContext() const
     { return GlFWContext() == WinGetHandle(); }
+  /* -- Clear current context ---------------------------------------------- */
+  void WinClearContext() const
+  { // Return if context not acquired else clear it
+    if(!WinIsCurrentContext())
+      return cLog->LogDebugSafe("GlFW rendering context is not acquired.");
+    // Log that we're releasing the opengl context and then release it
+    cLog->LogDebugSafe("GlFW releasing the rendering context...");
+    GlFWSetContext();
+    cLog->LogDebugSafe("GlFW released the rendering context.");
+  }
   /* -- Make current context ----------------------------------------------- */
-  void WinSetContext() const { GlFWSetContext(WinGetHandle()); }
+  void WinSetContext() const
+  { // Log that we're acquring the opengl context and the acquire it
+    cLog->LogDebugSafe("GlFW acquiring the rendering context...");
+    GlFWSetContext(WinGetHandle());
+    cLog->LogDebugSafe("GlFW acquired the rendering context.");
+  }
   /* -- Set window size limits --------------------------------------------- */
   void WinSetLimits(const int iMinW, const int iMinH,
     const int iMaxW, const int iMaxH) const
@@ -401,16 +396,16 @@ class GlFWWindow :                     // GLFW window class
   /* -- Create functions to set and get input mode ------------------------- */
 #define SET(nc,nu) \
   /* ---------------------------------------------------------------------- */\
-  void WinSet ## nc ## InputMode[[maybe_unused]](const bool bState) const \
-    { WinSetInputMode(GLFW_ ## nu, bState); } \
-  void WinSet ## nc ## InputModeEnabled[[maybe_unused]]() const \
-    { WinSet ## nc ## InputMode(true); } \
-  void WinSet ## nc ## InputModeDisabled[[maybe_unused]]() const \
-    { WinSet ## nc ## InputMode(false); } \
-  bool WinIs ## nc ## InputModeEnabled[[maybe_unused]]() const \
-    { return WinGetInputMode(GLFW_ ## nu); } \
-  bool WinIs ## nc ## InputModeDisabled[[maybe_unused]]() const \
-    { return !WinIs ## nc ## InputModeEnabled(); }
+  void WinSet##nc##InputMode[[maybe_unused]](const bool bState) const \
+    { WinSetInputMode(GLFW_##nu, bState); } \
+  void WinSet##nc##InputModeEnabled[[maybe_unused]]() const \
+    { WinSet##nc##InputMode(true); } \
+  void WinSet##nc##InputModeDisabled[[maybe_unused]]() const \
+    { WinSet##nc##InputMode(false); } \
+  bool WinIs##nc##InputModeEnabled[[maybe_unused]]() const \
+    { return WinGetInputMode(GLFW_##nu); } \
+  bool WinIs##nc##InputModeDisabled[[maybe_unused]]() const \
+    { return !WinIs##nc##InputModeEnabled(); }
   /* ----------------------------------------------------------------------- */
   SET(RawMouse,           RAW_MOUSE_MOTION)     // Raw mouse motion
   SET(LockKeyMods,        LOCK_KEY_MODS)        // Mod key locking behaviour
@@ -425,24 +420,51 @@ class GlFWWindow :                     // GLFW window class
   void WinDeInit()
   { // Done if theres no window class
     if(WinIsNotAvailable()) return;
+    // Log that we are deinitialising the window
+    cLog->LogDebugSafe("GlFW deinitialising window...");
     // Unregister remaining events and destroy the window
     GlFWBaseDestroyWindow(WinGetHandle());
     // Nullify the handle
     WinClearHandle();
+    // Log that we deinitialised the window
+    cLog->LogDebugSafe("GlFW deinitialised the window.");
   }
   /* -- Create the window -------------------------------------------------- */
-  GLFWwindow *WinInit(const char*const cpT, GLFWmonitor*const mM)
-  { // Bail if handle already set
+  GLFWwindow *WinInit(const char*const cpTitle, GLFWmonitor*const glfwmDest)
+  { // Log that we are initialising the window
+    cLog->LogDebugExSafe(
+      "GlFW initialising window with title '$' and monitor '$'...",
+      StrFromBoolTF(cpTitle != nullptr), StrFromBoolTF(glfwmDest != nullptr));
+    // Bail if handle already set
     if(WinIsAvailable())
-      XC("Window already created!",
-        "Class", WinGetHandle(), "Title", cpT, "Monitor", mM);
+      XC("Window has already been created!",
+        "Class", WinGetHandle(), "Title", cpTitle, "Monitor", glfwmDest);
     // Set handle and create window, throw exception if failed
-    if(!WinSetHandleResult(GlFWBaseCreateWindow(1, 1, cpT, mM)))
-      XC("Failed to create window!", "Title", cpT, "Monitor", mM);
+    if(!WinSetHandleResult(GlFWBaseCreateWindow(1, 1, cpTitle, glfwmDest)))
+      XC("Failed to create window!", "Title", cpTitle, "Monitor", glfwmDest);
     // Set user pointer to this class
     WinSetData(this);
-    // Register window events
-    WinRegisterEvents();
+    // Log that we created th ewindow
+    cLog->LogDebugSafe("GlFW window initialised, registering events...");
+    // Register glfw event callbacks which will use our event system to
+    // process these events.
+    glfwSetCharCallback(WinGetHandle(), WinOnInputChar);
+    glfwSetCursorEnterCallback(WinGetHandle(), WinOnMouseFocus);
+    glfwSetCursorPosCallback(WinGetHandle(), WinOnMouseMove);
+    glfwSetDropCallback(WinGetHandle(), WinOnDragDrop);
+    glfwSetFramebufferSizeCallback(WinGetHandle(), WinOnFrameBufferSize);
+    glfwSetKeyCallback(WinGetHandle(), WinOnKeyPress);
+    glfwSetMouseButtonCallback(WinGetHandle(), WinOnMousePress);
+    glfwSetScrollCallback(WinGetHandle(), WinOnMouseScroll);
+    glfwSetWindowCloseCallback(WinGetHandle(), WinOnWindowClose);
+    glfwSetWindowContentScaleCallback(WinGetHandle(), WinOnWindowScale);
+    glfwSetWindowFocusCallback(WinGetHandle(), WinOnWindowFocus);
+    glfwSetWindowIconifyCallback(WinGetHandle(), WinOnWindowIconify);
+    glfwSetWindowPosCallback(WinGetHandle(), WinOnWindowMove);
+    glfwSetWindowRefreshCallback(WinGetHandle(), WinOnWindowRefresh);
+    glfwSetWindowSizeCallback(WinGetHandle(), WinOnWindowResize);
+    // Log that we finished initialising
+    cLog->LogDebugSafe("GlFW window events initialised.");
     // Return the class we created
     return WinGetHandle();
   }

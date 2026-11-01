@@ -19,7 +19,7 @@ using namespace IString::P;            using namespace ISysCon::P;
 using namespace ISysInfo::P;           using namespace ISysMod::P;
 using namespace ISysMutex::P;          using namespace ISysPosix::P;
 using namespace ISysUtil::P;           using namespace IToken::P;
-using namespace IUtf::P;               using namespace IUtil::P;
+using namespace IUtil::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* ------------------------------------------------------------------------- */
@@ -96,7 +96,7 @@ class SysCore :
       ullSystemTime = static_cast<uint64_t>(ttiInfo.system_time.seconds) *
         1000000ULL + static_cast<uint64_t>(ttiInfo.system_time.microseconds),
       ullTotalTime = ullUserTime + ullSystemTime,
-      ullTimeNow = cmHiRes.GetTimeUS();
+      ullTimeNow = cmHiRes.ClockGetTimeMicroseconds();
     // Persistent last times
     static uint64_t ullTimeNowL = 0, ullTotalTimeL = 0;
     // Calculate cpu usage. Sometimes total time can be less.
@@ -173,7 +173,7 @@ class SysCore :
   void UpdateCPUUsageData()
     { UpdateSystemCpuUsage(); UpdateProcessCpuUsage(); }
   /* -- Get uptime from clock class ---------------------------------------- */
-  StdTimeT GetUptime() const { return cmHiRes.GetTimeS(); }
+  StdTimeT GetUptime() const { return cmHiRes.ClockGetTimeSeconds(); }
   /* ----------------------------------------------------------------------- */
   StdString LibGetName(void*const vpModule, const char *cpAltName) const
   { // Return nothing if no module
@@ -368,9 +368,9 @@ class SysCore :
       } uMagic;
       // Build swap class functors
       using namespace IEndian::P;
-#define MKFUNCTOR(n,t) struct Swap ## n ## Ftor \
-  { const t tVal; explicit Swap ## n ## Ftor(const t tNVal) : \
-    tVal(EndianTo ## n(tNVal)) {} }
+#define MKFUNCTOR(n,t) struct Swap##n##Ftor \
+  { const t tVal; explicit Swap##n##Ftor(const t tNVal) : \
+    tVal(EndianTo##n(tNVal)) {} }
       MKFUNCTOR(32LE, uint32_t); // Make force 32-bit LE functor (Swap32LEFtor)
       MKFUNCTOR(32BE, uint32_t); // Make force 32-bit BE functor (Swap32BEFtor)
       MKFUNCTOR(64LE, uint64_t); // Make force 64-bit LE functor (Swap64LEFtor)
@@ -452,11 +452,11 @@ class SysCore :
       // it into the returned structure. I don't believe this will ever be
       // nullptr but we will check just incase.
       const char*const cpFullPath = _dyld_get_image_name(ulIndex);
-      if(UtfIsCStringNotValid(cpFullPath)) continue;
+      if(StdIsCStringNotValid(cpFullPath)) continue;
       StdString strFullPath{ cpFullPath };
       // Get filename. Again, this should never be null but just incase
       const char*const cpBaseName = basename(const_cast<char*>(cpFullPath));
-      if(UtfIsCStringNotValid(cpBaseName)) continue;
+      if(StdIsCStringNotValid(cpBaseName)) continue;
       const StdString strBaseName{ cpBaseName };
       // Id name to lookup and add to to the returned structure
       StdString strPathName;
@@ -514,7 +514,7 @@ class SysCore :
       const unsigned uHi, uLo;
       // Constructor
       OSListItem(const char*const cpNLabel, const unsigned uNHi,
-        const unsigned uNLo) : cpLabel(cpNLabel), uHi(uNHi), uLo(uNLo) {};
+        const unsigned uNLo) : cpLabel(cpNLabel), uHi(uNHi), uLo(uNLo) {}
     };
     // List of MacOS versions and when they expire
     static const StdArray<const OSListItem, 23>osList{ {
@@ -631,7 +631,7 @@ class SysCore :
       MacCpuListMapPair::second_type>;
     using MacCpuListMapConstIt = MacCpuListMap::const_iterator;
     const MacCpuListMap mclmData{
-#define CPUPACKEX(n,x) { "Apple M" STR(n) x, uipM ## n }
+#define CPUPACKEX(n,x) { "Apple M" STR(n) x, uipM##n }
 #define CPUPACK(n) CPUPACKEX(n,), CPUPACKEX(n, " Pro"), \
                    CPUPACKEX(n, " Max"), CPUPACKEX(n, " Ultra")
       CPUPACK(1), CPUPACK(2), CPUPACK(3), CPUPACK(4), CPUPACK(5), CPUPACK(6) };
@@ -679,7 +679,8 @@ class SysCore :
     return (kipInfo.kp_proc.p_flag & P_TRACED) != 0;
   }
   /* -- Get process affinity masks ----------------------------------------- */
-  static uint64_t GetAffinity(const bool) { return Flag(StdThreadMax()); }
+  static uint64_t GetAffinity(const bool)
+    { return Flag<uint64_t>()[StdThreadMax()]; }
   /* -- Return process priority -------------------------------------------- */
   int GetPriority() const
   { // Get priority value and return if succeeded

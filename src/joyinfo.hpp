@@ -16,11 +16,11 @@ using namespace IName::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Public typedefs ------------------------------------------------------ */
-BUILD_FLAGS(Joy,                       // Joystick state flags
+BUILD_FLAGS(unsigned, Joy,             // Joystick state flags
   /* ----------------------------------------------------------------------- */
-  JF_NONE                   {Flag(0)}, // No flags?
-  JF_CONNECTED              {Flag(1)}, // Joystick is connnected?
-  JF_GAMEPAD                {Flag(2)}  // Joystick is actually a gamepad?
+  JF_NONE                {JoyFlag[0]}, // No flags?
+  JF_CONNECTED           {JoyFlag[1]}, // Joystick is connnected?
+  JF_GAMEPAD             {JoyFlag[2]}  // Joystick is actually a gamepad?
 );/* ----------------------------------------------------------------------- */
 /* ------------------------------------------------------------------------- */
 class JoyInfo :                        // Joystick class
@@ -38,9 +38,9 @@ class JoyInfo :                        // Joystick class
   /* -- Return type of joystick -------------------------------------------- */
   const StdStringView &JoyGetGamepadOrJoystickString() const
   { // Return if it is a gamepad or a joystick
-    static const StdStringView svGamepad{ "gamepad" },
-                             svJoystick{ "joystick" };
-    return FlagIsSet(JF_GAMEPAD) ? svGamepad : svJoystick;
+    static const StdStringView ssvGamepad{ "gamepad" },
+                               ssvJoystick{ "joystick" };
+    return FlagIsSet(JF_GAMEPAD) ? ssvGamepad : ssvJoystick;
   }
   /* -- Refresh data ------------------------------------------------------- */
   void JoyRefreshData()

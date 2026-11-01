@@ -14,7 +14,7 @@ using namespace IEvtWin::P;            using namespace IFillCon::P;
 using namespace IFlags::P;             using namespace IGlFWBase::P;
 using namespace IJoyInfo::P;           using namespace ILog::P;
 using namespace ILuaFunc::P;           using namespace IStd::P;
-using namespace IUtil::P;              using namespace Lib::GlFW::Types;
+using namespace IUtil::P;              using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* ------------------------------------------------------------------------- */
@@ -27,7 +27,7 @@ class Joystick :
   size_t           stConnected;        // Joysticks connected
   /* -- Event handler for 'glfwSetJoystickCallback' ------------------------ */
   static void JoyOnGamePad(int iJId, int iEvent)
-    { cEvtMain->Add(EMC_INP_JOYSTATE, iJId, iEvent); }
+    { cEvtMain->EvtCoreAdd(EMC_INP_JOYSTATE, iJId, iEvent); }
   /* -- Enable or disable joystick polling --------------------------------- */
   void JoyEnablePoll() { bPoll = true; }
   void JoyDisablePoll() { bPoll = false; }
@@ -77,17 +77,16 @@ class Joystick :
   /* -- Return writable joystick data -------------------------------------- */
   JoyInfo &JoyGet(const size_t stJId) { return (*this)[stJId]; }
   /* -- Return read-only joystick data ------------------------------------- */
-  const JoyInfo &JoyGetConst(const size_t stJId) const
-    { return (*this)[stJId]; }
+  const JoyInfo &JoyGet(const size_t stJId) const { return (*this)[stJId]; }
   /* -- Get read-only acess to joystick list ------------------------------- */
-  const JoyList &JoyListGetConst() const { return *this; }
+  const JoyList &JoyListGet() const { return *this; }
   /* -- Get connected count ----------------------------------------------- */
   size_t JoyGetConnected() const { return stConnected; }
   /* -- Return joysticks count --------------------------------------------- */
-  size_t JoyGetCount() const { return JoyListGetConst().size(); }
+  size_t JoyGetCount() const { return JoyListGet().size(); }
   /* -- Return if joystick is connected ------------------------------------ */
   bool JoyIsConnected(const size_t stId)
-    { return JoyGetConst(stId).JoyIsConnected(); }
+    { return JoyGet(stId).JoyIsConnected(); }
   /* -- Clear buttons and axis state --------------------------------------- */
   void JoyClearStates()
     { StdForEach(par_unseq, this->begin(), this->end(),

@@ -20,17 +20,22 @@ namespace E {                          // Start of engine namespace
 /* ------------------------------------------------------------------------- */
 #include "engine.hpp"                  // Engine version information header
 #include "stddef.hpp"                  // Engine STL type aliases header
+#include "gchelper.hpp"                // Global class pointer helper header
 #include "common.hpp"                  // Common constant variables header
 #include "endian.hpp"                  // Endian functions header
 #include "std.hpp"                     // Standard utility functions header
-#include "utf.hpp"                     // UTF strings utility header
+#include "utfcp.hpp"                   // UTF codepoint class header
+#include "utfenc.hpp"                  // UTF encoder class header
+#include "utfdec.hpp"                  // UTF decoder class header
 #include "stdlib.hpp"                  // X platform C funcs header
 #include "flags.hpp"                   // Flags helper utility header
 #include "string.hpp"                  // String utilities header
 #include "time.hpp"                    // String time utilities header
+#include "duration.hpp"                // Duration class header
 #include "error.hpp"                   // Error handling utility header
 #include "token.hpp"                   // String tokenisation utility header
 #include "parser.hpp"                  // String parsing utility header
+#include "path.hpp"                    // Path parts class header
 #include "psplit.hpp"                  // Path handling utilities header
 #include "name.hpp"                    // Name utility header
 #include "lukarray.hpp"                // Safe lookup array utility header
@@ -116,12 +121,13 @@ namespace E {                          // Start of engine namespace
 #include "fboblend.hpp"                // FBO blending definition header
 #include "coords.hpp"                  // Co-ordinates class definition header
 #include "texdef.hpp"                  // Texture data definitions header
-#include "shaderdef.hpp"               // Shader attribute definitions header
+#include "shadedef.hpp"                // Shader attribute definitions header
 #include "colour.hpp"                  // Colour class definition header
 #include "ogl.hpp"                     // OpenGL graphics management header
-#include "imagedef.hpp"                // Image data definitions header
-#include "imagedata.hpp"               // Image metadata class header
-#include "imagelib.hpp"                // Image codecs handling header
+#include "imgdef.hpp"                  // Image data definitions header
+#include "imgslot.hpp"                 // Image data class header
+#include "imgdata.hpp"                 // Image metadata class header
+#include "imglib.hpp"                  // Image codecs handling header
 #include "ifmtdds.hpp"                 // ImageLib DDS file codec
 #include "ifmtgif.hpp"                 // ImageLib GIF file codec
 #include "ifmtpng.hpp"                 // ImageLib PNG file codec
@@ -145,7 +151,7 @@ namespace E {                          // Start of engine namespace
 #include "clip.hpp"                    // Clipboard class header
 #include "congfx.hpp"                  // Console graphics class header
 #include "joyaxis.hpp"                 // Joystick axis class header
-#include "joybutton.hpp"               // Joystick button class header
+#include "joybut.hpp"                  // Joystick button class header
 #include "joyinfo.hpp"                 // Joystick info class header
 #include "joystick.hpp"                // Joystick structure class header
 #include "input.hpp"                   // Input handling class header
@@ -181,12 +187,10 @@ ENTRYFUNC                              // Macro defined in 'setup.hpp'
     using namespace ICmdLine::P;       using namespace ICommon::P;
     using namespace ICore::P;          using namespace IDir::P;
     using namespace ILog::P;
-    // Create engine class
-    struct Engine final :
-      // Base classes required to run the main part of the engine
-      private Common, private DirBase, private CmdLine, private Log
+    // Create engine class with base critical classes needed for startup
+    class Engine final : Common, DirBase, CmdLine, Log
     { // Main procedure into creating and running the engine in 'core.cpp'
-      int EngineMain() const try { return Core{}.CoreMain(); }
+      public: int EngineMain() const try { return Core{}.CoreMain(); }
       // Safe loggable exception occured?
       catch(const StdException &eReason)
       { // Send to log and show error message to user. Show message box and

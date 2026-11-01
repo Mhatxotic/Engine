@@ -12,14 +12,15 @@ namespace ISShot {                     // Start of private module namespace
 using namespace IClock::P;             using namespace ICommon::P;
 using namespace ICollector::P;         using namespace ICVarDef::P;
 using namespace IFbo::P;               using namespace IFboCore::P;
-using namespace IImage::P;             using namespace IImageDef::P;
-using namespace IImageLib::P;          using namespace ILog::P;
-using namespace ILuaIdent::P;          using namespace ILuaLib::P;
-using namespace IMemory::P;            using namespace IMetadata::P;
-using namespace IName::P;              using namespace IOgl::P;
-using namespace IStd::P;               using namespace IString::P;
-using namespace ISysUtil::P;           using namespace ITexDef::P;
-using namespace IThread::P;            using namespace Lib::GlFW::Types;
+using namespace IGCHelper::P;          using namespace IImage::P;
+using namespace IImageDef::P;          using namespace IImageLib::P;
+using namespace ILog::P;               using namespace ILuaIdent::P;
+using namespace ILuaLib::P;            using namespace IMemory::P;
+using namespace IMetadata::P;          using namespace IName::P;
+using namespace IOgl::P;               using namespace IStd::P;
+using namespace IString::P;            using namespace ISysUtil::P;
+using namespace ITexDef::P;            using namespace IThread::P;
+using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Begin collector class ------------------------------------------------ */
@@ -34,27 +35,27 @@ CTOR_MEM_BEGIN(SShots, SShot, ICHelperUnsafe, /* n/a */),
   ImageFormat          ifFormatId;     // Screenshot type to save as
   Thread               tThread;        // Thread processing the request
   /* -- Fbo dumper thread callback ----------------------------------------- */
-  ThreadStatus DumpThread(const Thread &)
+  ThreadFlagsType DumpThread(const Thread &)
   { // Code to return
-    ThreadStatus tsReturn;
+    ThreadFlagsType tftReturn;
     // Capture exceptions
     try
     { // Reverse pixels or they will be upside down
-      ReversePixels();
+      ImageReversePixels();
       // Save the image to disk
-      SaveFile(NameGet(), 0, ifFormatId);
+      ImageSaveFile(NameGet(), 0, ifFormatId);
       // Success
-      tsReturn = TS_OK;
+      tftReturn = TS_OK;
     } // exception occured?
     catch(const StdException &eReason)
     { // Report error
       cLog->LogErrorExSafe("(SCREENSHOT WRITER THREAD EXCEPTION) $", eReason);
       // Errored return code
-      tsReturn = TS_ERROR;
+      tftReturn = TS_ERROR;
     } // Free the memory created with the bitmap
-    ResetAllData();
+    ImageDataResetAllData();
     // Return the code specified
-    return tsReturn;
+    return tftReturn;
   }
   /* -- Capture screenshot from Fbo -------------------------------- */ public:
   bool DumpFbo(const Fbo &fboRef,
@@ -73,27 +74,25 @@ CTOR_MEM_BEGIN(SShots, SShot, ICHelperUnsafe, /* n/a */),
     const size_t stBytesPerPixel = bdBPP / 8;
     Memory mBuffer{ fboRef.DimGetWidth<size_t>() *
       fboRef.DimGetHeight<size_t>() * stBytesPerPixel };
-    // Bind the Fbo
-    GL(cOgl->BindFbo(fboRef.gluFbo), "Failed to bind Fbo to dump!",
+    // Select frame buffer object, its texture and read into it
+    GL(cOgl->OglBindFbo(fboRef.gluFbo), "Failed to bind Fbo to dump!",
       "Name", fboRef.NameGet(), "Id", fboRef.gluFbo);
-    // Bind the texture in the Fbo
-    GL(cOgl->BindTexture(fboRef.gluFbotex),
+    GL(cOgl->OglBindTexture(fboRef.gluFbotex),
       "Failed to bind Fbo texture to dump!",
       "Name", fboRef.NameGet(), "Id", fboRef.gluFbotex);
-    // Read into buffer
-    GL(cOgl->ReadTextureTT(ttMode, mBuffer.MemPtr<GLvoid>()),
+    GL(cOgl->OglReadTextureTT(ttMode, mBuffer.MemPtr<GLvoid>()),
       "Failed to read Fbo pixel data!",
-      "Name", fboRef.NameGet(), "Mode", ImageGetPixelFormat(ttMode));
+      "Name", fboRef.NameGet(), "Mode", ImageLibGetPixelFormat(ttMode));
     // Get new filename or original filename
-    NameSet(ssvFile.empty() ?
+    NameSet(StrIsBlank(ssvFile,
       StrAppend(cMetadata->MetadataGetShortTitle(),
-        cmSys.FormatTime(cCommon->CommonFileTs().data())) : ssvFile);
+                cmSys.ClockFormatTime(cCommon->CommonFileTs().data()))));
     // Log status
     cLog->LogDebugExSafe("SShot '$' screen capture to '$' ($x$x$;$)...",
       fboRef.NameGet(), NameGet(), fboRef.DimGetWidth(),
-      fboRef.DimGetHeight(), bdBPP, ImageGetPixelFormat(ttMode));
+      fboRef.DimGetHeight(), bdBPP, ImageLibGetPixelFormat(ttMode));
     // Setup raw image
-    InitRaw(NameGet(), mBuffer, fboRef.DimGetWidth<unsigned>(),
+    ImageInitRaw(NameGet(), mBuffer, fboRef.DimGetWidth<unsigned>(),
       fboRef.DimGetHeight<unsigned>(), bdBPP);
     // Launch thread to write the screenshot to disk in the background
     tThread.ThreadStart();

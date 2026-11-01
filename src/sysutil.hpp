@@ -12,7 +12,7 @@ namespace ISysUtil {                   // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICommon::P;            using namespace IDir::P;
 using namespace IStd::P;               using namespace IStdLib::P;
-using namespace IString::P;            using namespace IUtf::P;
+using namespace IString::P;            using namespace IUtfDecoder::P;
 using namespace IUtil::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
@@ -204,7 +204,7 @@ static bool SysSetThreadPriority(const SysThread stLevel)
 # endif                                // Done checking for 'Bool'
 /* -- Actual interface to show a message box ------------------------------- */
 static unsigned SysMessage(void*const, StdString strTitle,
-  StdString strMessage, const unsigned uFlags)
+  StdString strMessage, const unsigned)
 { // Print the error in console
   fprintf(stderr, "%s: %s\n", strTitle.data(), strMessage.data());
   // Eligable directories for dialog box elf binaries
@@ -256,7 +256,7 @@ static unsigned SysMessage(void*const, StdString strTitle,
   return 0;
 }
 /* -- Set thread priority (pthread_setschedparam() requires root) ---------- */
-static bool SysSetThreadPriority(const SysThread stPriority) { return true; }
+static bool SysSetThreadPriority(const SysThread) { return true; }
 /* ------------------------------------------------------------------------- */
 #endif                                 // Done checking OS
 /* ------------------------------------------------------------------------- */
@@ -294,7 +294,7 @@ static unsigned SysMessage(const StdString &strTitle,
 /* ------------------------------------------------------------------------- */
 struct SysErrorPlugin final
 { /* -- Exception class helper macro for system errors --------------------- */
-#define XCS(r,...) throw Error<SysErrorPlugin>(r, ## __VA_ARGS__)
+#define XCS(r,...) throw Error<SysErrorPlugin>(r,##__VA_ARGS__)
   /* -- Constructor to add system error code ------------------------------- */
   explicit SysErrorPlugin(StdOStringStream &osS)
   { // Get system error code and add system formatted parameter

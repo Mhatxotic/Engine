@@ -15,7 +15,7 @@ using namespace ICodec::P;             using namespace ICommon::P;
 using namespace ICollector::P;         using namespace ICVarDef::P;
 using namespace IDir::P;               using namespace IError::P;
 using namespace IEvtMain::P;           using namespace IFlags::P;
-using namespace ILockable::P;          using namespace ILog::P;
+using namespace IGCHelper::P;          using namespace ILog::P;
 using namespace ILuaIdent::P;          using namespace ILuaLib::P;
 using namespace IMemory::P;            using namespace IName::P;
 using namespace ISerial::P;            using namespace IStd::P;
@@ -23,29 +23,29 @@ using namespace IString::P;            using namespace ISysUtil::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Public typedefs ------------------------------------------------------ */
-enum FSOverrideType                    // File system override flags
+enum FSOverrideType : unsigned         // File system override flags
 { /* ----------------------------------------------------------------------- */
    FO_INTONLY,                         // [0] Internal archives only
    FO_EXTINT,                          // [1] External and then internal
    FO_INTEXT,                          // [2] Internal and then external
    FO_EXTONLY                          // [3] External files only
 }; /* ---------------------------------------------------------------------- */
-BUILD_FLAGS(Asset,                     // Asset loading flags
+BUILD_FLAGS(unsigned, Asset,           // Asset loading flags
   /* -- Commands ----------------------------------------------------------- */
-  CD_NONE                   {Flag(0)}, // Leave the file loaded as is?
-  CD_DECODE                 {Flag(1)}, // Decode the specified block?
-  CD_ENCODE_RAW             {Flag(2)}, // Copy the specified block?
-  CD_ENCODE_AES             {Flag(3)}, // Encrypt the specified block?
-  CD_ENCODE_ZLIB            {Flag(4)}, // Deflate the specified block?
-  CD_ENCODE_LZMA            {Flag(5)}, // Compress the specified block?
-  CD_ENCODE_ZLIBAES         {Flag(6)}, // Deflate+encrypt specified block?
-  CD_ENCODE_LZMAAES         {Flag(7)}, // Compress+encrypt specified block?
+  CD_NONE              {AssetFlag[0]}, // Leave the file loaded as is?
+  CD_DECODE            {AssetFlag[1]}, // Decode the specified block?
+  CD_ENCODE_RAW        {AssetFlag[2]}, // Copy the specified block?
+  CD_ENCODE_AES        {AssetFlag[3]}, // Encrypt the specified block?
+  CD_ENCODE_ZLIB       {AssetFlag[4]}, // Deflate the specified block?
+  CD_ENCODE_LZMA       {AssetFlag[5]}, // Compress the specified block?
+  CD_ENCODE_ZLIBAES    {AssetFlag[6]}, // Deflate+encrypt specified block?
+  CD_ENCODE_LZMAAES    {AssetFlag[7]}, // Compress+encrypt specified block?
   /* -- Options ------------------------------------------------------------ */
-  CD_LEVEL_FASTEST         {Flag(60)}, // Fastest compression (less mem)?
-  CD_LEVEL_FAST            {Flag(61)}, // Fast compression?
-  CD_LEVEL_MODERATE        {Flag(62)}, // Medium compression?
-  CD_LEVEL_SLOW            {Flag(63)}, // Good compression?
-  CD_LEVEL_SLOWEST         {Flag(64)}, // Maximum compression (more mem)?
+  CD_LEVEL_FASTEST    {AssetFlag[28]}, // Fastest compression (less mem)?
+  CD_LEVEL_FAST       {AssetFlag[29]}, // Fast compression?
+  CD_LEVEL_MODERATE   {AssetFlag[30]}, // Medium compression?
+  CD_LEVEL_SLOW       {AssetFlag[31]}, // Good compression?
+  CD_LEVEL_SLOWEST    {AssetFlag[32]}, // Maximum compression (more mem)?
   /* -- All options -------------------------------------------------------- */
   CD_MASK{ CD_DECODE|CD_ENCODE_RAW|CD_ENCODE_AES|CD_ENCODE_ZLIB|CD_ENCODE_LZMA|
            CD_ENCODE_ZLIBAES|CD_ENCODE_LZMAAES|CD_LEVEL_FASTEST|CD_LEVEL_FAST|
@@ -57,16 +57,19 @@ FSOverrideType     fsotOverride;       // Allow load of external files
 AtomicSizeT        astPipeBufSize;     // Pipe buffer size for execute
 ); /* ---------------------------------------------------------------------- */
 /* -- Function to load a file locally -------------------------------------- */
-static FileMap AssetLoadFromDisk(const StdStringView &ssvFile)
+template<class StrType>
+  requires StdIsStrOrCStr<StrType>
+static FileMap AssetLoadFromDisk(StrType &&strFile)
 { // Open it and sending full-load flag and if succeeded?
-  if(FileMap fmFile{ ssvFile })
+  if(FileMap fmFile{ StdForward<StrType>(strFile) })
   { // Put in the log that we loaded the file successfully
     cLog->LogDebugExSafe("Assets mapped resource '$'[$].",
-      ssvFile, fmFile.MemSize());
+      fmFile.NameGet(), fmFile.MemSize());
     // Return file class to caller
     return fmFile;
   } // Failed so throw exception
-  XCL("Failed to open local resource!", "File", ssvFile, "Path", DirGetCWD());
+  else XCL("Failed to open local resource!",
+         "File", fmFile.NameGet(), "Path", DirGetCWD());
 }
 /* -- Function to search local directory then archives for a file ---------- */
 static FileMap AssetExtract(const StdStringView &ssvFile)
@@ -124,7 +127,6 @@ static FileMap AssetExtract(const StdStringView &ssvFile)
 CTOR_MEM_BEGIN_ASYNC_CSLAVE(Assets, Asset, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
   public AsyncLoaderAsset,             // For loading assets off main thread
-  public Lockable,                     // Lua garbage collector instruction
   public AssetFlags                    // Asset settings
 { /* -------------------------------------------------------------- */ private:
   void AssetSwap(Asset &aOther)
@@ -144,7 +146,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Assets, Asset, ICHelperUnsafe),
        (FlagIsSet(CD_LEVEL_MODERATE) ? 5 : (FlagIsSet(CD_LEVEL_SLOW) ? 7 :
        (FlagIsSet(CD_LEVEL_SLOWEST)  ? 9 : 1))))); }
   /* -- Load asset from memory ------------------------------------- */ public:
-  void AsyncReady(FileMap &fmData)
+  bool AsyncReady(FileMap &fmData)
   { // Guest wants data put into a raw magic block (no user flags)
     if(FlagIsSet(CD_ENCODE_RAW))
       AssetCodecExec<RAWEncoder>(fmData);
@@ -166,8 +168,10 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Assets, Asset, ICHelperUnsafe),
     // Guest wants data decoded from a magic block (no user flags)
     else if(FlagIsSet(CD_DECODE))
       AssetCodecExec<CoDecoder>(fmData);
-    // Guest wants data untouched? Load in all the data in the map
+    // Guest wants data untouched? Fully load the data and return don't free
     else MemSwap(fmData.FileMapDecouple());
+    // Do not free memory
+    return false;
   }
   /* -- Load asset from asset asynchronously ------------------------------- */
   void AssetInitAsyncAsset(lua_State*const lS, const StdStringView &ssvName,
@@ -205,27 +209,33 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Assets, Asset, ICHelperUnsafe),
     AsyncInitCmdLine(lS, ssvCmdLine, "assetexecex", aStdIn);
   }
   /* -- Init from file ----------------------------------------------------- */
-  void AssetInitFile(const StdStringView &ssvFile,
-    const AssetFlagsConst &afcFlags)
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  void AssetInitFile(StrType &&strFile, const AssetFlagsConst &afcFlags)
   { // Set load flags
     FlagSet(afcFlags);
     // Load file normally
-    SyncInitFileSafe(ssvFile);
+    SyncInitFileSafe(StdForward<StrType>(strFile), "assetfile");
   }
   /* -- Init from file ----------------------------------------------------- */
-  void AssetInitPtr(const StdStringView &ssvName,
-    const AssetFlagsConst &afcFlags, size_t stNSize, const char*const cpNPtr)
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  void AssetInitPtr(StrType &&strName, const AssetFlagsConst &afcFlags,
+    size_t stNSize, const char*const cpNPtr)
   { // Prepare flags
     FlagSet(afcFlags);
     // Copy the memory
     Memory mData{ stNSize, cpNPtr };
     // Do the initialisation
-    SyncInitArray(ssvName, mData);
+    SyncInitArray(StdForward<StrType>(strName), "assetptr", mData);
   }
   /* -- Init from asset ---------------------------------------------------- */
-  void AssetInitAsset(const StdStringView &ssvName,
-    const AssetFlagsConst &afcFlags, const Asset &aData)
-  { AssetInitPtr(ssvName, afcFlags, aData.MemSize(), aData.MemPtr<char>()); }
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  void AssetInitAsset(StrType &&strName, const AssetFlagsConst &afcFlags,
+    const Asset &aData)
+  { AssetInitPtr(StdForward<StrType>(strName), afcFlags, aData.MemSize(),
+      aData.MemPtr<char>()); }
   /* -- Init duplicate asset ----------------------------------------------- */
   void AssetInitDuplicate(const Asset &aCref)
   { // Copy name of asset
@@ -247,12 +257,14 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Assets, Asset, ICHelperUnsafe),
     CollectorRegister();
   }
   /* -- Init from string --------------------------------------------------- */
-  void AssetInitArray(const StdStringView &ssvName, Asset &aRef,
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  void AssetInitArray(StrType &&strName, Asset &aRef,
     const AssetFlagsConst &afcFlags)
   { // Set load flags
     FlagSet(afcFlags);
     // Set filename and flags
-    SyncInitArray(ssvName, aRef);
+    SyncInitArray(StdForward<StrType>(strName), "assetarray", aRef);
   }
   /* -- Move assignment ---------------------------------------------------- */
   Asset& operator=(Asset &&aOther) { AssetSwap(aOther); return *this; }
@@ -262,7 +274,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Assets, Asset, ICHelperUnsafe),
   Asset() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperAsset{ cAssets },          // Initially unregistered
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     AsyncLoaderAsset{ this,            // Initialise async class with this
       EMC_MP_ASSET },                  // ...and the event id for it.
     AssetFlags{ CD_NONE }              // Np asset load flags initially

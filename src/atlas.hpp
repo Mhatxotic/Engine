@@ -11,13 +11,14 @@ namespace IAtlas {                     // Start of private namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IBin::P;               using namespace ICollector::P;
 using namespace ICoords::P;            using namespace IError::P;
-using namespace IFboCmd::P;            using namespace IImageData::P;
+using namespace IFboCmd::P;            using namespace IGCHelper::P;
 using namespace IImageDef::P;          using namespace ILog::P;
-using namespace ILuaIdent::P;          using namespace ILuaLib::P;
-using namespace IMemory::P;            using namespace IOgl::P;
-using namespace IStd::P;               using namespace ISysUtil::P;
-using namespace ITexDef::P;            using namespace ITexture::P;
-using namespace IUtil::P;              using namespace Lib::GlFW::Types;
+using namespace IImageSlot::P;         using namespace ILuaIdent::P;
+using namespace ILuaLib::P;            using namespace IMemory::P;
+using namespace IOgl::P;               using namespace IStd::P;
+using namespace ISysUtil::P;           using namespace ITexDef::P;
+using namespace ITexture::P;           using namespace IUtil::P;
+using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 using CoordsGLuint = Coords<GLuint>;   // GLuint co-ordinates
 /* ------------------------------------------------------------------------- */
@@ -29,9 +30,9 @@ CTOR_BEGIN_NOBB(Atlases, Atlas, CLHelperUnsafe)
 // we do not have to initialise all these variables more than once as we have
 // more than one constructor in the main Atlas class.
 /* ------------------------------------------------------------------------- */
-class AtlasBase :                      // Members initially private
+struct AtlasBase :                     // Members initially public
   /* -- Base classes ------------------------------------------------------- */
-  public Texture                       // Texture class
+  Texture                              // Texture class
 { /* -- Protected typedefs -------------------------------------- */ protected:
   using IntPack     = Pack<GLint>;     // Bin pack using GLint
   using IntPackRect = IntPack::Rect;   // Bin pack rectangle
@@ -75,7 +76,7 @@ CTOR_MEM_BEGIN(Atlases, Atlas, ICHelperUnsafe, /* n/a */),
       { // Reset reload command incase of error
         rtCmd = RT_NONE;
         // Full reload of texture
-        ReloadTexture();
+        TextureReloadTexture();
         // Log that we reuploaded the texture
         cLog->LogDebugExSafe("Atlas '$' full texture reload (S:$,$).",
           NameGet(), DimGetWidth(), DimGetHeight());
@@ -90,15 +91,15 @@ CTOR_MEM_BEGIN(Atlases, Atlas, ICHelperUnsafe, /* n/a */),
           cgluRedraw.CoordsGetY1(), DimGetWidth(), 2);
         // Calculate position in buffer to read from
         const GLubyte*const ucpSrc =
-          GetSlots().front().MemRead<GLubyte>(stRTPos, DimGetWidth());
+          ImageDataGetSlots().front().MemRead<GLubyte>(stRTPos, DimGetWidth());
         // Update partial texture
-        UpdateEx(GetSubName(),
+        TextureUpdateEx(TextureGetSubName(),
           cgluRedraw.CoordsGetX1<GLint>(), cgluRedraw.CoordsGetY1<GLint>(),
           static_cast<GLsizei>(cgluRedraw.CoordsGetX2() -
             cgluRedraw.CoordsGetX1()),
           static_cast<GLsizei>(cgluRedraw.CoordsGetY2() -
             cgluRedraw.CoordsGetY1()),
-          GetPixelType(), ucpSrc, DimGetWidth<GLsizei>());
+          ImageDataGetPixelType(), ucpSrc, DimGetWidth<GLsizei>());
         // Log that we partially reuploaded the texture
         cLog->LogDebugExSafe("Atlas '$' partial re-upload (B:$,$,$,$;P:$).",
           NameGet(), cgluRedraw.CoordsGetX1(), cgluRedraw.CoordsGetY1(),
@@ -222,11 +223,11 @@ CTOR_MEM_BEGIN(Atlases, Atlas, ICHelperUnsafe, /* n/a */),
     const GLuint uTPWidth = uTWidth + uPadding,
                  uTPHeight = uTHeight + uPadding;
     // Get image slot and data we're writing to
-    ImageSlot &isRef = GetSlots().front();
+    ImageSlot &isRef = ImageDataGetSlots().front();
     // Get co-ordinates to tile on texture
     CoordData &cdRef = clTiles.front()[stSlot];
     // Put this glyph in the bin packer and if succeeded
-    IntPackRect iprNew{ ipData.Insert(uTPWidth, uTPHeight) };
+    IntPackRect iprNew{ ipData.BinInsert(uTPWidth, uTPHeight) };
     if(iprNew.DimGetHeight() > 0)
     { // The result rect will include padding so remove it
       iprNew.DimDec(static_cast<int>(uPadding));
@@ -257,7 +258,7 @@ CTOR_MEM_BEGIN(Atlases, Atlas, ICHelperUnsafe, /* n/a */),
     const GLuint uSize =
       TextureGetMaxSizeFromBounds(ipData.DimGetWidth<GLuint>(),
         ipData.DimGetHeight<GLuint>(), uTPWidth, uTPHeight, 2);
-    const GLuint uMaximum = cOgl->MaxTexSize();
+    const GLuint uMaximum = cOgl->OglMaxTexSize();
     // Make sure the size is supported by graphics. !FIXME. Make a new
     // OpenGL surface in a sub-texture slot here but this may require a bit
     // of work.
@@ -274,8 +275,8 @@ CTOR_MEM_BEGIN(Atlases, Atlas, ICHelperUnsafe, /* n/a */),
     // space must support the glyph as well. Then try placing it in the
     // bin again and if it still failed then there is nothing more we can
     // do for now.
-    ipData.Resize(uSize, uSize);
-    iprNew = ipData.Insert(uTPWidth, uTPHeight);
+    ipData.BinResize(uSize, uSize);
+    iprNew = ipData.BinInsert(uTPWidth, uTPHeight);
     if(iprNew.DimGetHeight() <= 0)
       XC("No texture space left for tile!",
         "Name",          NameGet(), "Slot",           stSlot,
@@ -283,8 +284,8 @@ CTOR_MEM_BEGIN(Atlases, Atlas, ICHelperUnsafe, /* n/a */),
         "BinHeight",     ipData.DimGetHeight(),
         "TileWidth",     uTWidth,   "TileHeight",     uTHeight,
         "TileWidth+Pad", uTPWidth,  "TileHeight+Pad", uTPHeight,
-        "Occupancy",     ipData.Occupancy(),
-        "Maximum",       cOgl->MaxTexSize());
+        "Occupancy",     ipData.BinOccupancy(),
+        "Maximum",       cOgl->OglMaxTexSize());
     // THe result rect will include padding so remove it
     iprNew.DimDec(static_cast<int>(uPadding));
     // Convert new surface size to size_t
@@ -302,7 +303,7 @@ CTOR_MEM_BEGIN(Atlases, Atlas, ICHelperUnsafe, /* n/a */),
     const size_t stOldAlloc = isRef.MemSize();
     isRef.MemSwap(mDst);
     mDst.MemDeInit();
-    AdjustAlloc(stOldAlloc, isRef.MemSize());
+    ImageDataAdjustAlloc(stOldAlloc, isRef.MemSize());
     // Calculate how much the image increased. This should really be 2
     // every time but we'll just make a calculation like this just
     // incase.
@@ -330,15 +331,17 @@ CTOR_MEM_BEGIN(Atlases, Atlas, ICHelperUnsafe, /* n/a */),
     cLog->LogDebugExSafe("Atlas enlarged '$' by a factor of $ to $x$.",
       NameGet(), fDivisor, DimGetWidth(), DimGetHeight());
   }
-  /* -- Initialise the atlas --------------------------------------- */ public:
-  template<class ImageType>void AtlasInit(const StdString &strId,
+  /* -- Get bin occupancy ------------------------------------------ */ public:
+  double AtlasOccupancy() const { return ipData.BinOccupancy(); }
+  /* -- Initialise the atlas ----------------------------------------------- */
+  template<class ImageType>void AtlasInit(const StdStringView &ssvIdent,
     const GLuint uTWidth, const GLuint uTHeight, const GLuint uISize,
     const GLuint uTPadding, const OglFilterEnum ofeTFilter)
   { // Make sure padding isn't negative. We use int because it is optimal for
     // use with the BinPack routines.
     if(UtilIntWillOverflow<int>(uPadding))
       XC("Atlas padding size overflows signed integer range!",
-        "Name", strId, "Requested", uTPadding);
+        "Name", ssvIdent, "Requested", uTPadding);
     // Initialise base size, padding and opengl filter
     uPadding = uTPadding;
     ofeFilter = ofeTFilter;
@@ -349,19 +352,20 @@ CTOR_MEM_BEGIN(Atlases, Atlas, ICHelperUnsafe, /* n/a */),
     DimSet(uISize ? uISize :
       TextureGetMaxSizeFromBounds(0, 0, uTWidth, uTHeight, 1));
     // Check if texture size is valid
-    if(DimGetWidth() > cOgl->MaxTexSize() || uTWidth > cOgl->MaxTexSize())
+    if(DimGetWidth() > cOgl->OglMaxTexSize() ||
+       uTWidth > cOgl->OglMaxTexSize())
       XC("Atlas dimensions not supported by graphics processor!",
-        "Name", strId,               "Requested",  uISize,
-        "Width",      DimGetWidth(),       "Height",     DimGetHeight(),
-        "TileWidth",  uTWidth,            "TileHeight", uTHeight,
-        "Maximum",    cOgl->MaxTexSize());
+        "Name",      ssvIdent,      "Requested",  uISize,
+        "Width",     DimGetWidth(), "Height",     DimGetHeight(),
+        "TileWidth", uTWidth,       "TileHeight", uTHeight,
+        "Maximum",   cOgl->OglMaxTexSize());
     // Estimate how many glyphs we're fitting in here to prevent unnecessary
     // alocations
     const size_t stGColumns = DimGetWidth() / uTWidth,
                  stGRows = DimGetHeight() / uTHeight,
                  stGTotal = UtilNearestPow2<size_t>(stGColumns * stGRows);
     // Init the virtual space where we place the bounds of each tile
-    ipData.Init(DimGetWidth(), DimGetHeight(), stGTotal, stGTotal);
+    ipData.BinInit(DimGetWidth(), DimGetHeight(), stGTotal, stGTotal);
     // Get image processing data
     ImageType itData;
     // Allocate memory for bitmap surface pixels
@@ -369,9 +373,10 @@ CTOR_MEM_BEGIN(Atlases, Atlas, ICHelperUnsafe, /* n/a */),
     // Clear it with uniformed transparent pixels
     itData.Init(mPixels);
      // Initialise the 'Image' class.
-    InitRaw(strId, mPixels, DimGetWidth(), DimGetHeight(), itData.biDepth);
+    ImageInitRaw(ssvIdent,
+      mPixels, DimGetWidth(), DimGetHeight(), itData.biDepth);
     // Initialise the 'Texture' class.
-    InitTextureImage(*this,
+    TextureInitImage(*this,
       uTWidth, uTHeight, uPadding, uPadding, ofeFilter, false);
   }
   /* -- Constructor (Initialisation then registration) --------------------- */

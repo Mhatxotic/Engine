@@ -9,13 +9,16 @@
 /* ------------------------------------------------------------------------- */
 namespace ILuaUtil {                   // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
+using namespace IClock::P;
 using namespace ICommon::P;            using namespace IDir::P;
-using namespace IError::P;             using namespace ILog::P;
-using namespace ILuaBase::P;           using namespace ILuaIdent::P;
-using namespace IMemory::P;            using namespace IRefCtr::P;
-using namespace IStd::P;               using namespace IStdLib::P;
-using namespace IString::P;            using namespace IToken::P;
-using namespace IUtf::P;               using namespace IUtil::P;
+using namespace IError::P;             using namespace IInterval::P;
+using namespace ILog::P;               using namespace ILuaBase::P;
+using namespace ILuaIdent::P;          using namespace IMemory::P;
+using namespace IRefCtr::P;            using namespace IStd::P;
+using namespace IStdLib::P;            using namespace IString::P;
+using namespace IToken::P;             using namespace IUtfCodepoint::P;
+using namespace IUtfDecoder::P;        using namespace IUtfEncoder::P;
+using namespace IUtil::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Variables ------------------------------------------------------------ */
@@ -489,13 +492,13 @@ static auto LuaUtilGetHostname(lua_State*const lS, const int iParam)
   using StrTypeIt = typename StrType::const_iterator;
   for(StrTypeIt stciIt{ strType.begin() }; stciIt != strType.end(); ++stciIt)
   { // Dereference character and check characters
-    const char coChar = *stciIt;
+    const char cChar = *stciIt;
     const size_t stPos = StdDistance<size_t>(strType.begin(), stciIt);
-    if(StdIsNotAlpha(coChar) && StdIsNotDigit(coChar) &&
-       coChar != '.' && coChar != '-' && coChar != '_')
+    if(StdIsNotAlpha(cChar) && StdIsNotDigit(cChar) &&
+       cChar != '.' && cChar != '-' && cChar != '_')
       return FuncsClass{}.Char(iParam, stPos);
     // Domain separator?
-    if(coChar == '.')
+    if(cChar == '.')
     { // Two periods cant be together
       const size_t stNextPos = stPos + 1;
       if(stFirstDot == stPos || stNextPos >= strType.size())
@@ -743,10 +746,9 @@ template<class ClassType, class ParentType = decltype(ClassType::cParent)>
   requires StdIsClass<ClassType>
 static ClassType *LuaUtilGetClassPtr(lua_State*const lS, const int iParam,
   const ParentType*const ptParent)
-{ // Get reference to class and return pointer if valid
+{ // Get reference to class and return pointer if allocated else throw error
   const LuaUtilClass &lcR = *LuaUtilGetCheckedBasePtr(lS, iParam, *ptParent);
   if(lcR.vpPtr) return reinterpret_cast<ClassType*>(lcR.vpPtr);
-  // Actual class pointer has already been freed so error occured
   XC("Unallocated class parameter!",
     "Parameter", iParam, "Type", ptParent->LuaIdentStr());
 }
@@ -756,6 +758,16 @@ template<class ClassType, class ParentType = decltype(ClassType::cParent)>
 static ClassType &LuaUtilGetClassRef(lua_State*const lS, const int iParam,
   const ParentType*const ptParent)
 { return *LuaUtilGetClassPtr<ClassType>(lS, iParam, ptParent); }
+/* -- Check that a class isn't locked (i.e. a built-in class) -------------- */
+template<class ClassType, class ParentType = decltype(ClassType::cParent)>
+  requires StdIsClass<ClassType>
+static ClassType &LuaUtilGetClassUnlockedRef(lua_State*const lS,
+  const int iParam, const ParentType*const ptParent)
+{ // Get pointer to class and return if isn't locked else throw error
+  ClassType &ctRef = LuaUtilGetClassRef<ClassType>(lS, iParam, ptParent);
+  if(ctRef.LockIsNotSet()) return ctRef;
+  XC("Call not allowed on this class!", "Name", ctRef.NameGet());
+}
 /* -- Do clear and free the object ----------------------------------------- */
 static void LuaUtilDoClassDestroy(LuaUtilClass*const lucPtr, auto*const ctPtr)
 { // Clear the pointer to the class
@@ -856,17 +868,6 @@ static ClassType *LuaUtilClassCreateStaticPtr(lua_State*const lS,
   lucPtr->vpPtr = reinterpret_cast<void*>(ctPtr);
   // Return pointer to memory
   return ctPtr;
-}
-/* -- Check that a class isn't locked (i.e. a built-in class) -------------- */
-template<class ClassType>
-  requires StdIsClass<ClassType>
-static ClassType *LuaUtilGetUnlockedPtr[[maybe_unused]]
-  (lua_State*const lS, const int iParam)
-{ // Get pointer to class and return if isn't locked (a built-in class)
-  ClassType*const ctPtr = LuaUtilGetClassPtr<ClassType>(lS, iParam);
-  if(ctPtr->LockIsNotSet()) return ctPtr;
-  // Throw error
-  XC("Call not allowed on this class!", "Name", ctPtr->NameGet());
 }
 /* -- Garbage collection control ------------------------------------------- */
 static int LuaUtilGCParam(lua_State*const lS, const int iParam, const int iVal)
@@ -1447,10 +1448,56 @@ static void LuaUtilInitRNGSeed(lua_State*const lS, const lua_Integer liSeed)
   // Removes the table 'math'
   LuaBaseRemove(lS, iTIndex);
 }
-/* -- Return true if lua stack can take specified more items (diff type) --- */
-static bool LuaUtilIsStackAvail(lua_State*const lS, const auto itCount)
-  { return UtilIntWillOverflow<int>(itCount) ? false :
-      LuaBaseCheckStack(lS, static_cast<int>(itCount)); }
+/* -- Make a string safe for Lua's string.match regex ---------------------- */
+static StdString LuaUtikMakeSafeRegexStr(const StdStringView &ssvStr)
+{ // The string to return
+  StdString strOut;
+  // Pre-allocate memory to avoid reallocations. Worst case: every character is
+  // magic and needs escaping (input.size() * 2)
+  strOut.reserve(ssvStr.size() * 2);
+  // Direct iteration with branchless-friendly lookup
+  for(UtfDecoder udStr{ ssvStr }; const UtfCodepoint utcCp = udStr.UtfNext();)
+    // Which character?
+    switch(utcCp)
+    { // Is a special Lua regex character?
+      case 36: [[fallthrough]]; /* $ */ case 37: [[fallthrough]]; /* % */
+      case 40: [[fallthrough]]; /* ( */ case 41: [[fallthrough]]; /* ) */
+      case 42: [[fallthrough]]; /* * */ case 43: [[fallthrough]]; /* + */
+      case 45: [[fallthrough]]; /* - */ case 46: [[fallthrough]]; /* . */
+      case 63: [[fallthrough]]; /* ? */ case 91: [[fallthrough]]; /* [ */
+      case 93: [[fallthrough]]; /* ] */ case 94:                  /* ^ */
+        // Is this an important character? Add an escape character
+        strOut += '%';
+        // Fall through to add character
+        [[fallthrough]];
+      // Any other character?
+      default:
+        // Add the character
+        UtfAppend(utcCp, strOut);
+        // Done, next character
+        break;
+    } // Fix excess string memory
+  strOut.shrink_to_fit();
+  // Return properly escaped string
+  return strOut;
+}
+/* -- Time a Lua function -------------------------------------------------- */
+static int LuaUtilTimeIt(lua_State*const lS)
+{ // Must have one parameter and it must be a function
+  LuaUtilCheckFunc(lS, 1);
+  // Get number of user parameters on stack minus the supplied function
+  const int iParams = LuaBaseGetTop(lS) - 1;
+  // Setup query time
+  const Interval ivStart;
+  // Execute the function with the user specified arguments, expect any returns
+  LuaBaseCall(lS, iParams, LUA_MULTRET);
+  // Push the duration which is the last parameter on the stack
+  LuaBasePushNum(lS, ClockDurationToDouble(ivStart.CIDelta()));
+  // Move duration to back of stack
+  LuaBaseRotate(lS, 1, 1);
+  // Return number of parameters pushed onto the stack
+  return LuaBaseGetTop(lS);
+} // lexec return Util.TimeIt(function(...) return ... end, 1, 2, 3)
 /* -- Push a true or false ------------------------------------------------- */
 static void LuaUtilPushTrue(lua_State*const lS)
   { LuaBasePushBool(lS, true); }

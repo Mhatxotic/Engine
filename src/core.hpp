@@ -15,8 +15,8 @@ namespace ICore {                      // Start of private module namespace
 using namespace IArchive::P;           using namespace IArgs::P;
 using namespace IAsset::P;             using namespace IAtlas::P;
 using namespace IAudio::P;             using namespace IBin::P;
-using namespace ICVar::P;              using namespace ICVarDef::P;
-using namespace ICVarLib::P;           using namespace ICert::P;
+using namespace ICVarDef::P;           using namespace ICVarLib::P;
+using namespace ICVars::P;             using namespace ICert::P;
 using namespace IClipboard::P;         using namespace IClock::P;
 using namespace ICommon::P;            using namespace ICmdLine::P;
 using namespace ICmdLine::P;           using namespace ICodecCAF::P;
@@ -27,15 +27,16 @@ using namespace ICodecWAV::P;          using namespace IConDef::P;
 using namespace IConGraph::P;          using namespace IConLib::P;
 using namespace IConsole::P;           using namespace ICredit::P;
 using namespace ICrypt::P;             using namespace IDir::P;
-using namespace IDisplay::P;           using namespace IError::P;
-using namespace IEvtMain::P;           using namespace IEvtWin::P;
-using namespace IFbo::P;               using namespace IFboCore::P;
-using namespace IFile::P;              using namespace IFont::P;
-using namespace IFrame::P;             using namespace IFreeType::P;
-using namespace IFtf::P;               using namespace IGlFW::P;
+using namespace IDisplay::P;           using namespace IDuration::P;
+using namespace IError::P;             using namespace IEvtMain::P;
+using namespace IEvtWin::P;            using namespace IFbo::P;
+using namespace IFboCore::P;           using namespace IFile::P;
+using namespace IFont::P;              using namespace IFrame::P;
+using namespace IFreeType::P;          using namespace IFtf::P;
+using namespace IGCHelper::P;          using namespace IGlFW::P;
 using namespace IGlFWBase::P;          using namespace IGlFWMonitor::P;
-using namespace IImage::P;             using namespace IImageData::P;
-using namespace IImageDef::P;          using namespace IImageLib::P;
+using namespace IImage::P;             using namespace IImageDef::P;
+using namespace IImageLib::P;          using namespace IImageSlot::P;
 using namespace IInput::P;             using namespace IInterval::P;
 using namespace IJson::P;              using namespace ILog::P;
 using namespace ILua::P;               using namespace ILuaBase::P;
@@ -57,37 +58,25 @@ using namespace ISysMod::P;            using namespace ISysUtil::P;
 using namespace ISystem::P;            using namespace ITexture::P;
 using namespace IThread::P;            using namespace ITime::P;
 using namespace IToken::P;             using namespace IUrl::P;
-using namespace IUtf::P;               using namespace IUtil::P;
-using namespace IVideo::P;             using namespace Lib::GlFW::Types;
-using namespace Lib::OpenAL::Types;    using namespace Lib::Sqlite::Types;
+using namespace IUtil::P;              using namespace IVideo::P;
+using namespace LOal::Types;           using namespace LOgl::Types;
+using namespace LSql::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
-/* ------------------------------------------------------------------------- */
+/* -- Class prototype and global ------------------------------------------- */
 class Core;                            // Core class prototype
 static Core *cCore = nullptr;          // Pointer to static class
+/* -- Class body ----------------------------------------------------------- */
 class Core final :                     // Members initially private
   /* -- Base classes (order is critical!) ---------------------------------- */
-  private Stats,     private Threads,  private EvtMain,
-  private System,    private LuaFuncs, private Archives,
-  private Assets,    private Crypt,    private Urls,
-  private Frame,     private Sqls,     private Sql,
-  private Jsons,     private Metadata, private CVarItemStaticList,
-  private CVars,     private Sockets,  private ConCmdStaticList,
-  private Console,   private GlFW,     private Credits,
-  private FreeType,  private Ftfs,     private Files,
-  private Masks,     private Bins,     private Oal,
-  private PcmLibs,   private CodecWAV, private CodecCAF,
-  private CodecOGG,  private Pcms,     private Mixer,
-  private Audio,     private Sources,  private Samples,
-  private Streams,   private EvtWin,   private Ogl,
-  private ImageLibs, private CodecPNG, private CodecJPG,
-  private CodecGIF,  private CodecDDS, private CodecWEBP,
-  private Images,    private Shaders,  private Clips,
-  private Display,   private Input,    private ShaderCore,
-  private Fbos,      private FboCore,  private SShots,
-  private Textures,  private Palettes, private Atlases,
-  private Fonts,     private Videos,   private ConGfx,
-  private Variables, private Commands, private Lua
+  GCHelper<Core>, Stats, Threads, EvtMain, System, LuaFuncs, Archives, Assets,
+  Crypt, Urls, Frame, Sqls, Sql, GCHelper<Sql>, Jsons, Metadata,
+  CVarItemStaticList, CVars, Sockets, ConCmdStaticList, Console, GlFW, Credits,
+  FreeType, Ftfs, Files, Masks, Bins, Oal, PcmLibs, CodecWAV, CodecCAF,
+  CodecOGG, Pcms, Mixer, Audio, Sources, Samples, Streams, EvtWin, Ogl,
+  ImageLibs, CodecPNG, CodecJPG, CodecGIF, CodecDDS, CodecWEBP, Images,
+  Shaders, Clips, Display, Input, ShaderCore, Fbos, FboCore, SShots, Textures,
+  Palettes, Atlases, Fonts, Videos, ConGfx, Variables, Commands, Lua
 { /* -- Private typedefs to run a function when scope exits ---------------- */
   template<typename FuncType>struct ScopeGuard { FuncType ftFunc;
     explicit ScopeGuard(FuncType &&ftNFunc) : ftFunc(StdMove(ftNFunc)) {}
@@ -127,7 +116,7 @@ class Core final :                     // Members initially private
       InputResetEnvironment();
       FboCoreResetEnvironment();
       OglResetBinds();
-      palDefault.Commit();
+      palDefault.PaletteCommit();
       // Reset matrix to original settings and reset the cursor
       DisplayCommitDefaultMatrix();
       DisplayRequestResetCursor();
@@ -149,7 +138,7 @@ class Core final :                     // Members initially private
     // Reset unique ids. Remember some classes aren't registered in the
     // collector, such as the console and main FBO.
 #define RSCEX(x,y,v) y::CLHelperBase::SerialReset(y::CollectorCount() + v)
-#define RSCX(x,v) RSCEX(ICHelper ## x, x ## s, v)
+#define RSCX(x,v) RSCEX(ICHelper##x, x##s, v)
 #define RSC(x) RSCX(x, 0)
     RSC(Archive); RSC(Asset);    RSC(Atlase); RSC(Bin);     RSC(Clip);
     RSC(Command); RSCX(Fbo, 2);  RSC(File);   RSC(Font);    RSC(Ftf);
@@ -165,8 +154,8 @@ class Core final :                     // Members initially private
     SocketResetCounters();
     // Clear any lingering events which is very important because events from
     // the last sandbox may contain invalidated pointers and as long as they
-    // don't reach the 'EvtMain::ManageSafe()' function we're fine.
-    EvtMain::Flush();
+    // don't reach the 'EvtMainManage()' function we're fine.
+    EvtMainFlush();
     // Reset tick count and catchup
     FrameCatchup();
     FrameResetTicks();
@@ -272,9 +261,9 @@ class Core final :                     // Members initially private
   { // Capture exceptions...
     try
     { // Clear thread exit status
-      GetEngThread().ThreadCancelExit();
+      EvtMainGetEngThread().ThreadCancelExit();
       // Compare event code. Do we need to execute scripts?
-      switch(GetExitReason())
+      switch(EvtMainGetExitReason())
       { // Do not reinitialise anything if we processed a LUA error code
         case EMC_LUA_ERROR: break;
         // Lua execution was ended (e.g. use of the 'lend' command)
@@ -284,7 +273,7 @@ class Core final :                     // Members initially private
           // Force timer delay to 1ms to prevent 100% thread use on Main*
           FrameSetDelayIfZero();
           // Exceptions from here on are recoverable
-          SetExitReason(EMC_LUA_ERROR);
+          EvtMainSetExitReason(EMC_LUA_ERROR);
           // Done
           break;
         // The graphics subsystem was reinitialised due to 'greset' command?
@@ -300,7 +289,7 @@ class Core final :                     // Members initially private
         // The thread and window was reinitialised? (e.g. vreset command)
         case EMC_QUIT_THREAD:
           // Exceptions from here on are recoverable
-          SetExitReason(EMC_LUA_ERROR);
+          EvtMainSetExitReason(EMC_LUA_ERROR);
           // Done
           break;
         // Lua executing was reinitialised?
@@ -320,9 +309,9 @@ class Core final :                     // Members initially private
           // exceptions or C (LUA) exceptions occur, the underlying scope knows
           // to handle the error and try to recover. The actual loops will set
           // this to something different when they cleanly exit their loops.
-          SetExitReason(EMC_LUA_ERROR);
+          EvtMainSetExitReason(EMC_LUA_ERROR);
           // Execute startup script
-          LuaCodeExecuteFile(lS, GetStrInternal(LUA_SCRIPT));
+          LuaCodeExecuteFile(lS, CVarsGetStrInternal(LUA_SCRIPT));
           // Done
           break;
       } // Terminal mode requested?
@@ -332,21 +321,21 @@ class Core final :                     // Members initially private
         { // Frame limiter enabled?
           if(MetadataIsTimerMode())
           { // Loop until event manager emits break
-            while(EvtMain::HandleSafe())
+            while(EvtMainHandleSafe())
             { // Execute unthreaded tick
               CoreTickFrameLimiter();
               // Process bot console
               ConsoleFlushToLog();
             }
           } // Frame limiter disabled so loop until event manager emits break
-          else while(EvtMain::HandleSafe())
+          else while(EvtMainHandleSafe())
           { // Execute unthreaded tick
             CoreTickNoFrameLimiter();
             // Process bot console
             ConsoleFlushToLog();
           }
         } // Terminal mode only so loop until thread says we should break loop.
-        else while(EvtMain::HandleSafe())
+        else while(EvtMainHandleSafe())
         { // Calculate time elapsed in this tick
           FrameUpdateBot();
           // Execute the main tick
@@ -359,11 +348,11 @@ class Core final :                     // Members initially private
       { // Frame limiter enabled?
         if(MetadataIsTimerMode())
           // Loop until event manager says we should break
-          while(EvtMain::HandleSafe()) CoreTickFrameLimiter();
+          while(EvtMainHandleSafe()) CoreTickFrameLimiter();
           // Frame limiter disabled so loop without frame limiting
-        else while(EvtMain::HandleSafe()) CoreTickNoFrameLimiter();
+        else while(EvtMainHandleSafe()) CoreTickNoFrameLimiter();
       } // No mode set
-      else while(EvtMain::HandleSafe())
+      else while(EvtMainHandleSafe())
       { // Calculate time elapsed in this tick
         FrameUpdateBot();
         // Execute the main tick
@@ -392,7 +381,7 @@ class Core final :                     // Members initially private
   }
   /* -- Lua deinitialiser helper which updates all the classes that use it - */
   void CoreLuaDeInitHelper()
-  { // De-init lua and update systems that use Lua
+  { // Deinit lua and update systems that use Lua
     LuaDeInit();
     // Reset environment (leaving)
     CoreResetEnvironment(true);
@@ -400,51 +389,51 @@ class Core final :                     // Members initially private
   /* -- DeInitialise engine components ------------------------------------- */
   void CoreDeInitComponents() try
   { // Log reason for deinit
-    cLog->LogDebugExSafe("Engine de-initialising interfaces with code $<$>.",
-      GetExitReasonStr(), GetExitReason());
+    cLog->LogDebugExSafe("Engine deinitialising interfaces with code $<$>.",
+      EvtMainGetExitReasonStr(), EvtMainGetExitReason());
     // Whats the exit reason code?
-    switch(GetExitReason())
+    switch(EvtMainGetExitReason())
     { // Quitting thread?
       case EMC_QUIT_HWREINIT: [[fallthrough]];
       case EMC_QUIT_VREINIT: [[fallthrough]];
       case EMC_QUIT_THREAD:
-        // Not interactive mode? Nothing to de-initialise
+        // Not interactive mode? Nothing to deinitialise
         if(MetadataIsNotGraphicalMode()) return;
         // Unload console background and font textures
         ConGfxDeInitTextureAndFont();
         // Unload font, texture, videos and curor textures
         VideoDeInitTextures();
         FontDeInitTextures();
-        TextureDeInitTextures();
+        TextureDeInit();
         // Done
         break;
-      // Were exiting to de-initialise everything
+      // Were exiting to deinitialise everything
       default:
-        // De-initialise Lua
+        // Deinitialise Lua
         CoreLuaDeInitHelper();
-        // If in graphical mode? De-init console graphics and input
+        // If in graphical mode? Deinit console graphics and input
         if(MetadataIsGraphicalMode()) { ConGfxDeInit(); InputDeInit(); }
         // DeInitialise console class and freetype
         ConsoleDeInit();
         FreeTypeDeInit();
-        // De-init audio
+        // Deinit audio
         if(MetadataIsAudioMode()) AudioDeInit();
         // Done
         break;
     } // Unload all FBO's (NOT destroy);
     FboCoreDeInit();
-    // De-init core shaders
+    // Deinit core shaders
     ShadersDeInit();
-    // OpenGL de-initialised (do not throw error if de-initialised)
-    OglDeInit(true);
+    // Deinit opengl
+    OglDeInit();
   } // exception occured?
   catch(const StdException &eReason)
   { // Make sure the exception is logged
     cLog->LogErrorExSafe("(ENGINE THREAD DE-INIT EXCEPTION) $", eReason);
   }
-  /* -- De-initialise everything ------------------------------------------- */
+  /* -- Deinitialise everything ------------------------------------------- */
   void CoreDeInitEverything()
-  { // De-initialise components
+  { // Deinitialise components
     CoreDeInitComponents();
     // If not in graphical mode, we're done
     if(MetadataIsNotGraphicalMode()) return;
@@ -460,44 +449,43 @@ class Core final :                     // Members initially private
     // Initialise core shaders
     ShadersInit();
     // If we're initialising for the first time?
-    if(IsExitReason(EMC_NONE))
+    if(EvtMainIsExitReason(EMC_NONE))
     { // Initialise freetype, console render, audio and input classes
       FreeTypeInit();
       ConsoleInit();
       ConGfxInit();
       InputInit();
-    } // Not initialising for the first time?
-    else
-    { // Reinitialise systems that rely on OpenGL and/or GLFW.
-      DisplayCommitMatrix();
-      DisplayUpdateIcons();
-      FboReInit();
-      ConGfxReInitTextureAndFont();
-      FontReInitTextures();
-      TextureReInitTextures();
-      VideoReInitTextures();
-      InputCommitCursor();
-    }
+      return;
+    } // Reinit so reload systems that rely on OpenGL and GLFW.
+    DisplayCommitMatrix();
+    DisplayUpdateIcons();
+    FboReInit();
+    ConGfxReInitTextureAndFont();
+    FontReInitTextures();
+    TextureReInit();
+    VideoReInitTextures();
+    InputCommitCursor();
   }
   /* -- Engine thread (member function) ------------------------------------ */
-  ThreadStatus CoreThreadMain(Thread&) try
+  ThreadFlagsType CoreThreadMain(Thread&) try
   { // Log reason for init
     cLog->LogDebugExSafe("Core engine thread started (C:$;M:$<$>).",
-      GetExitReason(), MetadataGetCoreFlagsString(), MetadataGetCoreFlags());
+      EvtMainGetExitReason(), MetadataGetCoreFlagsString(),
+      MetadataGetCoreFlags());
     // Non-interactive mode?
     if(MetadataIsTextMode())
     { // Have interactive mode too? Init graphical systems
       if(MetadataIsGraphicalMode()) CoreInitGraphicalSubsystems();
       // Not interactive mode so init FT and console if not a first time init
-      else if(IsExitReason(EMC_NONE)) { FreeTypeInit(); ConsoleInit(); }
+      else if(EvtMainIsExitReason(EMC_NONE)) { FreeTypeInit(); ConsoleInit(); }
       // Not initialising for first time so load icons
       else DisplayUpdateIcons();
     } // Init interactive console?
     else if(MetadataIsGraphicalMode()) CoreInitGraphicalSubsystems();
     // With audio mode enabled? Initialise audio class.
-    if(MetadataIsAudioMode() && IsExitReason(EMC_NONE)) AudioInit();
+    if(MetadataIsAudioMode() && EvtMainIsExitReason(EMC_NONE)) AudioInit();
     // Lua loop with initialisation. Compare event code
-    SandBoxInit: switch(GetExitReason())
+    SandBoxInit: switch(EvtMainGetExitReason())
     { // Ignore LUA initialisation if we're reinitialising other components
       case EMC_QUIT_HWREINIT: [[fallthrough]];
       case EMC_QUIT_VREINIT: [[fallthrough]];
@@ -517,7 +505,7 @@ class Core final :                     // Members initially private
       // Show error in console
       ConsoleAddLine(COLOUR_LRED, eReason.what());
       // Check event code that was set?
-      switch(GetExitReason())
+      switch(EvtMainGetExitReason())
       { // Run-time error?
         case EMC_LUA_ERROR:
           // If we are not in the exit script?
@@ -567,17 +555,17 @@ class Core final :                     // Members initially private
                 throw;
             } // Should not get here
           } // We have to update the exit code manually if pending.
-          UpdateConfirmExit();
-          // Check exit code. These are originally set in EvtMain::DoHandle()
+          EvtMainUpdateConfirmExit();
+          // Check exit code. These are originally set in EvtMainDoHandle()
           // so make sure all used exit values with ConfirmExit() are checked
           // for here.
-          switch(GetExitReason())
+          switch(EvtMainGetExitReason())
           { // Lua is ending execution? (i.e. via 'lend') fall through.
             case EMC_LUA_END: [[fallthrough]];
             // Lua executing is reinitialising? (i.e. lreset).
             case EMC_LUA_REINIT:
               // Write exception to log.
-              cLog->LogErrorExSafe("Core sandbox de-init exception: $",
+              cLog->LogErrorExSafe("Core sandbox deinit exception: $",
                 eReason);
               // Break
               break;
@@ -585,7 +573,7 @@ class Core final :                     // Members initially private
             default:
               // Report unknown exit reason to log
               cLog->LogDebugExSafe("Core has unknown exit reason of $!",
-                GetExitReason());
+                EvtMainGetExitReason());
               // Fall through to EMC_QUIT_RESTART
               [[fallthrough]];
             // Quitting and restarting?
@@ -600,7 +588,7 @@ class Core final :                     // Members initially private
         default:
           // Report it
           cLog->LogWarningExSafe("Core has unknown exit reason of $!",
-            GetExitReason());
+            EvtMainGetExitReason());
           // Fall through to EMC_LUA_END
           [[fallthrough]];
         // Lua is ending execution? Shouldn't happen.
@@ -611,16 +599,16 @@ class Core final :                     // Members initially private
         case EMC_QUIT_RESTART: [[fallthrough]];
         // Quitting and restarting without params? Shouldn't happen.
         case EMC_QUIT_RESTARTNP: [[fallthrough]];
-        // Thread and main thread should quit. De-init components and rethrow.
+        // Thread and main thread should quit. Deinit components and rethrow.
         case EMC_QUIT: CoreDeInitComponents(); throw;
       } // We get here to process lua event as normal.
     } // Why did LUA break out of the sandbox?
-    switch(GetExitReason())
+    switch(EvtMainGetExitReason())
     { // Execution ended? (e.g. 'lend' command was used)
       case EMC_LUA_END:
         // Add message to say the execution ended
         ConsoleAddLine("Execution ended! Type 'lreset' to restart.");
-        // De-initialis lua
+        // Deinitialis lua
         CoreLuaDeInitHelper();
         // Reinitialise lua and go back into the sandbox
         goto SandBoxInit;
@@ -628,7 +616,7 @@ class Core final :                     // Members initially private
       case EMC_LUA_REINIT:
         // Add message to say the execution is restarting
         ConsoleAddLine("Execution restarting...");
-        // De-initialis lua
+        // Deinitialis lua
         CoreLuaDeInitHelper();
         // Reinitialise lua and go back into the sandbox
         goto SandBoxInit;
@@ -640,25 +628,25 @@ class Core final :                     // Members initially private
       // Restarting engine completely? Fall through.
       case EMC_QUIT_RESTART: [[fallthrough]];
       case EMC_QUIT_RESTARTNP: [[fallthrough]];
-      // Quitting the engine completely? De-initialise lua and fall through.
+      // Quitting the engine completely? Deinitialise lua and fall through.
       case EMC_QUIT: [[fallthrough]];
       // Restarting engine subsystems. i.e. 'vreset'? Fall through.
       case EMC_QUIT_HWREINIT: [[fallthrough]];
       case EMC_QUIT_VREINIT: [[fallthrough]];
       case EMC_QUIT_THREAD: break;
-    } // De-initilise everything
+    } // Deinitilise everything
     CoreDeInitEverything();
     // Kill thread
     return TS_OK;
   } // exception occured out of loop. Fatal so we have to quit
   catch(const StdException &eReason)
   { // We will quit since this is fatal
-    SetExitReason(EMC_QUIT);
+    EvtMainSetExitReason(EMC_QUIT);
     // Write exception to log
     cLog->LogErrorExSafe("(ENGINE THREAD FATAL EXCEPTION) $", eReason);
     // Show error
     SysMsgEx("Engine Thread Fatal Exception!", eReason.what(), MB_ICONSTOP);
-    // De-init everything
+    // Deinit everything
     CoreDeInitEverything();
     // Kill thread
     return TS_ERROR;
@@ -666,7 +654,7 @@ class Core final :                     // Members initially private
   /* -- Engine should continue? -------------------------------------------- */
   bool CoreShouldEngineContinue()
   { // Compare exit value
-    switch(GetExitReason())
+    switch(EvtMainGetExitReason())
     { // Engine was requested to quit or restart? NO!
       case EMC_QUIT: [[fallthrough]];
       case EMC_QUIT_RESTART: [[fallthrough]];
@@ -677,38 +665,38 @@ class Core final :                     // Members initially private
   }
   /* -- Initialise graphical mode ------------------------------------------ */
   void CoreEnterGraphicalMode()
-  { // De-initialise GLFW when this scope exists
+  { // Deinitialise GLFW when this scope exists
     const auto sgGDeInit{ MakeScopeGuard([this]{ GlFWDeInit(); }) };
     // Initialise GLFW
     GlFWInit();
     // Until engine should terminate.
     while(CoreShouldEngineContinue()) try
-    { // De-initialise display and thread when this scope exists
+    { // Deinitialise display and thread when this scope exists
       const auto sgWDeInit{
         MakeScopeGuard([this]{
-          GetEngThread().ThreadDeInit();
+          EvtMainGetEngThread().ThreadDeInit();
           DisplayDeInit();
         }) };
       // Initialise window
       DisplayInit();
       // Setup main thread and start it
-      Restart: GetEngThread().ThreadInit(cbtMain, nullptr);
+      Restart: EvtMainGetEngThread().ThreadInit(cbtMain, nullptr);
       // Loop until window should close
       while(WinShouldNotClose())
       { // Process window event manager commands from other threads
-        EvtWin::Manage();
+        EvtWinManage();
         // Wait for more window events
         GlFWWaitEvents();
       } // Compare exit reason
-      switch(GetExitReason())
-      { // If the window is being re-initialised due to HW change?
+      switch(EvtMainGetExitReason())
+      { // If the window is being reinitialised due to HW change?
         case EMC_QUIT_HWREINIT:
           // Fall through to quit
           [[fallthrough]];
         // The graphics subsystem was reinitialised due to 'greset' command?
         case EMC_QUIT_VREINIT:
-          // De-initialise the engine thread and wait for it to complete
-          GetEngThread().ThreadDeInit();
+          // Deinitialise the engine thread and wait for it to complete
+          EvtMainGetEngThread().ThreadDeInit();
           // Soft reinitialise the window
           DisplayReInit();
           // Go back to the thread restart point
@@ -718,12 +706,12 @@ class Core final :                     // Members initially private
           // Write a warning because we can't run the exit request
           cLog->LogWarningSafe("Core processing abrupt window close event...");
           // Force quit reason because it wasn't set yet
-          SetExitReason(EMC_QUIT);
-          // De-initialise the engine thread and wait for it to complete
-          GetEngThread().ThreadDeInit();
+          EvtMainSetExitReason(EMC_QUIT);
+          // Deinitialise the engine thread and wait for it to complete
+          EvtMainGetEngThread().ThreadDeInit();
           // Fall through to quit
           [[fallthrough]];
-        // Anything else just de-init the window and reload it
+        // Anything else just deinit the window and reload it
         default: continue;
       }
     } // Error occured
@@ -731,7 +719,7 @@ class Core final :                     // Members initially private
     { // Send to log and show error message to user
       cLog->LogErrorExSafe("(WINDOW LOOP EXCEPTION) $", eReason);
       // Exit loop so we don't infinite loop
-      SetExitReason(EMC_QUIT);
+      EvtMainSetExitReason(EMC_QUIT);
       // Show error and try to carry on and clean everything up
       SysMsgEx("Window Loop Fatal Exception!", eReason.what(), MB_ICONSTOP);
     } // Engine should terminate from here-on
@@ -744,9 +732,7 @@ class Core final :                     // Members initially private
         Archives::size() + AssetsCtr::size() + FtfsCtr::size() +
         ImagesCtr::size() + JsonsCtr::size() + PcmsCtr::size() +
         SourcesCtr::size() + StreamsCtr::size() + VideosCtr::size());
-    }, Assets::MutexGet(), Ftfs::MutexGet(), Images::MutexGet(),
-       Jsons::MutexGet(), Pcms::MutexGet(), Sources::MutexGet(),
-       Streams::MutexGet(), Videos::MutexGet());
+    }, Sources::MutexGet(), Streams::MutexGet(), Videos::MutexGet());
   }
   /* -- Main function ------------------------------------------------------ */
   int CoreMain()
@@ -758,9 +744,9 @@ class Core final :                     // Members initially private
       // the text mode from working properly
       if(cLog->LogIsRedirectedToDevice())
         XC("Text console cannot be used when logging to standard output!");
-      // De-init text mode console when leaving scope
+      // Deinit text mode console when leaving scope
       const auto sgTDeInit{ MakeScopeGuard([this]{
-        GetEngThread().ThreadDeInit();
+        EvtMainGetEngThread().ThreadDeInit();
         SetWindowDestroyed();
         SysConDeInit();
       }) };
@@ -784,7 +770,8 @@ class Core final :                     // Members initially private
         // thread properly. We won't actually be spawning a new thread with
         // this though, it's just used as simple exit condition flag to be
         // compatible with the GUI mode.
-        while(CoreShouldEngineContinue()) CoreThreadMain(GetEngThread());
+        while(CoreShouldEngineContinue())
+          CoreThreadMain(EvtMainGetEngThread());
       } // If system says we have to close as quickly as possible?
       if(SysConIsClosing())
       { // Quickly save cvars, database and log, this is the priority since
@@ -799,9 +786,9 @@ class Core final :                     // Members initially private
     else if(MetadataIsGraphicalMode()) CoreEnterGraphicalMode();
     // No front-end requested so we just use stdout
     else
-    { // De-init window when leaving scope
+    { // Deinit window when leaving scope
       const auto sgWDeInit{ MakeScopeGuard([this]{
-        GetEngThread().ThreadDeInit();
+        EvtMainGetEngThread().ThreadDeInit();
         SetWindowDestroyed();
       }) };
       // Init lightweight text mode console for monitoring.
@@ -811,7 +798,7 @@ class Core final :                     // Members initially private
       // thread properly. We won't actually be spawning a new thread with
       // this though, it's just used as simple exit condition flag to be
       // compatible with the GUI mode.
-      while(CoreShouldEngineContinue()) CoreThreadMain(GetEngThread());
+      while(CoreShouldEngineContinue()) CoreThreadMain(EvtMainGetEngThread());
       // If system says we have to close as quickly as possible?
       if(SysConIsClosing())
       { // Quickly save cvars, database and log, this is the priority since
@@ -823,7 +810,7 @@ class Core final :                     // Members initially private
         SysConCanCloseNow();
       }
     } // Compare engine exit code...
-    switch(GetExitReason())
+    switch(EvtMainGetExitReason())
     { // If we're to restart process with parameters? Set to do so
       case EMC_QUIT_RESTART:
         // Message to send
@@ -857,7 +844,9 @@ class Core final :                     // Members initially private
   /* -- Default constructor ------------------------------------------------ */
   Core() :
     /* -- Initialisers ----------------------------------------------------- */
-    Sql{ true },                       // Main database is locked
+    Lockable{ true },                  // Static virtual objects can't be GC'd
+    GCHelper<Core>{ this, &cCore },    // Initialise core global pointer
+    GCHelper<Sql>{ this, &cSql },      // Initialise main db global pointer
 #include "cvarlib.hpp"                 // Defines cvar list
     CVars{ static_cast<CVarItemStaticList&>(*this) },
 #include "conlib.hpp"                  // Defines console command list
@@ -867,8 +856,8 @@ class Core final :                     // Members initially private
     uErrorCount(0),                    // Init number of errors occured
     uErrorLimit(0),                    // Init number of errors allowed
     ivForceFrame{ cd1S }               // Force render frame after 1 second
-    /* -- Set global pointer to static classes ----------------------------- */
-    { cSql = this; cCore = this; }
+    /* -- No code ---------------------------------------------------------- */
+    {}
   /* -- Process compatibility flags ---------------------------------------- */
   static CVarReturn CoreProcessCompatibilityFlags(const uint64_t ullFlags)
   { // Nothing yet
@@ -893,7 +882,7 @@ class Core final :                     // Members initially private
   CVarReturn CoreSetOneInstance(const bool bEnabled)
   { // Ignore check if not needed or global mutex creation succeeded.
     if(!bEnabled || InitGlobalMutex(MetadataGetTitle())) return ACCEPT;
-    // De-initialise the log as we are about to exit.
+    // Deinitialise the log as we are about to exit.
     cLog->LogDeInitSafe();
     // Global mutex creation failed so exit program now.
     exit(5);
@@ -944,7 +933,7 @@ class Core final :                     // Members initially private
           // Also show an error if the variable could not be set.
           if(CVarsSetVarOrInitial(tsvKeyVal.front(), tsvKeyVal.size() > 1 ?
             tsvKeyVal.back() : cCommon->CommonBlankStr(),
-            SCMDLINE|PCMDLINE, CCF_NOTHING))
+            CVarFlagsConst{ SCMDLINE|PCMDLINE }, CCF_NOTHING))
           { // Append argument to accepted command line and add a space
             strV.append(strArg);
             strV.append(cCommon->CommonSpace());

@@ -13,22 +13,19 @@ namespace IJson {                      // Start of private module namespace
 using namespace IAsset::P;             using namespace IASync::P;
 using namespace ICollector::P;         using namespace IError::P;
 using namespace IEvtMain::P;           using namespace IFileMap::P;
-using namespace IFStream::P;           using namespace ILockable::P;
+using namespace IFStream::P;           using namespace IGCHelper::P;
 using namespace ILog::P;               using namespace ILuaBase::P;
 using namespace ILuaIdent::P;          using namespace ILuaLib::P;
 using namespace ILuaUtil::P;           using namespace IMemory::P;
 using namespace IName::P;              using namespace ISerial::P;
 using namespace IStd::P;               using namespace ISysUtil::P;
-using namespace IUtil::P;              using namespace Lib::RapidJson;
-/* ------------------------------------------------------------------------- */
-using Lib::RapidJson::Value;
+using namespace IUtil::P;              using namespace LJson;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* == Json object collector and member class =============================== */
 CTOR_BEGIN_ASYNC_DUO(Jsons, Json, CLHelperUnsafe, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
   public AsyncLoaderJson,              // Asynchronous loading of Json object
-  public Lockable,                     // Lua garbage collector instruction
   public Document                      // RapidJson document class
 { /* -- Build a human readable string when we know the value is a string --- */
   Value ToStrIsStr(lua_State*const lS, const int iIndex)
@@ -251,7 +248,7 @@ CTOR_BEGIN_ASYNC_DUO(Jsons, Json, CLHelperUnsafe, ICHelperUnsafe),
     return rjvRoot;
   }
   /* -- When file data has loaded ---------------------------------- */ public:
-  void AsyncReady(const FileMap &fmData)
+  bool AsyncReady(const FileMap &fmData)
   { // The memory isn't null-terminated so we have to do that and also this
     // could be a file map so we can't modify it so we'll load it all properly
     // and null-terminate it and place it into a RapidJson StringStream object
@@ -266,8 +263,10 @@ CTOR_BEGIN_ASYNC_DUO(Jsons, Json, CLHelperUnsafe, ICHelperUnsafe),
         "Name",   fmData.NameGet(), "Line", cswStream.GetLine(),
         "Column", cswStream.GetColumn());
     // Write that we parsed this stream
-    cLog->LogDebugExSafe("Json parsed $ bytes from '$' successfully.",
+    cLog->LogDebugExSafe("Json parsed $ bytes from '$'.",
       fmData.MemSize(), fmData.NameGet());
+    // Data was parsed so it can be cleared
+    return true;
   }
   /* -- Convert LUA table to rapidjson::Value and assign it as root key ---- */
   void ParseTableSafe(lua_State*const lS, const int iTIndex)
@@ -425,17 +424,19 @@ CTOR_BEGIN_ASYNC_DUO(Jsons, Json, CLHelperUnsafe, ICHelperUnsafe),
   Json() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperJson{ cJsons },            // Initialise collector
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     AsyncLoaderJson{ this,             // Initialise async loader with this
       EMC_MP_JSON }                    // ...and the event id
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Constructor from a filename ---------------------------------------- */
-  explicit Json(const StdStringView &ssvFile) :
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  explicit Json(StrType &&strFile) :
     /* -- Initialisers ----------------------------------------------------- */
     Json{}                             // Use default initialisers
     /* -- Initialise from file --------------------------------------------- */
-    { SyncInitFileSafe(ssvFile); }
+    { SyncInitFileSafe(StdForward<StrType>(strFile), "jsonfile"); }
   /* -- Destructor that tries to recover on exception ---------------------- */
   DTORHELPER(~Json, AsyncCancel())
 };/* -- End ---------------------------------------------------------------- */

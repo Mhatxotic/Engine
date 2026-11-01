@@ -11,17 +11,15 @@ namespace ICodecWEBP {                 // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IError::P;             using namespace IFileMap::P;
 using namespace IImageData::P;         using namespace IImageDef::P;
-using namespace IImageLib::P;          using namespace IMemory::P;
-using namespace IStd::P;               using namespace ITexDef::P;
-using namespace Lib::WebP;
+using namespace IImageLib::P;          using namespace IImageSlot::P;
+using namespace IMemory::P;            using namespace IStd::P;
+using namespace ITexDef::P;            using namespace LWebP;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
-/* ------------------------------------------------------------------------- */
-class CodecWEBP;                       // Class prototype
-static CodecWEBP *cCodecWEBP = nullptr; // Pointer to global class
-class CodecWEBP :                      // WEBP codec object
+/* -- Class body ----------------------------------------------------------- */
+class CodecWEBP :                      // Members initially private
   /* -- Base classes ------------------------------------------------------- */
-  protected ImageLib                   // Image format helper class
+  ImageLib                             // Image format helper class
 { /* ----------------------------------------------------------------------- */
   static void *WebPAlloc(void*const, size_t stSize)
     { return StdAlloc<void>(stSize); }
@@ -45,7 +43,7 @@ class CodecWEBP :                      // WEBP codec object
     { // Get and set dimensions
       size_t stWidth = 0, stHeight = 0;
       simplewebp_get_dimensions(swpData, &stWidth, &stHeight);
-      using Lib::GlFW::GLuint;
+      using LOgl::GLuint;
       idData.DimSet(static_cast<GLuint>(stWidth),
         static_cast<GLuint>(stHeight));
       // Decode the stream and clear it after
@@ -55,11 +53,11 @@ class CodecWEBP :                      // WEBP codec object
         XC("Failed to decode WebP image!", "Code", switErrDecode);
       simplewebp_unload(swpData);
       // Success, add the image data to list and set RGBA and reversed
-      idData.AddSlot(mPixels);
-      idData.SetBitsPerPixel(BD_RGBA);
-      idData.SetBytesPerPixel(BY_RGBA);
-      idData.SetPixelType(TT_RGBA);
-      idData.SetReversed();
+      idData.ImageDataAddSlot(mPixels);
+      idData.ImageDataSetBitsPerPixel(BD_RGBA);
+      idData.ImageDataSetBytesPerPixel(BY_RGBA);
+      idData.ImageDataSetPixelType(TT_RGBA);
+      idData.ImageDataSetReversed();
     } // Failure so clear input stream and rethrow
     catch(const StdException&) { simplewebp_unload(swpData); throw; }
     // We are done!
@@ -70,8 +68,8 @@ class CodecWEBP :                      // WEBP codec object
     /* -- Initialisers ----------------------------------------------------- */
     ImageLib{ IFMT_WEBP, "Web Picture", "WEBP",
       bind(&CodecWEBP::Decode, this, _1, _2) }
-    /* -- Set global pointer to static class ------------------------------- */
-    { cCodecWEBP = this; }
+    /* -- No code ---------------------------------------------------------- */
+    {}
 };/* ----------------------------------------------------------------------- */
 }                                      // End of public module namespace
 /* ------------------------------------------------------------------------- */

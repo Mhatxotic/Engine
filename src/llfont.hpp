@@ -21,7 +21,8 @@ using namespace IConGraph::P;          using namespace IConsole::P;
 using namespace IFont::P;              using namespace IFtf::P;
 using namespace IImage::P;             using namespace IImageDef::P;
 using namespace IJson::P;              using namespace IOgl::P;
-using namespace ITexture::P;           using namespace Common;
+using namespace ITexture::P;           using namespace IUtfCodepoint::P;
+using namespace Common;
 /* ========================================================================= **
 ** ######################################################################### **
 ** ## Font common helper classes                                          ## **
@@ -34,6 +35,10 @@ struct AgFont : public ArClass<Font> {
 struct AcFont : public ArClass<Font> {
   explicit AcFont(lua_State*const lS) :
     ArClass{LuaUtilClassCreateRef<Font>(lS, cFonts)}{} };
+/* -- Get unlocked Ftf object ---------------------------------------------- */
+struct AgFtfUnlocked : public ArClass<Ftf>
+  { explicit AgFtfUnlocked(lua_State*const lS, const int iArg) :
+    ArClass{LuaUtilGetClassUnlockedRef<Ftf>(lS, iArg, cFtfs)}{} };
 /* -- Get a positive number value ------------------------------------------ */
 struct AgPositive : public AgNumberL<GLfloat> {
   explicit AgPositive(lua_State*const lS, const int iArg) :
@@ -53,9 +58,21 @@ template<class VectorValueType, class VectorType = StdVector<VectorValueType>>
 using AgGLuintLG = AgIntegerLG<GLuint>;
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Font:* member functions                                             ## **
+** ## Font:* methods                                                      ## **
 ** ######################################################################### **
 ** ========================================================================= */
+// $ Font.Add
+// > Handle:Ftf=An ftf object of a loaded freetype font.
+// ? Adds an extra freetype font to the list as a backup if any of the
+// ? characters in the main font do not load. This is useful to add alternate
+// ? fonts in a foreign language. This function consumes the given 'Ftf' font
+// ? handle and the given 'Font' class is responsible for destroying it.
+/* ========================================================================= */
+LLFUNC(Add, 0,
+  const AgFont aFont{lS, 1};
+  const AgFtfUnlocked aFtf{lS, 2};
+  aFont().FontInitExtraFtf(aFtf))
+/* ========================================================================= */
 // $ Font:Destroy
 // ? Destroys the font and frees all the memory associated with it. The OpenGL
 // ? handles and VRAM allocated by it are freed after the main FBO has has been
@@ -63,12 +80,6 @@ using AgGLuintLG = AgIntegerLG<GLuint>;
 // ? error will be generated if accessed.
 /* ------------------------------------------------------------------------- */
 LLFUNC(Destroy, 0, LuaUtilClassDestroy<Font>(lS, cFonts))
-/* ========================================================================= */
-// $ Font:Destroyed
-// < Destroyed:boolean=If the Font class is destroyed
-// ? Returns if the Font class is destroyed.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Destroyed, 1, LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cFonts)))
 /* ========================================================================= */
 // $ Font:Dump
 // > TexId:integer=The texture id to dump.
@@ -79,7 +90,7 @@ LLFUNC(Dump, 0,
   const AgFont aFont{lS, 1};
   const AgTextureId aTextureId{lS, 2, aFont};
   const AgFilename aFilename{lS, 3};
-  aFont().Dump(aTextureId, aFilename()))
+  aFont().TextureDump(aTextureId, aFilename()))
 /* ========================================================================= */
 // $ Font:GetHeight
 // < Height:integer=The tile height of the font.
@@ -99,7 +110,7 @@ LLFUNC(GetFlags, 1, LuaUtilPushVar(lS, AgFont{lS, 1}().FlagGet()))
 // < Id:integer=The id number of the Font object.
 // ? Returns the unique id of the Font object.
 /* ------------------------------------------------------------------------- */
-LLFUNC(GetId, 1, LuaUtilPushVar(lS, AgFont{lS, 1}().Serial()))
+LLFUNC(GetId, 1, LuaUtilPushVar(lS, AgFont{lS, 1}().Atlas::Serial()))
 /* ========================================================================= */
 // $ Font:GetName
 // < Name:string=Name of the font.
@@ -115,6 +126,12 @@ LLFUNC(GetName, 1, LuaUtilPushVar(lS, AgFont{lS, 1}().NameGet()))
 /* ------------------------------------------------------------------------- */
 LLFUNC(GetWidth, 1, LuaUtilPushVar(lS, AgFont{lS, 1}().dgluTile.DimGetWidth()))
 /* ========================================================================= */
+// $ Font:IsDestroyed
+// < Destroyed:boolean=If the Font class is destroyed
+// ? Returns if the Font class is destroyed.
+/* ------------------------------------------------------------------------- */
+LLFUNC(IsDestroyed, 1, LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cFonts)))
+/* ========================================================================= */
 // $ Font:LoadChars
 // > Characters:string=A utf-8 string of characters you want to pre-cache.
 // ? Caches all the characters in the specified utf-8 character range to the
@@ -125,7 +142,7 @@ LLFUNC(GetWidth, 1, LuaUtilPushVar(lS, AgFont{lS, 1}().dgluTile.DimGetWidth()))
 LLFUNC(LoadChars, 0,
   const AgFont aFont{lS, 1};
   const AgString aString{lS, 2};
-  aFont().InitFTCharString(aString()))
+  aFont().FontInitFTCharString(aString()))
 /* ========================================================================= */
 // $ Font:LoadRange
 // > Start:integer=The starting UNICODE character index.
@@ -136,9 +153,9 @@ LLFUNC(LoadChars, 0,
 /* ------------------------------------------------------------------------- */
 LLFUNC(LoadRange, 0,
   const AgFont aFont{lS, 1};
-  const AgSizeT aStart{lS, 2},
-                aEnd{lS, 3};
-  aFont().InitFTCharRange(aStart, aEnd))
+  const AgCodepoint aStart{lS, 2};
+  const AgIntegerLGE<UtfCodepoint> aEnd{lS, 3, aStart, 0x110000};
+  aFont().FontInitFTCharRange(aStart, aEnd))
 /* ========================================================================= */
 // $ Font:Print
 // > X:number=The X screen position of the string.
@@ -151,7 +168,7 @@ LLFUNC(Print, 0,
   const AgGLfloat aX{lS, 2},
                   aY{lS, 3};
   const AgString aString{lS, 4};
-  aFont().Print(aX, aY, aString()))
+  aFont().FontPrint(aX, aY, aString()))
 /* ========================================================================= */
 // $ Font:PrintC
 // > X:number=The X screen position of the string.
@@ -164,7 +181,7 @@ LLFUNC(PrintC, 0,
   const AgGLfloat aX{lS, 2},
                   aY{lS, 3};
   const AgString aString{lS, 4};
-  aFont().PrintC(aX, aY, aString()))
+  aFont().FontPrintC(aX, aY, aString()))
 /* ========================================================================= */
 // $ Font:PrintCT
 // > X:number=The X position of where to start printing the string
@@ -179,7 +196,7 @@ LLFUNC(PrintCT, 0,
                   aY{lS, 3};
   const AgString aString{lS, 4};
   const AgTexture aTexture{lS, 5};
-  aFont().PrintCT(aX, aY, aString(), aTexture))
+  aFont().FontPrintCT(aX, aY, aString(), aTexture))
 /* ========================================================================= */
 // $ Font:PrintM
 // > X:number=The X position of where to draw the string.
@@ -196,7 +213,7 @@ LLFUNC(PrintM, 0,
   const AgGLfloat aScroll{lS, 4};
   const AgPositive aWidth{lS, 5};
   const AgString aString{lS, 6};
-  aFont().PrintM(aX, aY, aScroll, aWidth, aString()))
+  aFont().FontPrintM(aX, aY, aScroll, aWidth, aString()))
 /* ========================================================================= */
 // $ Font:PrintMT
 // > X:number=The X position of where to draw the string.
@@ -216,7 +233,7 @@ LLFUNC(PrintMT, 0,
   const AgPositive aWidth{lS, 5};
   const AgString aString{lS, 6};
   const AgTexture aTexture{lS, 7};
-  aFont().PrintMT(aX, aY, aScroll, aWidth, aString(), aTexture))
+  aFont().FontPrintMT(aX, aY, aScroll, aWidth, aString(), aTexture))
 /* ========================================================================= */
 // $ Font:PrintS
 // > Text:string=The string to simulate printing.
@@ -227,7 +244,7 @@ LLFUNC(PrintMT, 0,
 LLFUNC(PrintS, 1,
   const AgFont aFont{lS, 1};
   const AgString aString{lS, 2};
-  LuaUtilPushVar(lS, aFont().PrintS(aString())))
+  LuaUtilPushVar(lS, aFont().FontPrintS(aString())))
 /* ========================================================================= */
 // $ Font:PrintTS
 // > Text:string=The string to simulate printing.
@@ -240,7 +257,7 @@ LLFUNC(PrintTS, 1,
   const AgFont aFont{lS, 1};
   const AgString aString{lS, 2};
   const AgTexture aTexture{lS, 3};
-  LuaUtilPushVar(lS, aFont().PrintTS(aString(), aTexture)))
+  LuaUtilPushVar(lS, aFont().FontPrintTS(aString(), aTexture)))
 /* ========================================================================= */
 // $ Font:PrintW
 // > X:number=The X position of where to start printing the string
@@ -260,7 +277,7 @@ LLFUNC(PrintW, 1,
   const AgPositive aWidth{lS, 4},
                    aIndent{lS, 5};
   const AgString aString{lS, 6};
-  LuaUtilPushVar(lS, aFont().PrintW(aX, aY, aWidth, aIndent, aString())))
+  LuaUtilPushVar(lS, aFont().FontPrintW(aX, aY, aWidth, aIndent, aString())))
 /* ========================================================================= */
 // $ Font:PrintR
 // > X:number=The X screen position of the string.
@@ -273,7 +290,7 @@ LLFUNC(PrintR, 0,
   const AgGLfloat aX{lS, 2},
                   aY{lS, 3};
   const AgString aString{lS, 4};
-  aFont().PrintR(aX, aY, aString()))
+  aFont().FontPrintR(aX, aY, aString()))
 /* ========================================================================= */
 // $ Font:PrintRT
 // > X:number=The X position of where to start printing the string
@@ -291,7 +308,7 @@ LLFUNC(PrintRT, 0,
                   aY{lS, 3};
   const AgString aString{lS, 4};
   const AgTexture aTexture{lS, 5};
-  aFont().PrintRT(aX, aY, aString(), aTexture))
+  aFont().FontPrintRT(aX, aY, aString(), aTexture))
 /* ========================================================================= */
 // $ Font:PrintT
 // > X:number=The X position of where to start printing the string
@@ -309,7 +326,7 @@ LLFUNC(PrintT, 0,
                   aY{lS, 3};
   const AgString aString{lS, 4};
   const AgTexture aTexture{lS, 5};
-  aFont().PrintT(aX, aY, aString(), aTexture))
+  aFont().FontPrintT(aX, aY, aString(), aTexture))
 /* ========================================================================= */
 // $ Font:PrintU
 // > X:number=The X screen position of the string.
@@ -325,7 +342,7 @@ LLFUNC(PrintU, 0,
   const AgGLfloat aX{lS, 2},
                   aY{lS, 3};
   const AgString aString{lS, 4};
-  aFont().PrintU(aX, aY, aString()))
+  aFont().FontPrintU(aX, aY, aString()))
 /* ========================================================================= */
 // $ Font:PrintUC
 // > X:number=The X screen position of the string.
@@ -341,7 +358,7 @@ LLFUNC(PrintUC, 0,
   const AgGLfloat aX{lS, 2},
                   aY{lS, 3};
   const AgString aString{lS, 4};
-  aFont().PrintUC(aX, aY, aString()))
+  aFont().FontPrintUC(aX, aY, aString()))
 /* ========================================================================= */
 // $ Font:PrintUCT
 // > X:number=The X screen position of the string.
@@ -359,7 +376,7 @@ LLFUNC(PrintUCT, 0,
                   aY{lS, 3};
   const AgString aString{lS, 4};
   const AgTexture aTexture{lS, 5};
-  aFont().PrintUCT(aX, aY, aString(), aTexture))
+  aFont().FontPrintUCT(aX, aY, aString(), aTexture))
 /* ========================================================================= */
 // $ Font:PrintUR
 // > X:number=The X screen position of the string.
@@ -375,7 +392,7 @@ LLFUNC(PrintUR, 0,
   const AgGLfloat aX{lS, 2},
                   aY{lS, 3};
   const AgString aString{lS, 4};
-  aFont().PrintUR(aX, aY, aString()))
+  aFont().FontPrintUR(aX, aY, aString()))
 /* ========================================================================= */
 // $ Font:PrintURT
 // > X:number=The X screen position of the string.
@@ -393,7 +410,7 @@ LLFUNC(PrintURT, 0,
                   aY{lS, 3};
   const AgString aString{lS, 4};
   const AgTexture aTexture{lS, 5};
-  aFont().PrintURT(aX, aY, aString(), aTexture))
+  aFont().FontPrintURT(aX, aY, aString(), aTexture))
 /* ========================================================================= */
 // $ Font:PrintUS
 // > String:string=The string to print.
@@ -403,7 +420,7 @@ LLFUNC(PrintURT, 0,
 LLFUNC(PrintUS, 1,
   const AgFont aFont{lS, 1};
   const AgString aString{lS, 2};
-  LuaUtilPushVar(lS, aFont().PrintSU(aString())))
+  LuaUtilPushVar(lS, aFont().FontPrintSU(aString())))
 /* ========================================================================= */
 // $ Font:PrintWS
 // > WrapX:number=The X position to wrap the text at.
@@ -417,7 +434,7 @@ LLFUNC(PrintWS, 1,
   const AgPositive aWidth{lS, 2},
                    aIndent{lS, 3};
   const AgString aString{lS, 4};
-  LuaUtilPushVar(lS, aFont().PrintWS(aWidth, aIndent, aString())))
+  LuaUtilPushVar(lS, aFont().FontPrintWS(aWidth, aIndent, aString())))
 /* ========================================================================= */
 // $ Font:PrintWT
 // > X:number=The X position of where to start printing the string
@@ -439,7 +456,7 @@ LLFUNC(PrintWT, 0,
                    aIndent{lS, 5};
   const AgString aString{lS, 6};
   const AgTexture aTexture{lS, 7};
-  aFont().PrintWT(aX, aY, aWidth, aIndent, aString(), aTexture))
+  aFont().FontPrintWT(aX, aY, aWidth, aIndent, aString(), aTexture))
 /* ========================================================================= */
 // $ Font:PrintWTS
 // > Width:number=The maximum width of a line before wrapping to the next.
@@ -457,7 +474,8 @@ LLFUNC(PrintWTS, 1,
                    aIndent{lS, 3};
   const AgString aString{lS, 4};
   const AgTexture aTexture{lS, 5};
-  LuaUtilPushVar(lS, aFont().PrintWTS(aWidth, aIndent, aString(), aTexture)))
+  LuaUtilPushVar(lS,
+    aFont().FontPrintWTS(aWidth, aIndent, aString(), aTexture)))
 /* ========================================================================= */
 // $ Font:PrintWU
 // > X:number=The X screen position of the string.
@@ -477,7 +495,7 @@ LLFUNC(PrintWU, 0,
   const AgPositive aWidth{lS, 4},
                    aIndent{lS, 5};
   const AgString aString{lS, 6};
-  aFont().PrintWU(aX, aY, aWidth, aIndent, aString()))
+  aFont().FontPrintWU(aX, aY, aWidth, aIndent, aString()))
 /* ========================================================================= */
 // $ Font:PrintWUT
 // > X:number=The X position of where to start printing the string
@@ -499,7 +517,7 @@ LLFUNC(PrintWUT, 0,
                    aIndent{lS, 5};
   const AgString aString{lS, 6};
   const AgTexture aTexture{lS, 7};
-  aFont().PrintWUT(aX, aY, aWidth, aIndent, aString(), aTexture))
+  aFont().FontPrintWUT(aX, aY, aWidth, aIndent, aString(), aTexture))
 /* ========================================================================= */
 // $ Font:SetCA
 // > Alpha:number=The transparency of the texture (0-1).
@@ -619,7 +637,7 @@ LLFUNC(SetCORGBAI, 0,
 LLFUNC(SetGPad, 0,
   const AgFont aFont{lS, 1};
   const AgGLfloat aPadding{lS, 2};
-  aFont().SetGlyphPadding(aPadding))
+  aFont().FontSetGlyphPadding(aPadding))
 /* ========================================================================= */
 // $ Font:SetGSize
 // > Scale:number=The new scale of the font glyphs.
@@ -628,7 +646,7 @@ LLFUNC(SetGPad, 0,
 LLFUNC(SetGSize, 0,
   const AgFont aFont{lS, 1};
   const AgPositive aScale{lS, 2};
-  aFont().SetGlyphSize(aScale))
+  aFont().FontSetGlyphSize(aScale))
 /* ========================================================================= */
 // $ Font:SetLSpacing
 // > Adjust:number=The new line spacing adjustment
@@ -637,7 +655,7 @@ LLFUNC(SetGSize, 0,
 LLFUNC(SetLSpacing, 0,
   const AgFont aFont{lS, 1};
   const AgGLfloat aSpacing{lS, 2};
-  aFont().SetLineSpacing(aSpacing))
+  aFont().FontSetLineSpacing(aSpacing))
 /* ========================================================================= */
 // $ Font:SetCR
 // > Red:number=The colour intensity of the texture's red component (0-1).
@@ -696,7 +714,7 @@ LLFUNC(SetCRGBAI, 0,
 LLFUNC(SetSize, 0,
   const AgFont aFont{lS, 1};
   const AgPositive aScale{lS, 2};
-  aFont().SetSize(aScale))
+  aFont().FontSetSize(aScale))
 /* ========================================================================= */
 // $ Font:SetSpacing
 // > Adjust:number=The new character spacing adjustment
@@ -705,34 +723,35 @@ LLFUNC(SetSize, 0,
 LLFUNC(SetSpacing, 0,
   const AgFont aFont{lS, 1};
   const AgGLfloat aSpacing{lS, 2};
-  aFont().SetCharSpacing(aSpacing))
+  aFont().FontSetCharSpacing(aSpacing))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Font:* member functions structure                                   ## **
+** ## Font:* methods structure                                            ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSMFBEGIN                            // Font:* member functions begin
-  LLRSFUNC(Destroy),     LLRSFUNC(Destroyed), LLRSFUNC(Dump),
-  LLRSFUNC(GetHeight),   LLRSFUNC(GetFlags),  LLRSFUNC(GetId),
-  LLRSFUNC(GetName),     LLRSFUNC(GetWidth),  LLRSFUNC(LoadChars),
-  LLRSFUNC(LoadRange),   LLRSFUNC(Print),     LLRSFUNC(PrintC),
-  LLRSFUNC(PrintCT),     LLRSFUNC(PrintM),    LLRSFUNC(PrintMT),
-  LLRSFUNC(PrintR),      LLRSFUNC(PrintRT),   LLRSFUNC(PrintS),
-  LLRSFUNC(PrintT),      LLRSFUNC(PrintTS),   LLRSFUNC(PrintU),
-  LLRSFUNC(PrintUC),     LLRSFUNC(PrintUCT),  LLRSFUNC(PrintUR),
-  LLRSFUNC(PrintURT),    LLRSFUNC(PrintUS),   LLRSFUNC(PrintW),
-  LLRSFUNC(PrintWS),     LLRSFUNC(PrintWT),   LLRSFUNC(PrintWTS),
-  LLRSFUNC(PrintWU),     LLRSFUNC(PrintWUT),  LLRSFUNC(SetCA),
-  LLRSFUNC(SetCB),       LLRSFUNC(SetCG),     LLRSFUNC(SetCOA),
-  LLRSFUNC(SetCOB),      LLRSFUNC(SetCOG),    LLRSFUNC(SetCOR),
-  LLRSFUNC(SetCORGB),    LLRSFUNC(SetCORGBA), LLRSFUNC(SetCORGBAI),
-  LLRSFUNC(SetCR),       LLRSFUNC(SetCRGBAI), LLRSFUNC(SetCRGB),
-  LLRSFUNC(SetCRGBA),    LLRSFUNC(SetGPad),   LLRSFUNC(SetGSize),
-  LLRSFUNC(SetLSpacing), LLRSFUNC(SetSize),   LLRSFUNC(SetSpacing),
-LLRSEND                                // Font:* member functions end
+LLRSMFBEGIN                            // Font:* methods begin
+  LLRSFUNC(Add),         LLRSFUNC(Destroy),     LLRSFUNC(Dump),
+  LLRSFUNC(GetHeight),   LLRSFUNC(GetFlags),    LLRSFUNC(GetId),
+  LLRSFUNC(GetName),     LLRSFUNC(GetWidth),    LLRSFUNC(IsDestroyed),
+  LLRSFUNC(LoadChars),   LLRSFUNC(LoadRange),   LLRSFUNC(Print),
+  LLRSFUNC(PrintC),      LLRSFUNC(PrintCT),     LLRSFUNC(PrintM),
+  LLRSFUNC(PrintMT),     LLRSFUNC(PrintR),      LLRSFUNC(PrintRT),
+  LLRSFUNC(PrintS),      LLRSFUNC(PrintT),      LLRSFUNC(PrintTS),
+  LLRSFUNC(PrintU),      LLRSFUNC(PrintUC),     LLRSFUNC(PrintUCT),
+  LLRSFUNC(PrintUR),     LLRSFUNC(PrintURT),    LLRSFUNC(PrintUS),
+  LLRSFUNC(PrintW),      LLRSFUNC(PrintWS),     LLRSFUNC(PrintWT),
+  LLRSFUNC(PrintWTS),    LLRSFUNC(PrintWU),     LLRSFUNC(PrintWUT),
+  LLRSFUNC(SetCA),       LLRSFUNC(SetCB),       LLRSFUNC(SetCG),
+  LLRSFUNC(SetCOA),      LLRSFUNC(SetCOB),      LLRSFUNC(SetCOG),
+  LLRSFUNC(SetCOR),      LLRSFUNC(SetCORGB),    LLRSFUNC(SetCORGBA),
+  LLRSFUNC(SetCORGBAI),  LLRSFUNC(SetCR),       LLRSFUNC(SetCRGBAI),
+  LLRSFUNC(SetCRGB),     LLRSFUNC(SetCRGBA),    LLRSFUNC(SetGPad),
+  LLRSFUNC(SetGSize),    LLRSFUNC(SetLSpacing), LLRSFUNC(SetSize),
+  LLRSFUNC(SetSpacing),
+LLRSEND                                // Font:* methods end
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Font.* namespace functions                                          ## **
+** ## Font.* non-member functions                                         ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Font.Console
@@ -742,12 +761,6 @@ LLRSEND                                // Font:* member functions end
 /* ------------------------------------------------------------------------- */
 LLFUNC(Console, 1,
   LuaUtilClassCreateStaticPtr<Font>(lS, cFonts, cConGfx->ConGfxGetFont()))
-/* ========================================================================= */
-// $ Font.Count
-// < Count:integer=Total number of fonts created.
-// ? Returns the total number of font classes currently active.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Count, 1, LuaUtilPushVar(lS, cFonts->CollectorCount()))
 /* ========================================================================= */
 // $ Font.Ftf
 // > Font:Ftf=An ftf object of a loaded freetype font.
@@ -761,12 +774,18 @@ LLFUNC(Count, 1, LuaUtilPushVar(lS, cFonts->CollectorCount()))
 // ? private ownership of it.
 /* ========================================================================= */
 LLFUNC(Ftf, 1,
-  const AgFtf aFtf{lS, 1};
-  const AgGLuintLG aSize{lS, 2, 0, cOgl->MaxTexSize()},
+  const AgFtfUnlocked aFtf{lS, 1};
+  const AgGLuintLG aSize{lS, 2, 0, cOgl->OglMaxTexSize()},
                    aPadding{lS, 3, 0, 16};
   const AgFilterId aFilterId{lS, 4};
   const AgFontFlags aFlags{lS, 5};
-  AcFont{lS}().InitFontFtf(aFtf, aSize, aPadding, aFilterId, aFlags))
+  AcFont{lS}().FontInitFtf(aFtf, aSize, aPadding, aFilterId, aFlags))
+/* ========================================================================= */
+// $ Font.GetClasses
+// < Count:integer=Total number of fonts created.
+// ? Returns the total number of font classes currently active.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetClasses, 1, LuaUtilPushVar(lS, cFonts->CollectorCount()))
 /* ========================================================================= */
 // $ Font.Image
 // > Source:Image=The source image for use with the font.
@@ -783,17 +802,18 @@ LLFUNC(Ftf, 1,
 // ? Creates a texture as a font tileset.
 /* ========================================================================= */
 LLFUNC(Image, 1,
-  const AgImage aImage{lS, 1};
-  const AgGLuintLG aTileWidth{lS, 2, 0, cOgl->MaxTexSize()},
-                   aTileHeight{lS, 3, 0, cOgl->MaxTexSize()},
-                   aPaddingWidth{lS, 4, 0, cOgl->MaxTexSize()},
-                   aPaddingHeight{lS, 5, 0, cOgl->MaxTexSize()};
+  const AgImageUnlocked aImage{lS, 1};
+  const AgGLuintLG aTileWidth{lS, 2, 0, cOgl->OglMaxTexSize()},
+                   aTileHeight{lS, 3, 0, cOgl->OglMaxTexSize()},
+                   aPaddingWidth{lS, 4, 0, cOgl->OglMaxTexSize()},
+                   aPaddingHeight{lS, 5, 0, cOgl->OglMaxTexSize()};
   const AgFilterId aFilterId{lS, 6};
-  const AgSizeTL aCharCount{lS, 7, 1},
-                 aCharBegin{lS, 8, 0};
-  const AgSizeTLGE aCharDef{lS, 9, aCharBegin(), aCharBegin() + aCharCount()};
+  const AgCodepoint aCharCount{lS, 7},
+                    aCharBegin{lS, 8};
+  const AgIntegerLG<UtfCodepoint> aCharDef{lS, 9, aCharBegin(),
+    aCharBegin() + aCharCount()};
   const AgNumberVector<GLfloat> aWidths{lS, 10};
-  AcFont{lS}().InitFontImage(aImage, aTileWidth(), aTileHeight(),
+  AcFont{lS}().FontInitImage(aImage, aTileWidth(), aTileHeight(),
     aPaddingWidth(), aPaddingHeight(), aFilterId(), aCharCount(), aCharBegin(),
     aCharDef(),
     aWidths))
@@ -817,18 +837,18 @@ LLFUNC(Image, 1,
 // ? Widths:Array = The widths of each character from value 'rangestart'
 /* ========================================================================= */
 LLFUNC(Manifest, 1,
-  const AgImage aImage{lS, 1};
+  const AgImageUnlocked aImage{lS, 1};
   const AgJson aJson{lS, 2};
-  AcFont{lS}().InitFontImageManifest(aImage, aJson))
+  AcFont{lS}().FontInitImageManifest(aImage, aJson))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Font.* namespace functions structure                                ## **
+** ## Font.* non-member functions structure                               ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSBEGIN                              // Font.* namespace functions begin
-  LLRSFUNC(Console), LLRSFUNC(Count), LLRSFUNC(Ftf), LLRSFUNC(Image),
+LLRSBEGIN                              // Font.* non-member functions begin
+  LLRSFUNC(Console), LLRSFUNC(Ftf), LLRSFUNC(GetClasses), LLRSFUNC(Image),
   LLRSFUNC(Manifest),
-LLRSEND                                // Font.* namespace functions end
+LLRSEND                                // Font.* non-member functions end
 /* ========================================================================= **
 ** ######################################################################### **
 ** ## Font.* namespace constants                                          ## **

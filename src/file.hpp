@@ -10,7 +10,7 @@
 namespace IFile {                      // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IAsset::P;             using namespace ICollector::P;
-using namespace IFStream::P;           using namespace ILockable::P;
+using namespace IFStream::P;           using namespace IGCHelper::P;
 using namespace ILog::P;               using namespace ILuaBase::P;
 using namespace ILuaIdent::P;          using namespace ILuaLib::P;
 using namespace ILuaUtil::P;           using namespace IMemory::P;
@@ -22,13 +22,12 @@ namespace P {                          // Start of public module namespace
 /* -- File collector and member class -------------------------------------- */
 CTOR_BEGIN_DUO(Files, File, CLHelperUnsafe, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
-  public FStream,                      // File stream class
-  public Lockable                      // Lua garbage collector instruction
+  public FStream                       // File stream class
 { /* -- Basic constructor with no init ----------------------------- */ public:
   File() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperFile{ cFiles, this },      // Register the object in collector
-    SerialSlave{ cParent->Serial() }   // Initialise identification number
+    SerialSlave{ ctParent.Serial() }   // Initialise identification number
     /* --------------------------------------------------------------------- */
     {}
 };/* ----------------------------------------------------------------------- */

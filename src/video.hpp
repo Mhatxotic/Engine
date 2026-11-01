@@ -15,20 +15,20 @@ using namespace ICollector::P;         using namespace ICVarDef::P;
 using namespace IError::P;             using namespace IEvtMain::P;
 using namespace IFbo::P;               using namespace IFileMap::P;
 using namespace IFlags::P;             using namespace IFrame::P;
-using namespace IInterval::P;          using namespace ILog::P;
-using namespace ILookupArray::P;       using namespace ILuaEvt::P;
-using namespace ILuaIdent::P;          using namespace ILuaLib::P;
-using namespace ILuaUtil::P;           using namespace IMemory::P;
-using namespace IMixer::P;             using namespace IMutex::P;
-using namespace IName::P;              using namespace IOal::P;
-using namespace IOgl::P;               using namespace IPcmLib::P;
-using namespace IShader::P;            using namespace IShaders::P;
-using namespace ISource::P;            using namespace IStd::P;
-using namespace IStream::P;            using namespace IString::P;
-using namespace ISysUtil::P;           using namespace IThread::P;
-using namespace IUtil::P;              using namespace Lib::Ogg;
-using namespace Lib::Ogg::Theora;      using namespace Lib::OpenAL::Types;
-using namespace Lib::GlFW::Types;
+using namespace IGCHelper::P;          using namespace IInterval::P;
+using namespace ILog::P;               using namespace ILookupArray::P;
+using namespace ILuaEvt::P;            using namespace ILuaIdent::P;
+using namespace ILuaLib::P;            using namespace ILuaUtil::P;
+using namespace IMemory::P;            using namespace IMixer::P;
+using namespace IMutex::P;             using namespace IName::P;
+using namespace IOal::P;               using namespace IOgl::P;
+using namespace IPcmLib::P;            using namespace IShader::P;
+using namespace IShaders::P;           using namespace ISource::P;
+using namespace IStd::P;               using namespace IStream::P;
+using namespace IString::P;            using namespace ISysUtil::P;
+using namespace IThread::P;            using namespace IUtil::P;
+using namespace LOgg;                  using namespace LOgg::Theora;
+using namespace LOal::Types;           using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Video collector class for collector data and custom variables -------- */
@@ -40,23 +40,23 @@ using PFStrings = LookupArray<TH_PF_NFORMATS>;
 const PFStrings    pfStrings;          // Pixel format strings list
 double             dAudioBufferSize;   // Default audio buffer size
 size_t             stIOBufferSize;     // Default IO buffer size
-double             dMaxDrift;,,        // Maximum drift before drop frames
+double             dDeadband;,,        // Maximum drift before pitch change
 /* -- Derived classes ------------------------------------------------------ */
 private LuaEvtMaster<Video, LuaEvtTypeParam<Video>>); // Lua event
 /* ------------------------------------------------------------------------- */
-BUILD_FLAGS(Video,                     // Video flags
+BUILD_FLAGS(unsigned, Video,           // Video flags
   /* ----------------------------------------------------------------------- */
-  FL_NONE                   {Flag(0)}, // No flags set?
-  FL_THEORA                 {Flag(1)}, // Have a theora stream?
-  FL_VORBIS                 {Flag(2)}, // Have a vorbis stream?
-  FL_GLINIT                 {Flag(3)}, // Video output initialised?
-  FL_KEYED                  {Flag(4)}, // Video is keyed?
-  FL_FDR                    {Flag(5)}, // Video is full dynamic range?
-  FL_REC709                 {Flag(6)}, // Video is Rec.709 colour space?
-  FL_FILTER                 {Flag(7)}, // Filtering is enabled?
-  FL_STOP                   {Flag(8)}, // Hard stopped?
-  FL_PLAY                   {Flag(9)}, // Video is playing?
-  FL_RESUME                {Flag(10)}, // Play after reinit?
+  FL_NONE              {VideoFlag[0]}, // No flags set?
+  FL_THEORA            {VideoFlag[1]}, // Have a theora stream?
+  FL_VORBIS            {VideoFlag[2]}, // Have a vorbis stream?
+  FL_GLINIT            {VideoFlag[3]}, // Video output initialised?
+  FL_KEYED             {VideoFlag[4]}, // Video is keyed?
+  FL_FDR               {VideoFlag[5]}, // Video is full dynamic range?
+  FL_REC709            {VideoFlag[6]}, // Video is Rec.709 colour space?
+  FL_FILTER            {VideoFlag[7]}, // Filtering is enabled?
+  FL_STOP              {VideoFlag[8]}, // Hard stopped?
+  FL_PLAY              {VideoFlag[9]}, // Video is playing?
+  FL_RESUME           {VideoFlag[10]}, // Play after reinit?
   /* -- Combined flags ----------------------------------------------------- */
   FL_THEORAVORBIS { FL_THEORA|FL_VORBIS }
 );/* ======================================================================= */
@@ -109,18 +109,17 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   /* -- Y, Cb and Cr texture ids ------------------------------------------- */
   using GLuintArray = StdArray<GLuint, 3>;
   /* -- Thread unblock reasons ------------------------------------- */ public:
-  enum Unblock { UB_STANDBY, UB_BLOCK, UB_DATA, UB_REINIT, UB_PLAY, UB_STOP,
-                 UB_PAUSE, UB_FINISH };
+  enum Unblock : unsigned
+    { UB_STANDBY, UB_BLOCK, UB_DATA,  UB_REINIT,
+      UB_PLAY,    UB_STOP,  UB_PAUSE, UB_FINISH };
   using AtomicUnblock = StdAtomic<Unblock>;
   /* -- Lua callback event ids --------------------------------------------- */
-  enum Event { VE_PLAY, VE_LOOP, VE_STOP, VE_PAUSE, VE_FINISH };
+  enum Event : unsigned { VE_PLAY, VE_LOOP, VE_STOP, VE_PAUSE, VE_FINISH };
   /* -- Concurrency -------------------------------------------------------- */
-  Thread           tThread;            // Video Decoding Thread
   AtomicUnblock    auReason;           // Unlock condition variable
   AtomicSizeT      astLoop;            // Loops count
   double           dDrift;             // Drift between audio and video
-  const double     dMaxDrift,          // Maximum allowed drift
-                   dMaxDriftNeg;       // Maximum allowed drift (negative
+  const double     dDeadband;          // Maximum allowed drift
   AtomicBool       abPause;            // Only pause the stream?
   /* -- Ogg ---------------------------------------------------------------- */
   ogg_sync_state   osysData;           // Ogg sync state
@@ -167,7 +166,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   const ALdouble   aldAudBufMax;       // Audio buffer size
   ALdouble         aldAudioBuffer;     // Audio buffered
   /* == Buffer more data for OGG decoder ========================== */ private:
-  bool DoIOBuffer()
+  bool VideoDoIOBuffer()
   { // Get some memory from ogg which we have to do every time we need to read
     // data into it and if succeeded? Read data info buffer and if we read
     // some bytes? Tell ogg how much we wrote and return.
@@ -178,19 +177,19 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     return true;
   }
   /* -- Rewind the theora stream ------------------------------------------- */
-  void DoRewind()
+  void VideoDoRewind()
   { // Rewind video to start
     fmFile.FileMapRewind();
     // Tell theora we reset the video position
     if(FlagIsSet(FL_THEORA))
-      SetParameter<ogg_int64_t>(TH_DECCTL_SET_GRANPOS, 0);
+      VideoSetParameter<ogg_int64_t>(TH_DECCTL_SET_GRANPOS, 0);
     // Reset Vorbis dsp as required by documentation
     if(FlagIsSet(FL_VORBIS)) vorbis_synthesis_restart(&vdsData);
   }
   /* -- Rewind the theora stream and reset variables ----------------------- */
-  void DoRewindAndReset()
+  void VideoDoRewindAndReset()
   { // Rewind video to start
-    DoRewind();
+    VideoDoRewind();
     // Reset granule position and frames rendered
     llVideoGranulePos = 0;
     auVideoFrames = auVideoFramesLost = 0;
@@ -200,39 +199,40 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   /* -- Set theora decoder control ----------------------------------------- */
   template<typename IntType = int>
     requires StdIsIntegral<IntType>
-  int SetParameter(const int iVariable, IntType itValue)
+  int VideoSetParameter(const int iVariable, IntType itValue)
     { return th_decode_ctl(tdcPtr, iVariable,
         reinterpret_cast<void*>(&itValue), sizeof(itValue)); }
   /* -- Get theora decoder value ------------------------------------------- */
   template<typename IntType = int>
     requires StdIsIntegral<IntType>
-  IntType GetParameter(const int iVariable) const
+  IntType VideoGetParameter(const int iVariable) const
     { return static_cast<IntType>(
         th_decode_ctl(tdcPtr, iVariable, nullptr, 0)); }
   /* -- Process exhausted audio buffers ------------------------------------ */
-  void ProcessExhaustedAudioBuffers()
+  void VideoProcessExhaustedAudioBuffers()
   { // Get number of buffers queued
-    for(ALsizei alsiP = soSource->GetBuffersProcessed(); alsiP; --alsiP)
+    for(ALsizei alsiP = soSource->SourceGetBuffersProcessed(); alsiP; --alsiP)
     { // Unqueue a buffer and break if failed
-      const ALuint aluBuffer = soSource->UnQueueBuffer();
-      if(cOal->HaveError()) continue;
+      const ALuint aluBuffer = soSource->SourceUnQueueBuffer();
+      if(cOal->OalHaveError()) continue;
       // Remove buffer time
       aldAudioBuffer = UtilMaximum(aldAudioBuffer -
-        (static_cast<ALdouble>(cOal->GetBufferInt<ALint>(aluBuffer, AL_SIZE)) /
-          static_cast<ALdouble>(GetSampleRate()) /
-          static_cast<ALdouble>(GetChannels())), 0.0);
+        (static_cast<ALdouble>
+             (cOal->OalGetBufferInt<ALint>(aluBuffer, AL_SIZE)) /
+           static_cast<ALdouble>(VideoGetSampleRate()) /
+           static_cast<ALdouble>(VideoGetChannels())), 0.0);
       // Delete the buffer that was returned continue if successful
-      ALL(cOal->DeleteBuffer(aluBuffer),
+      ALL(cOal->OalDeleteBuffer(aluBuffer),
         "Video failed to delete unqueued buffer $ in '$'!",
         aluBuffer, NameGet());
     }
   }
   /* -- Try to parse and render more Vorbis data --------------------------- */
-  bool ParseAndRenderVorbisData()
+  bool VideoParseAndRenderVorbisData()
   { // Data was parsed?
     bool bParsed = false;
     // Repeat until break or thread should exit
-    while(tThread.ThreadShouldNotExit())
+    while(AsyncGetThread().ThreadShouldNotExit())
     { // If frames are available, but we're way behind the video?
       ALfloat **alfpaPCM;
       if(const int iFrames = vorbis_synthesis_pcmout(&vdsData, &alfpaPCM))
@@ -243,15 +243,15 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
         // Set that we got audio
         bParsed = true;
         // No need to do anymore if there is no source
-        if(IsSourceUnavailable()) break;
+        if(VideoIsSourceUnavailable()) break;
         // Convert vorbis frames to correct type dealing with memory
         const size_t stFrames = static_cast<size_t>(iFrames),
           // Get number of channels as size_t
-          stChannels = static_cast<size_t>(GetChannels());
+          stChannels = static_cast<size_t>(VideoGetChannels());
         // Length of data (may need to be modified if 16-bit required)
         size_t stFrameSize = sizeof(float) * stFrames * stChannels;
         // If the hardware supports 32-bit (4b) floating point playback?
-        if(cOal->Have32FPPB())
+        if(cOal->OalHave32FPPB())
         { // Allocate required memory and do the conversion
           MemResizeUp(stFrameSize);
           cCodecOGG->F32FromVorbisFrames(alfpaPCM, stFrames, stChannels,
@@ -267,45 +267,46 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
           cCodecOGG->I16FromVorbisFrames(alfpaPCM, stFrames, stChannels,
             MemPtr<ALshort>());
         } // Generate a buffer for the pcm data and if succeeded?
-        const ALuint aluBuffer = cOal->CreateBuffer();
-        ALenum aleErr = cOal->GetError();
+        const ALuint aluBuffer = cOal->OalCreateBuffer();
+        ALenum aleErr = cOal->OalGetError();
         if(aleErr == AL_NO_ERROR) try
         { // Buffer the data and throw exception if failed
-          cOal->BufferData(aluBuffer, GetAudioFormat(), MemPtr<ALvoid>(),
-            static_cast<ALsizei>(stFrameSize),
-            static_cast<ALsizei>(GetSampleRate()));
-          aleErr = cOal->GetError();
+          cOal->OalBufferData(aluBuffer, VideoGetAudioFormat(),
+            MemPtr<ALvoid>(), static_cast<ALsizei>(stFrameSize),
+            static_cast<ALsizei>(VideoGetSampleRate()));
+          aleErr = cOal->OalGetError();
           if(aleErr != AL_NO_ERROR) throw "buffering";
           // Requeue the buffers and throw exception if failed
-          soSource->QueueBuffer(aluBuffer);
-          aleErr = cOal->GetError();
+          soSource->SourceQueueBuffer(aluBuffer);
+          aleErr = cOal->OalGetError();
           if(aleErr != AL_NO_ERROR) throw "queuing";
           // We ate everything so set audio time and add to buffer
           aldAudioBuffer += static_cast<ALdouble>(stFrameSize) /
-            static_cast<ALdouble>(GetSampleRate()) /
-            static_cast<ALdouble>(GetChannels());
+            static_cast<ALdouble>(VideoGetSampleRate()) /
+            static_cast<ALdouble>(VideoGetChannels());
           // Play the source if the audio timer has started
-          soSource->Play();
+          soSource->SourcePlay();
           // Try to parse more data
           break;
         } // Exception occured?
         catch(const char*const cpReason)
         { // Delete the buffers because of error
-          ALL(cOal->DeleteBuffer(aluBuffer),
+          ALL(cOal->OalDeleteBuffer(aluBuffer),
             "Video failed to delete buffer $ in '$' "
             "after failed data upload attempt!", aluBuffer, NameGet());
           // Log the warning
           cLog->LogWarningExSafe("Video '$' $ audio failed "
             "(B:$;F:$<$$$>;A:$;S:$;R:$;AL:$<$$>)!",
-            NameGet(), cpReason, aluBuffer, GetFormatAsIdentifier(),
-            StdIOSHex, GetAudioFormat(), StdIOSDec, MemPtr(), stFrameSize,
-            GetSampleRate(), cOal->GetALErr(aleErr), StdIOSHex, aleErr);
+            NameGet(), cpReason, aluBuffer, VideoGetFormatAsIdentifier(),
+            StdIOSHex, VideoGetAudioFormat(), StdIOSDec, MemPtr(), stFrameSize,
+            VideoGetSampleRate(), cOal->OalGetALErr(aleErr), StdIOSHex,
+            aleErr);
         } // Create buffers failed?
         else cLog->LogWarningExSafe("Video create buffers failed on '$' "
           "(F:$<$$$>;A:$;S:$;R:$;AL:$<$$>)!",
-          NameGet(), aluBuffer, GetFormatAsIdentifier(), StdIOSHex,
-          GetAudioFormat(), StdIOSDec, MemPtr(), stFrameSize, GetSampleRate(),
-          cOal->GetALErr(aleErr), StdIOSHex, aleErr);
+          NameGet(), aluBuffer, VideoGetFormatAsIdentifier(), StdIOSHex,
+          VideoGetAudioFormat(), StdIOSDec, MemPtr(), stFrameSize,
+          VideoGetSampleRate(), cOal->OalGetALErr(aleErr), StdIOSHex, aleErr);
       } // No audio left so try to feed another packet and break if failed
       else switch(const int iR1 = ogg_stream_packetout(&ostsVorbis, &opkData))
       { // If a packet was assembled normally?
@@ -342,7 +343,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     return bParsed;
   }
   /* -- Try to parse and render more Theora data --------------------------- */
-  bool ParseAndRenderTheoraData()
+  bool VideoParseAndRenderTheoraData()
   { // Theora frames were parsed?
     bool bParsed = false;
     // Repeat...
@@ -412,12 +413,12 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       } // Break out of loop
       break;
     } // ...until the timer continues to trigger
-    while(tThread.ThreadShouldNotExit() && CIIsTriggered());
+    while(AsyncGetThread().ThreadShouldNotExit() && CIIsTriggered());
     // Return parse result
     return bParsed;
   }
   /* -- Try to parse more raw data ----------------------------------------- */
-  bool ParseRawData()
+  bool VideoParseRawData()
   { // Break apart file data to useful packets
     switch(const int iR = ogg_sync_pageout(&osysData, &opgData))
     { // A page was synced and returned.
@@ -437,7 +438,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   { // Is end of file?
     if(fmFile.FileMapIsEOF())
     { // Rewind video
-      DoRewind();
+      VideoDoRewind();
       // We should loop?
       if(astLoop > 0)
       { // Reduce loops if not infinity then send looping event
@@ -450,23 +451,24 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
         return true;
       }
     } // Load more data and throw exception if failed
-    else if(DoIOBuffer()) XCL("Read video data failed!", "Name", NameGet());
+    else if(VideoDoIOBuffer())
+      XCL("Read video data failed!", "Name", NameGet());
     // There is more data
     return false;
   }
   /* -- Manage video decoding thread for ogg supporting only audio --------- */
   bool VideoHandleAudioOnly()
   { // Process exhausted audio buffers if there is a source
-    if(IsSourceAvailable()) ProcessExhaustedAudioBuffers();
+    if(VideoIsSourceAvailable()) VideoProcessExhaustedAudioBuffers();
     // If enough audio buffered and time is moving? Thread can breathe a little
-    if(aldAudioBuffer >= aldAudBufMax && GetAudioTime() >= 0.0)
+    if(aldAudioBuffer >= aldAudBufMax && VideoGetAudioTime() >= 0.0)
       StdSuspend(cd10MS);
     // Parse and render more vorbis data and if we didn't?
-    else if(!ParseAndRenderVorbisData())
+    else if(!VideoParseAndRenderVorbisData())
     { // Try to load more raw data and return if we're at the end of file
       if(LoadRawData()) return false;
       // Repeat until there are more audio packets to parse
-      while(tThread.ThreadShouldNotExit() && ParseRawData())
+      while(AsyncGetThread().ThreadShouldNotExit() && VideoParseRawData())
         ogg_stream_pagein(&ostsVorbis, &opgData);
     } // Done
     return true;
@@ -478,14 +480,14 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     { // Wait a little bit if we can
       if(CIIsNotTriggeredIn(cd1MS)) StdSuspend();
     } // Decode and render new Theora data and if we did? Set new video time
-    else if(ParseAndRenderTheoraData())
+    else if(VideoParseAndRenderTheoraData())
       adVideoTime = th_granule_time(tdcPtr, llVideoGranulePos);
     // No video rendered?
     else
     { // Try to load more raw data and return if at end of file
       if(LoadRawData()) return false;
       // Repeat until there are more video packets to parse
-      while(tThread.ThreadShouldNotExit() && ParseRawData())
+      while(AsyncGetThread().ThreadShouldNotExit() && VideoParseRawData())
         ogg_stream_pagein(&ostsTheora, &opgData);
     } // Keep thread loop alive
     return true;
@@ -495,18 +497,22 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   { // Stream status flags
     bool bVideoParsed = false, bAudioParsed = false;
     // If there is an audio source?
-    if(IsSourceAvailable())
+    if(VideoIsSourceAvailable())
     { // Process exhausted audio buffers
-      ProcessExhaustedAudioBuffers();
-      // Raise pitch if behind
-      if(GetDrift() > dMaxDrift) soSource->SetPitch(1.1f);
-      // Lower pitch if ahead
-      else if(GetDrift() < dMaxDriftNeg) soSource->SetPitch(0.9f);
-      // No pitch adjustment required
-      else soSource->SetPitch(1.0f);
+      VideoProcessExhaustedAudioBuffers();
+      // Set pitch...
+      soSource->SourceSetPitch(
+        // ...normal if not drifting...
+        StdAbsolute(VideoGetDrift()) < dDeadband ? 1.0f :
+        // ...else alter pitch to synchronise with video
+        static_cast<ALfloat>(round(
+          // Cubic curve where tiny drifts produce microscopic pitch changes
+          (1.0 + UtilClamp(pow(VideoGetDrift(), 3.0) * 10.0, -0.05, 0.05))
+        // Granularity
+        * 10000.0) / 10000.0));
     } // No source or buffer needs topping up? Repeat until we have audio
-    if((IsSourceUnavailable() || aldAudioBuffer < aldAudBufMax) &&
-      ParseAndRenderVorbisData())
+    if((VideoIsSourceUnavailable() || aldAudioBuffer < aldAudBufMax) &&
+      VideoParseAndRenderVorbisData())
         bAudioParsed = true;
     // Have theora stream and we've got enough audio buffered?
     if(aldAudioBuffer >= aldAudBufMax)
@@ -514,25 +520,26 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       if(CIIsNotTriggered())
       { // We got audio? Update drift
         if(bAudioParsed)
-          dDrift = GetAudioTime() > 0.0 ?
-            GetVideoTime() - GetAudioTime() : 0.0;
+          dDrift = VideoGetAudioTime() > 0.0 ?
+            VideoGetTime() - VideoGetAudioTime() : 0.0;
         // Wait a little bit if we can
         else if(CIIsNotTriggeredIn(cd1MS)) StdSuspend();
         // Done, keep thread alive
         return true;
       } // Time to check for new packets? Repeat...
-      else if(ParseAndRenderTheoraData())
+      else if(VideoParseAndRenderTheoraData())
       { // Got a video packet and update video position and drift
         bVideoParsed = true;
         adVideoTime = th_granule_time(tdcPtr, llVideoGranulePos);
-        dDrift = GetAudioTime() > 0.0 ? GetVideoTime() - GetAudioTime() : 0.0;
+        dDrift = VideoGetAudioTime() > 0.0 ?
+          VideoGetTime() - VideoGetAudioTime() : 0.0;
       }
     } // Didn't process anything this time?
     if(!bAudioParsed && !bVideoParsed)
     { // Try to load more raw data and return if we're at the end of file
       if(LoadRawData()) return false;
       // Repeat until there are more audio and video packets to parse
-      while(tThread.ThreadShouldNotExit() && ParseRawData())
+      while(AsyncGetThread().ThreadShouldNotExit() && VideoParseRawData())
       { // Parse more video and audio data. No point logging failures.
         ogg_stream_pagein(&ostsTheora, &opgData);
         ogg_stream_pagein(&ostsVorbis, &opgData);
@@ -541,8 +548,8 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     return true;
   }
   /* -- Thread main function ----------------------------------------------- */
-  ThreadStatus VideoThreadMain(const Thread &tClass) try
-  { // Send playing event if we're not temporarily de-initialising
+  ThreadFlagsType VideoThreadMain(const Thread &tClass) try
+  { // Send playing event if we're not temporarily deinitialising
     if(auReason != UB_REINIT) LuaEvtDispatch(VE_PLAY);
     // Loop until thread should exit
     if(FlagIsSet(FL_THEORAVORBIS))     // Ogg has both audio and video streams?
@@ -585,13 +592,13 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     return TS_ERROR;
   }
   /* -- Convert colour space to name --------------------------------------- */
-  const StdStringView &ColourSpaceToString(const th_colorspace csId) const
-    { return cVideos->csStrings.Get(csId); }
+  const StdStringView &VideoColourSpaceToString(const th_colorspace csId) const
+    { return cVideos->csStrings.LukArrayGet(csId); }
   /* -- Convert pixel format to name --------------------------------------- */
-  const StdStringView &PixelFormatToString(const th_pixel_fmt pfId) const
-    { return cVideos->pfStrings.Get(pfId); }
+  const StdStringView &VideoPixelFormatToString(const th_pixel_fmt pfId) const
+    { return cVideos->pfStrings.LukArrayGet(pfId); }
   /* -- Update textures without lock --------------------------------------- */
-  void RenderUnsafe()
+  void VideoRenderUnsafe()
   { // Get frame
     Frame &frFrame = faData[stFActive];
     // On a slower system, this call could repeat in the same frame so if FBO
@@ -605,17 +612,17 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       // these values.
       for(YCbCr &yccFrame : frFrame.yccaFrames)
       { // Bind the texture for this colour component
-        cOgl->BindTexture(gluaYCbCr[yccFrame.stI]);
+        cOgl->OglBindTexture(gluaYCbCr[yccFrame.stI]);
         // Get data
         th_img_plane &tipD = yccFrame.tipP;
         // Set unpack row length because of how the image data is formatted
         // by the vorbis api
-        cOgl->SetUnpackRowLength(tipD.stride);
+        cOgl->OglSetUnpackRowLength(tipD.stride);
         // Now upload the image data to opengl, the memory is already
         // pre-allocated
-        cOgl->UploadTextureSub(tipD.width, tipD.height, GL_RED, tipD.data);
+        cOgl->OglUploadTextureSub(tipD.width, tipD.height, GL_RED, tipD.data);
       } // Reset unpack row length to default
-      cOgl->SetUnpackRowLength(0);
+      cOgl->OglSetUnpackRowLength(0);
       // Initialise Y texture id, active texture and shader program
       FboResetCache(gluaYCbCr[0], 0, shpProgram->GetProgram());
       // Commit the Y setup and configure the U and V setup
@@ -634,32 +641,32 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     stFActive = (stFActive + 1) % faData.size();
   }
   /* -- Video properties ------------------------------------------- */ public:
-  double GetVideoTime() const { return adVideoTime; }
-  double GetAudioTime() const { return adAudioTime; }
-  double GetDrift() const { return dDrift; }
-  double GetFPS() const { return dFPS; }
-  unsigned GetFrame() const
-    { return static_cast<unsigned>(GetVideoTime() * GetFPS()); }
-  unsigned GetFrames() const { return auVideoFrames; }
-  unsigned GetFramesSkipped() const { return auVideoFramesLost; }
-  th_pixel_fmt GetPixelFormat() const { return tiData.pixel_fmt; }
-  th_colorspace GetColourSpace() const { return tiData.colorspace; }
-  ogg_uint32_t GetFrameHeight() const { return tiData.frame_height; }
-  ogg_uint32_t GetFrameWidth() const { return tiData.frame_width; }
-  ogg_uint32_t GetHeight() const { return tiData.pic_height; }
-  ogg_uint32_t GetWidth() const { return tiData.pic_width; }
-  ogg_uint32_t GetOriginX() const { return tiData.pic_x; }
-  ogg_uint32_t GetOriginY() const { return tiData.pic_y; }
-  long GetSampleRate() const { return viData.rate; }
-  int GetChannels() const { return viData.channels; }
-  uint64_t GetLength() const { return fmFile.MemSize(); }
-  bool IsSourceAvailable() const { return soSource != nullptr; }
-  bool IsSourceUnavailable() const { return !IsSourceAvailable(); }
-  ALenum GetAudioFormat() const { return aleFormat; }
-  const StdStringView &GetFormatAsIdentifier() const
-    { return cOal->GetALFormat(GetAudioFormat()); }
+  double VideoGetTime() const { return adVideoTime; }
+  double VideoGetAudioTime() const { return adAudioTime; }
+  double VideoGetDrift() const { return dDrift; }
+  double VideoGetFPS() const { return dFPS; }
+  unsigned VideoGetFrame() const
+    { return static_cast<unsigned>(VideoGetTime() * VideoGetFPS()); }
+  unsigned VideoGetFrames() const { return auVideoFrames; }
+  unsigned VideoGetFramesSkipped() const { return auVideoFramesLost; }
+  th_pixel_fmt VideoGetPixelFormat() const { return tiData.pixel_fmt; }
+  th_colorspace VideoGetColourSpace() const { return tiData.colorspace; }
+  ogg_uint32_t VideoGetFrameHeight() const { return tiData.frame_height; }
+  ogg_uint32_t VideoGetFrameWidth() const { return tiData.frame_width; }
+  ogg_uint32_t VideoGetHeight() const { return tiData.pic_height; }
+  ogg_uint32_t VideoGetWidth() const { return tiData.pic_width; }
+  ogg_uint32_t VideoGetOriginX() const { return tiData.pic_x; }
+  ogg_uint32_t VideoGetOriginY() const { return tiData.pic_y; }
+  long VideoGetSampleRate() const { return viData.rate; }
+  int VideoGetChannels() const { return viData.channels; }
+  uint64_t VideoGetLength() const { return fmFile.MemSize(); }
+  bool VideoIsSourceAvailable() const { return soSource != nullptr; }
+  bool VideoIsSourceUnavailable() const { return !VideoIsSourceAvailable(); }
+  ALenum VideoGetAudioFormat() const { return aleFormat; }
+  const StdStringView &VideoGetFormatAsIdentifier() const
+    { return cOal->OalFormatToString(VideoGetAudioFormat()); }
   /* -- When data has asynchronously loaded -------------------------------- */
-  void AsyncReady(FileMap &fmData)
+  bool AsyncReady(FileMap &fmData)
   { // Move filemap into ours
     fmFile.FileMapSwap(fmData);
     // Ok, Ogg parsing. The idea here is we have a bitstream that is made up of
@@ -694,7 +701,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
           if(fmFile.FileMapIsEOF())
             XC("Not a valid ogg/theora stream!", "Name", NameGet());
           // Try to rebuffer more data and throw error if error reading
-          if(DoIOBuffer())
+          if(VideoDoIOBuffer())
             XC("Read ogg/theora stream error!",
               "Name", NameGet(), "Reason", StrFromErrNo());
           // Done
@@ -767,7 +774,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
         if(iGotTheoraPage) ogg_stream_pagein(&ostsTheora, &opgData);
         if(iGotVorbisPage) ogg_stream_pagein(&ostsVorbis, &opgData);
       } // Theora needs more data
-      else if(DoIOBuffer())
+      else if(VideoDoIOBuffer())
         XC("EOF while searching for codec headers!",
           "Name", NameGet(), "Position", fmFile.FileMapTell());
     } // Set flags of what headers we got
@@ -793,37 +800,38 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       dFPS = static_cast<double>(tiData.fps_numerator) /
              static_cast<double>(tiData.fps_denominator);
       // Sanity check FPS
-      if(GetFPS() < 1.0 || GetFPS() > 200.0)
+      if(VideoGetFPS() < 1.0 || VideoGetFPS() > 200.0)
         XC("Ambiguous frame rate in video!",
-          "Name", NameGet(), "FPS", GetFPS());
+          "Name", NameGet(), "FPS", VideoGetFPS());
       // Get maximum texture size to match stored types
-      const ogg_uint32_t uMaxTexSize = cOgl->MaxTexSize<ogg_uint32_t>();
+      const ogg_uint32_t uMaxTexSize = cOgl->OglMaxTexSize<ogg_uint32_t>();
       // Make sure GPU can support texture size
-      if(GetFrameWidth() > uMaxTexSize || GetFrameHeight() > uMaxTexSize)
+      if(VideoGetFrameWidth() > uMaxTexSize ||
+         VideoGetFrameHeight() > uMaxTexSize)
         XC("The currently active graphics device does not support a "
           "texture size that would fit the video dimensions!",
-          "Name", NameGet(),       "Width", GetFrameWidth(),
-          "Height",     GetFrameHeight(), "Limit", uMaxTexSize);
+          "Name", NameGet(),       "Width", VideoGetFrameWidth(),
+          "Height",     VideoGetFrameHeight(), "Limit", uMaxTexSize);
       // Verify colour space
-      switch(GetColourSpace())
+      switch(VideoGetColourSpace())
       { // Valid colour spaces
         case TH_CS_UNSPECIFIED: [[fallthrough]];  // No colour content?
         case TH_CS_ITU_REC_470M: [[fallthrough]]; // Monochrome content?
         case TH_CS_ITU_REC_470BG: break;          // PAL/SECAM content?
         // Invalid colour space
         default: XC("The specified colour space is unsupported!",
-                   "Name", NameGet(), "ColourSpace", GetColourSpace());
+                   "Name", NameGet(), "ColourSpace", VideoGetColourSpace());
       } // Verify chroma subsampling type
-      switch(GetPixelFormat())
+      switch(VideoGetPixelFormat())
       { // Valid chroma types
         case TH_PF_420: [[fallthrough]]; // YCbCr 4:2:0
         case TH_PF_422: [[fallthrough]]; // YCbCr 4:2:2
         case TH_PF_444: break;           // YCbCr 4:4:4
         // Invalid chroma type
         default: XC("Only 420, 422 or 444 pixel format is supported!",
-                   "Name", NameGet(), "PixelFormat", GetPixelFormat());
+                   "Name", NameGet(), "PixelFormat", VideoGetPixelFormat());
       } // Update frame immediately
-      CISetLimit(UtilPerSec(GetFPS()));
+      CISetLimit(UtilPerSec(VideoGetFPS()));
     } // No Theora stream?
     else
     { // Force dummy 1x1 surfaces
@@ -839,13 +847,13 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
           vcData.comments));
       vorbis_comment_clear(&vcData);
       // Make sure rate is sane
-      if(GetSampleRate() < 1 || GetSampleRate() > 192000)
+      if(VideoGetSampleRate() < 1 || VideoGetSampleRate() > 192000)
         XC("Video playback rate not valid at this time!",
-          "Name", NameGet(), "Rate", GetSampleRate());
+          "Name", NameGet(), "Rate", VideoGetSampleRate());
       // Make sure channels are correct
-      if(GetChannels() < 1 || GetChannels() > 2)
+      if(VideoGetChannels() < 1 || VideoGetChannels() > 2)
         XC("Video playback channel count of not supported!",
-          "Name", NameGet(), "Channels", GetChannels());
+          "Name", NameGet(), "Channels", VideoGetChannels());
       // Initialise vorbis synthesis
       if(vorbis_synthesis_init(&vdsData, &viData))
         XC("Failed to initialise vorbis synthesis!", "Name", NameGet());
@@ -872,7 +880,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       // Reset audio position and drift
       adAudioTime = dDrift = 0.0;
     } // Log success
-    cLog->LogInfoExSafe("Video loaded '$' successfully.", NameGet());
+    cLog->LogInfoExSafe("Video '$' loaded.", NameGet());
     // Log debug inforation
     cLog->LogDebugExSafe(
       "- Version: $$.$.$.\n"         "- Serial: $ <0x$$$>.\n"
@@ -888,15 +896,14 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
         static_cast<int>(tiData.version_minor),
         static_cast<int>(tiData.version_subminor),
       ostsTheora.serialno, StdIOSHex, ostsTheora.serialno, StdIOSDec,
-      GetWidth(), GetHeight(), StrFromRatio(GetWidth(), GetHeight()),
-      GetFrameWidth(), GetFrameHeight(),
-        StrFromRatio(GetFrameWidth(), GetFrameHeight()),
-      tiData.aspect_numerator, tiData.aspect_denominator,
-      GetOriginX(), GetOriginY(),
-      PixelFormatToString(GetPixelFormat()), GetPixelFormat(),
-      ColourSpaceToString(GetColourSpace()), GetColourSpace(), GetFPS(),
-      viData.version, GetChannels(),
-      GetSampleRate(), StrToGrouped(GetSampleRate()),
+      VideoGetWidth(), VideoGetHeight(), StrFromRatio(VideoGetWidth(),
+        VideoGetHeight()), VideoGetFrameWidth(), VideoGetFrameHeight(),
+      StrFromRatio(VideoGetFrameWidth(), VideoGetFrameHeight()),
+      tiData.aspect_numerator, tiData.aspect_denominator, VideoGetOriginX(),
+      VideoGetOriginY(), VideoPixelFormatToString(VideoGetPixelFormat()),
+      VideoGetPixelFormat(), VideoColourSpaceToString(VideoGetColourSpace()),
+      VideoGetColourSpace(), VideoGetFPS(), viData.version, VideoGetChannels(),
+      VideoGetSampleRate(), StrToGrouped(VideoGetSampleRate()),
       tiData.target_bitrate, StrToBits(tiData.target_bitrate),
       viData.bitrate_upper, StrToBits(viData.bitrate_upper),
       viData.bitrate_nominal, StrToBits(viData.bitrate_nominal),
@@ -922,96 +929,110 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       }
     } // Set stopped
     FlagSet(FL_STOP);
+    // Set new callback function for async thread since we're reusing it
+    AsyncGetThread().CollectorUnregister();
+    AsyncGetThread().ThreadInit(bind(&Video::VideoThreadMain, this, _1));
+    AsyncGetThread().CollectorRegister();
+    // FileMap references the 'Memory' base class so don't free it
+    return false;
   }
   /* -- Reinitialise frame buffer object and texture ----------------------- */
-  void ReInitDisplayOutput() { FboReInit(); InitTexture(); }
+  void VideoReInitDisplayOutput() { FboReInit(); VideoInitTexture(); }
   /* -- De-initialise texture and frame buffer object ---------------------- */
-  void DeInitDisplayOutput() { DeInitTexture(); FboDeInit(); }
+  void VideoDeInitDisplayOutput() { VideoDeInitTexture(); FboDeInit(); }
+  /* -- Reinitialise video ------------------------------------------------- */
+  void VideoReInit()
+  { // Reinitialse FBO and textures
+    VideoReInitDisplayOutput();
+    // Advance to the next frame to rerender the next frame
+    VideoAdvance();
+  }
   /* -- Update volume ------------------------------------------------------ */
-  void CommitVolume()
+  void VideoCommitVolume()
   { // Ignore if no source
-    if(IsSourceUnavailable()) return;
+    if(VideoIsSourceUnavailable()) return;
     // Set volume
-    soSource->SetGain(alfAudioVolume * cMixer->MixerGetAdjVideoVolume());
+    soSource->SourceSetGain(alfAudioVolume * cMixer->MixerGetAdjVideoVolume());
   }
   /* -- Set and update volume ---------------------------------------------- */
-  void SetVolume(const ALfloat alfVolume)
-    { alfAudioVolume = alfVolume; CommitVolume(); }
+  void VideoSetVolume(const ALfloat alfVolume)
+    { alfAudioVolume = alfVolume; VideoCommitVolume(); }
   /* -- Blit specific triangle --------------------------------------------- */
-  void BlitTri(const size_t stTId) { FboActive()->FboBlitTri(*this, stTId); }
+  void VideoBlitTri(const size_t stTId)
+   { FboActive()->FboBlitTri(*this, stTId); }
   /* -- Blit quad ---------------------------------------------------------- */
-  void Blit() { FboActive()->FboBlit(*this); }
+  void VideoBlit() { FboActive()->FboBlit(*this); }
   /* -- Upload the textures ------------------------------------------------ */
-  void Render()
+  void VideoRender()
   { // Try to lock access to uploading mutex and upload textures if lock was
     // successful and frames waiting to upload
     MutexUniqueCall(
       [this](UniqueLock &ulUpload)
-        { if(ulUpload.owns_lock() && stFWaiting) RenderUnsafe(); },
-      try_to_lock);
+        { if(ulUpload.owns_lock() && stFWaiting) VideoRenderUnsafe(); },
+      StdTryToLock);
   }
   /* -- Video is playing? -------------------------------------------------- */
-  bool IsPlaying() const { return tThread.ThreadIsJoinable(); }
+  bool VideoIsPlaying() const { return AsyncGetThread().ThreadIsJoinable(); }
   /* -- DeInitialise audio ouput (because reinitialising) ------------------ */
-  void DeInitAudio()
+  void VideoDeInitAudio()
   { // Return if there is no audio in this video
     if(FlagIsClear(FL_VORBIS)) return;
-    // Pause the video and set to resume on reinit
-    if(Pause(UB_REINIT)) FlagSet(FL_RESUME);
+    // VideoPause the video and set to resume on reinit
+    if(VideoPause(UB_REINIT)) FlagSet(FL_RESUME);
     // Audio buffers are empty
     aldAudioBuffer = 0.0;
     // De-initialise the OpenAL segment
-    StopAudioAndUnloadBuffers();
+    VideoStopAudioAndUnloadBuffers();
   }
   /* -- ReInitialise audio (because audio is restarting) ------------------- */
-  void ReInitAudio()
+  void VideoReInitAudio()
   { // Just return if we're not to resume
     if(FlagIsClear(FL_RESUME)) return;
     // If there is an audio stream and we're reinitialising then resume play
-    if(Play(UB_REINIT)) FlagClear(FL_RESUME);
+    if(VideoPlay(UB_REINIT)) FlagClear(FL_RESUME);
   }
   /* -- Stop and unload audio buffers -------------------------------------- */
-  void StopAudioAndUnloadBuffers()
+  void VideoStopAudioAndUnloadBuffers()
   { // Ignore if no source or no vorbis stream
-    if(IsSourceUnavailable()) return;
+    if(VideoIsSourceUnavailable()) return;
     // Stop from playing so all buffers are unqueued and wait for stop
     // then unqueue and delete the buffer
-    soSource->StopUnQueueAndDeleteAllBuffers();
+    soSource->SourceStopUnQueueAndDeleteAllBuffers();
     // Unlock the source so the source manager can recycle it
-    soSource->Unlock();
+    soSource->SourceUnlock();
     soSource = nullptr;
   }
   /* -- Do pause video ----------------------------------------------------- */
-  bool Pause(const Unblock ubNewReason = UB_PAUSE)
+  bool VideoPause(const Unblock ubNewReason = UB_PAUSE)
   { // Make sure playing flag is removed
     if(FlagIsClear(FL_PLAY)) return false;
     FlagClear(FL_PLAY);
     // Set exit reason
     auReason = ubNewReason;
     // DeInit the thread, unblock the worker thread and stop and unload buffers
-    tThread.ThreadStop();
+    AsyncGetThread().ThreadDeInit();
     // Success
     return true;
   }
   /* -- Stop video and free everything ------------------------------------- */
-  bool Stop(const Unblock ubNewReason = UB_STOP)
+  bool VideoStop(const Unblock ubNewReason = UB_STOP)
   { // Ignore if already stopped
     if(FlagIsSet(FL_STOP)) return false;
     FlagSet(FL_STOP);
-    // Pause playback and synchronise
-    Pause(ubNewReason);
+    // VideoPause playback and synchronise
+    VideoPause(ubNewReason);
     // Set the reason for stopping
     auReason = ubNewReason;
     // De-initialise the OpenGL segment
-    if(FlagIsSet(FL_GLINIT)) { DeInitTexture(); FboDeInit(); }
+    if(FlagIsSet(FL_GLINIT)) { VideoDeInitTexture(); FboDeInit(); }
     // De-initialise the OpenAL segment
-    StopAudioAndUnloadBuffers();
+    VideoStopAudioAndUnloadBuffers();
     // Audio buffers are empty
     aldAudioBuffer = 0.0;
     // Reset buffer status
     stFActive = stFNext = stFWaiting = astFFree = astLoop = 0;
     // Rewind data stream
-    DoRewindAndReset();
+    VideoDoRewindAndReset();
     // Log that the video was stopped
     cLog->LogDebugExSafe("Video '$' stopped with reason $.",
       NameGet(), ubNewReason);
@@ -1019,25 +1040,35 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     return true;
   }
   /* -- Advance a frame ---------------------------------------------------- */
-  void Advance()
-  { // If not playing
-    if(tThread.ThreadIsNotExited()) return;
-    // Loop until thread should exit
-    if(FlagIsSet(FL_THEORAVORBIS)) // Ogg has both audio and video streams?
-      while(!VideoHandleAudioVideo() && !stFWaiting);
-    else if(FlagIsSet(FL_THEORA))      // Ogg has video only stream?
-      while(!VideoHandleVideoOnly() && !stFWaiting);
+  void VideoAdvance()
+  { // Return if video already playing, stopped or there is no video
+    if(FlagIsAnyOfSet(FL_PLAY|FL_STOP) || FlagIsClear(FL_THEORA)) return;
+    // Awaken the video to reinitialise assets if needed
+    VideoAwaken();
+    // If there are no frames waiting force build the first frame
+    if(!stFWaiting)
+    { // Have audio? Loop until we get a frame
+      if(FlagIsSet(FL_VORBIS))
+        while(VideoHandleAudioVideo() && !stFWaiting);
+      // Video only? Loop until we get a frame
+      else while(VideoHandleVideoOnly() && !stFWaiting);
+      // Force frame to draw because it will be set to skip due to a/v sync
+      faData[stFActive].bDraw = true;
+    } // Force frame to draw because it will be set to skip due to a/v sync
+    faData[stFActive].bDraw = true;
+    // Render the frame
+    VideoRenderUnsafe();
   }
   /* -- Awaken the video --------------------------------------------------- */
-  void Awaken()
+  void VideoAwaken()
   { // If surfaces not initialised? Note that even if the video does not
     // contain a Theora stream, we still want to initialise it anyway.
     if(FlagIsClear(FL_GLINIT))
     { // OpenGL output initialised
       FlagSet(FL_GLINIT);
       // Init FBO with room for 2 triangles and 3 commands
-      FboInit(NameGet(), static_cast<GLsizei>(GetWidth()),
-                         static_cast<GLsizei>(GetHeight()), 2, 3);
+      FboInit(NameGet(), static_cast<GLsizei>(VideoGetWidth()),
+                         static_cast<GLsizei>(VideoGetHeight()), 2, 3);
       FboSetMatrix(0.0f, 0.0f, 0.0f, 0.0f);
       FboSetTransparency(true);
       FboItemSetTexCoord(0.0f, 0.0f, 1.0f, 1.0f);
@@ -1047,55 +1078,56 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       // We must discard the extra garbage from the ogg video. We can do that
       // with the GPU very easily by altering texture coords!
       fiYCbCr.FboItemSetTexCoord(
-        static_cast<GLfloat>(GetOriginX()) /
-          static_cast<GLfloat>(GetFrameWidth()),
-        static_cast<GLfloat>(GetOriginY() + GetHeight()) /
-          static_cast<GLfloat>(GetFrameHeight()),
-        static_cast<GLfloat>(GetOriginX() + GetWidth()) /
-          static_cast<GLfloat>(GetFrameWidth()),
-        static_cast<GLfloat>(GetOriginY()) /
-          static_cast<GLfloat>(GetFrameHeight()));
+        static_cast<GLfloat>(VideoGetOriginX()) /
+          static_cast<GLfloat>(VideoGetFrameWidth()),
+        static_cast<GLfloat>(VideoGetOriginY() + VideoGetHeight()) /
+          static_cast<GLfloat>(VideoGetFrameHeight()),
+        static_cast<GLfloat>(VideoGetOriginX() + VideoGetWidth()) /
+          static_cast<GLfloat>(VideoGetFrameWidth()),
+        static_cast<GLfloat>(VideoGetOriginY()) /
+          static_cast<GLfloat>(VideoGetFrameHeight()));
       // Init texture
-      InitTexture();
+      VideoInitTexture();
     } // If theres a audio segment and AL portion is initialised?
-    if(FlagIsSet(FL_VORBIS) && IsSourceUnavailable())
+    if(FlagIsSet(FL_VORBIS) && VideoIsSourceUnavailable())
     { // Compare number of channels in file to set appropriate format. This is
       // here and not at the files init stage as it handles reinits too and
       // the FP supported audio format flag have changed.
-      switch(GetChannels())
+      switch(VideoGetChannels())
       { // 1 channel mono?
-        case 1: aleFormat = cOal->Have32FPPB() ?
+        case 1: aleFormat = cOal->OalHave32FPPB() ?
                   AL_FORMAT_MONO_FLOAT32 : AL_FORMAT_MONO16;
                 break;
         // 2 channel stereo?
-        case 2: aleFormat = cOal->Have32FPPB() ?
+        case 2: aleFormat = cOal->OalHave32FPPB() ?
                   AL_FORMAT_STEREO_FLOAT32 : AL_FORMAT_STEREO16;
                 break;
         // Unknown channel count. Problem should already be handled at init.
         default: cLog->LogWarningExSafe("Video '$' audio playback failed. "
-          "Invalid channel count of $!", NameGet(), GetChannels()); return;
+          "Invalid channel count of $!", NameGet(), VideoGetChannels());
+          return;
       } // Get a new sound source and if we got it update volume and return
-      soSource = GetSource();
-      if(IsSourceAvailable()) CommitVolume();
+      soSource = SourceGet();
+      if(VideoIsSourceAvailable()) VideoCommitVolume();
       // Tell log
       else cLog->LogWarningExSafe(
         "Video '$' audio playback failed. Out of sources!", NameGet());
     }
   }
   /* -- Play video --------------------------------------------------------- */
-  bool Play(const Unblock ubNewReason = UB_PLAY)
+  bool VideoPlay(const Unblock ubNewReason = UB_PLAY)
   { // If playing flag is already set?
     if(FlagIsSet(FL_PLAY)) return false;
     // Check that OpenGL and OpenAL is initialised
-    Awaken();
+    VideoAwaken();
+    // Set playing and remove stopped flag
+    FlagSetAndClear(FL_PLAY, FL_STOP);
     // Set reason for playing
     auReason = ubNewReason;
     // Next frame can show immediately
     CISync();
-    // Set playing flag
-    FlagSet(FL_PLAY);
-    // Start decoding if we're still playing
-    tThread.ThreadStart(this);
+    // Start decoding (reusing the async thread)
+    AsyncGetThread().ThreadStart(this);
     // Log that the video was started
     cLog->LogDebugExSafe("Video '$' playing with reason $!",
       NameGet(), ubNewReason);
@@ -1103,48 +1135,48 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     return true;
   }
   /* -- Rewind video ------------------------------------------------------- */
-  void Rewind()
+  void VideoRewind()
   { // Ignore if already rewound
     if(llVideoGranulePos <= 0) return;
     // Rewind video to start
-    DoRewindAndReset();
+    VideoDoRewindAndReset();
     // Log that the video was rewound
     cLog->LogDebugExSafe("Video '$' rewound!", NameGet());
   }
-  /* -- (De)Initialise video ouput ----------------------------------------- */
-  void DeInitTexture()
+  /* -- Deinitialise video ouput ------------------------------------------- */
+  void VideoDeInitTexture()
   { // Delete the component textures
-    GLL(cOgl->SetDeleteTextures(gluaYCbCr),
+    GLL(cOgl->OglSetDeleteTextures(gluaYCbCr),
       "Failed to delete $ texture components", gluaYCbCr.size());
     // Clear texture names
     gluaYCbCr.fill(0);
   }
   /* -- Generate texture for specified video component --------------------- */
-  void ConfigTexture(const GLuint gluTU, const GLsizei glsiW,
+  void VideoConfigTexture(const GLuint gluTU, const GLsizei glsiW,
     const GLsizei glsiH)
   { // Get texture id
     GLuint &gluT = gluaYCbCr[gluTU];
     // Bind texture
-    GL(cOgl->BindTexture(gluT), "Failed to bind video component texture!",
+    GL(cOgl->OglBindTexture(gluT), "Failed to bind video component texture!",
       "Name", NameGet(), "Index", gluTU, "Texture", gluT);
     // Allocate VRAM for texture
-    GL(cOgl->UploadTexture(0, glsiW, glsiH, GL_R8, GL_RED, nullptr),
+    GL(cOgl->OglUploadTexture(0, glsiW, glsiH, GL_R8, GL_RED, nullptr),
       "Failed to reserve texture memory for image component!",
         "Name", NameGet(), "Index",  gluTU, "Texture", gluT,
         "Width",      glsiW,      "Height", glsiH);
     // Set filtering. Only need to use GL_NEAREST because the FBO is the same
     // size as the video textures.
-    GL(cOgl->SetTexParam(GL_TEXTURE_MIN_FILTER, GL_LINEAR),
+    GL(cOgl->OglSetTexParam(GL_TEXTURE_MIN_FILTER, GL_LINEAR),
       "Failed to set minification filter for video component!",
       "Name", NameGet(), "Index", gluTU, "Texture", gluT);
-    GL(cOgl->SetTexParam(GL_TEXTURE_MAG_FILTER, GL_LINEAR),
+    GL(cOgl->OglSetTexParam(GL_TEXTURE_MAG_FILTER, GL_LINEAR),
       "Failed to set magnification filter for video component!",
         "Name", NameGet(), "Index", gluTU, "Texture", gluT);
     // Set to repeat and disable filter
-    GL(cOgl->SetTexParam(GL_TEXTURE_WRAP_S, GL_MIRRORED_REPEAT),
+    GL(cOgl->OglSetTexParam(GL_TEXTURE_WRAP_S, GL_MIRRORED_REPEAT),
       "Failed to set texture wrapping S mode for video component!",
         "Name", NameGet(), "Index", gluTU, "Texture", gluT);
-    GL(cOgl->SetTexParam(GL_TEXTURE_WRAP_T, GL_MIRRORED_REPEAT),
+    GL(cOgl->OglSetTexParam(GL_TEXTURE_WRAP_T, GL_MIRRORED_REPEAT),
       "Failed to set texture wrapping T mode for video component!",
         "Name", NameGet(), "Index", gluTU, "Texture", gluT);
     // Say what we did
@@ -1152,45 +1184,48 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       glsiW, glsiH, gluTU);
   }
   /* -- Commit filter ------------------------------------------------------ */
-  void CommitFilter()
+  void VideoCommitFilter()
     { FboSetFilterCommit(FlagIsSet(FL_FILTER) ? OF_L_L : OF_N_N); }
   /* -- Set and commit filtering on video textures ------------------------- */
-  void SetFilter(const bool bState)
-    { FlagSetOrClear(FL_FILTER, bState); CommitFilter(); }
+  void VideoSetFilter(const bool bState)
+    { FlagSetOrClear(FL_FILTER, bState); VideoCommitFilter(); }
   /* -- Looping functions -------------------------------------------------- */
-  size_t GetLoop() const { return astLoop; }
-  void SetLoop(const size_t stCount) { astLoop = stCount; }
+  size_t VideoGetLoop() const { return astLoop; }
+  void VideoSetLoop(const size_t stCount) { astLoop = stCount; }
   /* -- Colour key functions ----------------------------------------------- */
-  void UpdateShader()
+  void VideoUpdateShader()
   { // Set program depending on the specified parameters
-    shpProgram = GetFDR() ? (Get709() ?
-      (GetKeyed() ? &cShaderCore->sh3DYCbCrK709FR :
+    shpProgram = VideoGetFDR() ? (VideoGet709() ?
+      (VideoGetKeyed() ? &cShaderCore->sh3DYCbCrK709FR :
                     &cShaderCore->sh3DYCbCr709FR) :
-      (GetKeyed() ? &cShaderCore->sh3DYCbCrK601FR :
+      (VideoGetKeyed() ? &cShaderCore->sh3DYCbCrK601FR :
                     &cShaderCore->sh3DYCbCr601FR)
-    ) : (Get709() ?
-      (GetKeyed() ? &cShaderCore->sh3DYCbCrK709PR :
+    ) : (VideoGet709() ?
+      (VideoGetKeyed() ? &cShaderCore->sh3DYCbCrK709PR :
                     &cShaderCore->sh3DYCbCr709PR) :
-      (GetKeyed() ? &cShaderCore->sh3DYCbCrK601PR :
+      (VideoGetKeyed() ? &cShaderCore->sh3DYCbCrK601PR :
                     &cShaderCore->sh3DYCbCr601PR)
     );
   }
-  void UpdateShaderFlag(const VideoFlagsConst vfcFlag, const bool bState)
-    { FlagSetOrClear(vfcFlag, bState); UpdateShader(); }
-  bool GetFDR() const { return FlagIsSet(FL_FDR); }
-  void SetFDR(const bool bState) { UpdateShaderFlag(FL_FDR, bState); }
-  bool Get709() const { return FlagIsSet(FL_REC709); }
-  void Set709(const bool bState) { UpdateShaderFlag(FL_REC709, bState); }
-  bool GetKeyed() const { return FlagIsSet(FL_KEYED); }
-  void SetKeyed(const bool bState) { UpdateShaderFlag(FL_KEYED, bState); }
+  void VideoUpdateShaderFlag(const VideoFlagsConst vfcFlag, const bool bState)
+    { FlagSetOrClear(vfcFlag, bState); VideoUpdateShader(); }
+  bool VideoGetFDR() const { return FlagIsSet(FL_FDR); }
+  void VideoSetFDR(const bool bState)
+    { VideoUpdateShaderFlag(FL_FDR, bState); }
+  bool VideoGet709() const { return FlagIsSet(FL_REC709); }
+  void VideoSet709(const bool bState)
+    { VideoUpdateShaderFlag(FL_REC709, bState); }
+  bool VideoGetKeyed() const { return FlagIsSet(FL_KEYED); }
+  void VideoSetKeyed(const bool bState)
+    { VideoUpdateShaderFlag(FL_KEYED, bState); }
   /* -- Generate component textures ---------------------------------------- */
-  void InitTexture()
+  void VideoInitTexture()
   { // Ignore if we don't have a opengl
     if(FlagIsClear(FL_GLINIT)) return;
     // Chosen divisors
     GLsizei siWDIV, siHDIV;
     // Set divisor based on pixel format
-    switch(GetPixelFormat())
+    switch(VideoGetPixelFormat())
     { // YCbCr420p : Y = Full size; Cb/Cr = Half width and height
       case TH_PF_420: siWDIV = siHDIV = 2; break;
       // YCbCr422p : Y = Full size; Cb/Cr = Half width and full height
@@ -1199,23 +1234,23 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       case TH_PF_444: case TH_PF_RSVD: siWDIV = siHDIV = 1; break;
       // Unknown so throw error
       default: XC("Unknown theora pixel format!",
-                  "Name", NameGet(), "PixelFormat", GetPixelFormat());
+                  "Name", NameGet(), "PixelFormat", VideoGetPixelFormat());
     } // Create textures for Y/Cb/Cr multitexture
-    GL(cOgl->CreateTextures(gluaYCbCr),
+    GL(cOgl->OglCreateTextures(gluaYCbCr),
       "Failed to create texture components for YCbCr texture!",
       "Name", NameGet(), "Components", gluaYCbCr.size());
     // Cast frame dimensions as they're 64-bit and not compatible with GL.
-    const GLsizei siWidth = static_cast<GLsizei>(GetFrameWidth()),
-                  siHeight = static_cast<GLsizei>(GetFrameHeight());
+    const GLsizei siWidth = static_cast<GLsizei>(VideoGetFrameWidth()),
+                  siHeight = static_cast<GLsizei>(VideoGetFrameHeight());
     // Configure the Y component (always full size)
-    ConfigTexture(0, siWidth, siHeight);
+    VideoConfigTexture(0, siWidth, siHeight);
     // Configure the Cb/Cr components
     for(GLuint uIndex = 1; uIndex <= 2; ++uIndex)
-      ConfigTexture(uIndex, siWidth / siWDIV, siHeight / siHDIV);
+      VideoConfigTexture(uIndex, siWidth / siWDIV, siHeight / siHDIV);
     // Commit the current filter setting
-    SetFilter(FlagIsSet(FL_FILTER));
+    VideoSetFilter(FlagIsSet(FL_FILTER));
     // Update choice of shader to use
-    UpdateShader();
+    VideoUpdateShader();
   }
   /* -- Default Constructor ------------------------------------------------ */
   Video() :
@@ -1227,14 +1262,10 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     LuaEvtSlave{ this,                 // Initialise event handler
       EMC_VID_EVENT },                 // ...event handler code
     VideoFlags{ FL_FDR|FL_REC709 },    // Use full-dynamic range and Rec.709
-    tThread{ "video", STP_HIGH,        // Initialise thread with high priority
-      bind(&Video::VideoThreadMain,    // ...preset callback
-        this, _1) },                   // ...class as parameter
     auReason(UB_STANDBY),              // Initially set to blocked
     astLoop(0),                        // Initialise no loops remaining
     dDrift(0.0),                       // Initialise drift time
-    dMaxDrift(cVideos->dMaxDrift),     // Initialise maximum drift time
-    dMaxDriftNeg(-dMaxDrift),          // Initialise negated max drift time
+    dDeadband(cVideos->dDeadband),     // Initialise maximum drift time
     osysData{ /* Zeroed */ },          // Clear ogg sync state
     opgData{ /* Zeroed */ },           // Clear ogg page data
     opkData{ /* Zeroed */ },           // Clear ogg packet data
@@ -1281,15 +1312,15 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     // Set exit reason
     auReason = UB_FINISH;
     // DeInit the thread, unblock the worker thread and stop and unload buffers
-    tThread.ThreadStopNoThrow();
+    AsyncGetThread().ThreadStopNoThrow();
     // Ignore if file data not initialised
     if(fmFile.FileMapClosed()) return;
     // Prevent more events being generated
     LuaEvtDeInit();
     // Stop and unload audio buffers
-    StopAudioAndUnloadBuffers();
+    VideoStopAudioAndUnloadBuffers();
     // Deinit texture and reset parameters
-    if(FlagIsSet(FL_GLINIT)) { DeInitTexture(); FboDeInit(); }
+    if(FlagIsSet(FL_GLINIT)) { VideoDeInitTexture(); FboDeInit(); }
     // Free Theora decode and setup pointers
     if(tdcPtr) th_decode_free(tdcPtr);
     if(tsiPtr) th_setup_free(tsiPtr);
@@ -1323,25 +1354,25 @@ CTOR_END_ASYNC_NOFUNCS(Videos, Video, VIDEO, VIDEO, // Finish collector class
   }, "TH_PF_UNSUPPORTED" },            // End of pixel format strings list
   dAudioBufferSize(0),                 // Audio buffer size init by cvar
   stIOBufferSize(0),                   // Buffer size initialised by cvar
-  dMaxDrift(0.0)                       // Max drift initialised by cvar
+  dDeadband(0.0)                       // Max drift initialised by cvar
 )/* == Reinit textures (after engine thread shutdown) ====================== */
 static void VideoReInitTextures()
 { // Ignore if no videos otherwise reinitialise ogl textures on all videos
   if(cVideos->empty()) return;
   cLog->LogDebugExSafe("Videos reinitialising $ video surfaces...",
     cVideos->CollectorCountUnsafe());
-  for(Video*const vVideo : *cVideos) vVideo->ReInitDisplayOutput();
+  for(Video*const vVideo : *cVideos) vVideo->VideoReInit();
   cLog->LogDebugExSafe("Videos reinitialised $ video surfaces!",
     cVideos->CollectorCountUnsafe());
 }
 /* == De-init video textures (after thread shutdown) ======================= */
 static void VideoDeInitTextures()
-{ // Ignore if no videos otherwise de-initialise ogl textures on all videos
+{ // Ignore if no videos otherwise deinitialise ogl textures on all videos
   if(cVideos->empty()) return;
-  cLog->LogDebugExSafe("Videos de-initialising $ video surfaces...",
+  cLog->LogDebugExSafe("Videos deinitialising $ video surfaces...",
     cVideos->CollectorCountUnsafe());
-  for(Video*const vVideo : *cVideos) vVideo->DeInitDisplayOutput();
-  cLog->LogDebugExSafe("Videos de-initialised $ video surfaces!",
+  for(Video*const vVideo : *cVideos) vVideo->VideoDeInitDisplayOutput();
+  cLog->LogDebugExSafe("Videos deinitialised $ video surfaces!",
     cVideos->CollectorCountUnsafe());
 }
 /* == Clear event callbacks on all videos (must be synchronised) =========== */
@@ -1362,42 +1393,42 @@ static void VideoClearEvents()
 static void VideoStop()
 { // Lock access to video collector list and stop all videos
   cVideos->MutexCall([](){
-    for(Video*const vVideo : *cVideos) vVideo->Stop();
+    for(Video*const vVideo : *cVideos) vVideo->VideoStop();
   });
 }
 /* == DeInit all videos (after engine thread shutdown) ===================== */
-static void VideoDeInit()
-{ // Ignore if no videos otherwise de-initialise oal buffers on all videos
+static void VideoDeInitAudio()
+{ // Ignore if no videos otherwise deinitialise oal buffers on all videos
   if(cVideos->empty()) return;
-  cLog->LogDebugExSafe("Videos de-initialising $ videos...",
+  cLog->LogDebugExSafe("Videos deinitialising $ videos...",
     cVideos->CollectorCountUnsafe());
-  for(Video*const vVideo : *cVideos) vVideo->DeInitAudio();
-  cLog->LogDebugExSafe("Videos de-initialised $ videos!",
+  for(Video*const vVideo : *cVideos) vVideo->VideoDeInitAudio();
+  cLog->LogDebugExSafe("Videos deinitialised $ videos!",
     cVideos->CollectorCountUnsafe());
 }
 /* == ReInit all videos (after engine thread shutdown) ===================== */
-static void VideoReInit()
+static void VideoReInitAudio()
 { // Ignore if no videos otherwise reinitialise oal buffers on all videos
   if(cVideos->empty()) return;
   cLog->LogDebugExSafe("Videos reinitialising $ videos...",
     cVideos->CollectorCountUnsafe());
-  for(Video*const vVideo : *cVideos) vVideo->ReInitAudio();
+  for(Video*const vVideo : *cVideos) vVideo->VideoReInitAudio();
   cLog->LogDebugExSafe("Videos reinitialised $ videos!",
     cVideos->CollectorCountUnsafe());
 }
 /* == Render all videos ==================================================== */
 static void VideoRender()
-  { for(Video*const vVideo : *cVideos) vVideo->Render(); }
+  { for(Video*const vVideo : *cVideos) vVideo->VideoRender(); }
 /* == Update all streams base volume ======================================= */
 static void VideoCommitVolume()
-  { for(Video*const vVideo : *cVideos) vVideo->CommitVolume(); }
+  { for(Video*const vVideo : *cVideos) vVideo->VideoCommitVolume(); }
 /* == Set buffer size ====================================================== */
 static CVarReturn VideoSetIOBufferSize(const size_t stSize)
   { return CVarSimpleSetIntNLG(cVideos->stIOBufferSize,
       stSize, 4096UL, 16777216UL); }
 /* == Set drift length maximum ============================================= */
-static CVarReturn VideoSetMaximumDrift(const double dMax)
-  { return CVarSimpleSetIntNLG(cVideos->dMaxDrift, dMax, 0.01, 1.0); }
+static CVarReturn VideoSetDeadband(const double dMax)
+  { return CVarSimpleSetIntNLG(cVideos->dDeadband, dMax, 0.01, 1.0); }
 /* == Set audio buffer length maximum ====================================== */
 static CVarReturn VideoSetAudioBufferSize(const double dMax)
   { return CVarSimpleSetIntNLG(cVideos->dAudioBufferSize, dMax, 0.01, 1.0); }

@@ -12,8 +12,8 @@
 ** ========================================================================= */
 // % Texture
 /* ------------------------------------------------------------------------- */
-// ! The texture class allows the programmer to draw textures on the screen
-// ! which also includes font management.
+// ! The Texture class allows the programmer to draw textures onto the screen
+// ! using the renderer.
 /* ========================================================================= */
 namespace LLTexture {                  // Texture namespace
 /* -- Dependencies --------------------------------------------------------- */
@@ -32,7 +32,7 @@ struct AcTexture : public ArClass<Texture> {
 /* -- Read a Tile id ------------------------------------------------------- */
 struct AgTileId : public AgIntegerLGE<size_t> {
   explicit AgTileId(lua_State*const lS, const int iArg, const Texture &tCref) :
-    AgIntegerLGE{lS, iArg, 0, tCref.GetTileCount()}{} };
+    AgIntegerLGE{lS, iArg, 0, tCref.TextureTileGetCount()}{} };
 /* -- Other types ---------------------------------------------------------- */
 using AgGLint = AgInteger<GLint>;
 /* -- Read vector of the specified integer type ---------------------------- */
@@ -44,7 +44,7 @@ template<class VectorValueType, class VectorType = StdVector<VectorValueType>>
     VectorType{ LuaUtilToIntVector<VectorType>(lS, iArg)}{} };
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Texture:* member functions                                          ## **
+** ## Texture:* methods                                                   ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Texture:Blit
@@ -52,7 +52,7 @@ template<class VectorValueType, class VectorType = StdVector<VectorValueType>>
 // ? and colour (SetC*). Using the Blit* functions will overwrite this stored
 // ? preset data.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Blit, 0, AgTexture{lS, 1}().Blit(0))
+LLFUNC(Blit, 0, AgTexture{lS, 1}().TextureBlit(0))
 /* ========================================================================= */
 // $ Texture:BlitILT
 // > TexIndex:integer=The texture index to use.
@@ -66,7 +66,7 @@ LLFUNC(BlitILT, 0,
   const AgTextureId aTextureId{lS, 2, aTexture};
   const AgGLfloat aLeft{lS, 3},
                   aTop{lS, 4};
-  aTexture().BlitLT(aTextureId, 0, aLeft, aTop))
+  aTexture().TextureBlitLT(aTextureId, 0, aLeft, aTop))
 /* ========================================================================= */
 // $ Texture:BlitILTA
 // > TexIndex:integer=The texture index to use.
@@ -83,7 +83,7 @@ LLFUNC(BlitILTA, 0,
   const AgGLfloat aLeft{lS, 3},
                   aTop{lS, 4};
   const AgAngle aAngle{lS, 5};
-  aTexture().BlitLTA(aTextureId, 0, aLeft, aTop, aAngle))
+  aTexture().TextureBlitLTA(aTextureId, 0, aLeft, aTop, aAngle))
 /* ========================================================================= */
 // $ Texture:BlitILTRB
 // > TexIndex:integer=The texture index to use.
@@ -100,14 +100,14 @@ LLFUNC(BlitILTRB, 0,
                   aTop{lS, 4},
                   aRight{lS, 5},
                   aBottom{lS, 6};
-  aTexture().BlitLTRB(aTextureId, 0, aLeft, aTop, aRight, aBottom))
+  aTexture().TextureBlitLTRB(aTextureId, 0, aLeft, aTop, aRight, aBottom))
 /* ========================================================================= */
 // $ Texture:BlitILTWH
 // > TexIndex:integer=The texture index to use.
 // > Left:number=The starting column to draw from.
 // > Top:number=The starting row to draw from.
 // > Width:number=The width of the quad to draw.
-// > Height:number=The height of the quad to draw
+// > Height:number=The height of the quad to draw.
 // ? Blits tile 0 of texture 'TexIndex' at the specified screen co-ordinates
 // ? and with the specified dimensions.
 /* ------------------------------------------------------------------------- */
@@ -118,14 +118,14 @@ LLFUNC(BlitILTWH, 0,
                   aTop{lS, 4},
                   aWidth{lS, 5},
                   aHeight{lS, 6};
-  aTexture().BlitLTWH(aTextureId, 0, aLeft, aTop, aWidth, aHeight))
+  aTexture().TextureBlitLTWH(aTextureId, 0, aLeft, aTop, aWidth, aHeight))
 /* ========================================================================= */
 // $ Texture:BlitILTWHA
 // > TexIndex:integer=The texture index to use.
 // > Left:number=The starting column to draw from.
 // > Top:number=The starting row to draw from.
 // > Width:number=The width of the quad to draw.
-// > Height:number=The height of the quad to draw
+// > Height:number=The height of the quad to draw.
 // > Angle:number=The angle in which to rotate from the centre point (-1 to 1).
 // ? Blits tile 0 of texture 'TexIndex' at the specified screen co-ordinates
 // ? and with the specified dimensions at the specified angle.
@@ -138,7 +138,8 @@ LLFUNC(BlitILTWHA, 0,
                   aWidth{lS, 5},
                   aHeight{lS, 6};
   const AgAngle aAngle{lS, 7};
-  aTexture().BlitLTWHA(aTextureId, 0, aLeft, aTop, aWidth, aHeight, aAngle))
+  aTexture().TextureBlitLTWHA(aTextureId,
+    0, aLeft, aTop, aWidth, aHeight, aAngle))
 /* ========================================================================= */
 // $ Texture:BlitISLT
 // > TexIndex:integer=The texture index to use.
@@ -155,7 +156,7 @@ LLFUNC(BlitISLT, 0,
   const AgTileId aTileId{lS, 3, aTexture};
   const AgGLfloat aLeft{lS, 4},
                   aTop{lS, 5};
-  aTexture().BlitLT(aTextureId, aTileId, aLeft, aTop))
+  aTexture().TextureBlitLT(aTextureId, aTileId, aLeft, aTop))
 /* ========================================================================= */
 // $ Texture:BlitISLTA
 // > TexIndex:integer=The texture index to use.
@@ -174,7 +175,7 @@ LLFUNC(BlitISLTA, 0,
   const AgGLfloat aLeft{lS, 4},
                   aTop{lS, 5};
   const AgAngle aAngle{lS, 6};
-  aTexture().BlitLTA(aTextureId, aTileId, aLeft, aTop, aAngle))
+  aTexture().TextureBlitLTA(aTextureId, aTileId, aLeft, aTop, aAngle))
 /* ========================================================================= */
 // $ Texture:BlitISLTRB
 // > TexIndex:integer=The texture index to use.
@@ -194,7 +195,8 @@ LLFUNC(BlitISLTRB, 0,
                   aTop{lS, 5},
                   aRight{lS, 6},
                   aBottom{lS, 7};
-  aTexture().BlitLTRB(aTextureId, aTileId, aLeft, aTop, aRight, aBottom))
+  aTexture().TextureBlitLTRB(aTextureId,
+    aTileId, aLeft, aTop, aRight, aBottom))
 /* ========================================================================= */
 // $ Texture:BlitISLTWH
 // > TexIndex:integer=The texture index to use.
@@ -202,7 +204,7 @@ LLFUNC(BlitISLTRB, 0,
 // > Left:number=The starting column to draw from.
 // > Top:number=The starting row to draw from.
 // > Width:number=The width of the quad to draw.
-// > Height:number=The height of the quad to draw
+// > Height:number=The height of the quad to draw.
 // ? Blits tile 'TileIndex' of texture 'TexIndex' at the specified screen
 // ? co-ordinates and with the specified dimensions.
 /* ------------------------------------------------------------------------- */
@@ -214,7 +216,8 @@ LLFUNC(BlitISLTWH, 0,
                   aTop{lS, 5},
                   aWidth{lS, 6},
                   aHeight{lS, 7};
-  aTexture().BlitLTWH(aTextureId, aTileId, aLeft, aTop, aWidth, aHeight))
+  aTexture().TextureBlitLTWH(aTextureId,
+    aTileId, aLeft, aTop, aWidth, aHeight))
 /* ========================================================================= */
 // $ Texture:BlitISLTWHA
 // > TexIndex:integer=The texture index to use.
@@ -222,7 +225,7 @@ LLFUNC(BlitISLTWH, 0,
 // > Left:number=The starting column to draw from.
 // > Top:number=The starting row to draw from.
 // > Width:number=The width of the quad to draw.
-// > Height:number=The height of the quad to draw
+// > Height:number=The height of the quad to draw.
 // > Angle:number=The angle in which to rotate from the centre point (-1 to 1).
 // ? Blits tile 'TileIndex' of texture 'TexIndex' at the specified screen
 // ? co-ordinates and with the specified dimensions.
@@ -236,8 +239,8 @@ LLFUNC(BlitISLTWHA, 0,
                   aWidth{lS, 6},
                   aHeight{lS, 7};
   const AgAngle aAngle{lS, 8};
-  aTexture().BlitLTWHA(aTextureId, aTileId, aLeft, aTop, aWidth, aHeight,
-    aAngle))
+  aTexture().TextureBlitLTWHA(aTextureId, aTileId, aLeft, aTop, aWidth,
+    aHeight, aAngle))
 /* ========================================================================= */
 // $ Texture:BlitLT
 // > Left:number=The starting column to draw from.
@@ -249,7 +252,7 @@ LLFUNC(BlitLT, 0,
   const AgTexture aTexture{lS, 1};
   const AgGLfloat aLeft{lS, 2},
                   aTop{lS, 3};
-  aTexture().BlitLT(0, 0, aLeft, aTop))
+  aTexture().TextureBlitLT(0, 0, aLeft, aTop))
 /* ========================================================================= */
 // $ Texture:BlitLTA
 // > Left:number=The starting column to draw from.
@@ -264,7 +267,7 @@ LLFUNC(BlitLTA, 0,
   const AgGLfloat aLeft{lS, 2},
                   aTop{lS, 3};
   const AgAngle aAngle{lS, 4};
-  aTexture().BlitLTA(0, 0, aLeft, aTop, aAngle))
+  aTexture().TextureBlitLTA(0, 0, aLeft, aTop, aAngle))
 /* ========================================================================= */
 // $ Texture:BlitLTRB
 // > Left:number=The starting column to draw from.
@@ -279,7 +282,7 @@ LLFUNC(BlitLTRB, 0,
                   aTop{lS, 3},
                   aRight{lS, 4},
                   aBottom{lS, 5};
-  aTexture().BlitLTRB(0, 0, aLeft, aTop, aRight, aBottom))
+  aTexture().TextureBlitLTRB(0, 0, aLeft, aTop, aRight, aBottom))
 /* ========================================================================= */
 // $ Texture:BlitLTWH
 // > Left:number=The starting column to draw from.
@@ -295,7 +298,7 @@ LLFUNC(BlitLTWH, 0,
                   aTop{lS, 3},
                   aWidth{lS, 4},
                   aHeight{lS, 5};
-  aTexture().BlitLTWH(0, 0, aLeft, aTop, aWidth, aHeight))
+  aTexture().TextureBlitLTWH(0, 0, aLeft, aTop, aWidth, aHeight))
 /* ========================================================================= */
 // $ Texture:BlitLTWHA
 // > Left:number=The starting column to draw from.
@@ -314,7 +317,7 @@ LLFUNC(BlitLTWHA, 0,
                   aWidth{lS, 4},
                   aHeight{lS, 5};
   const AgAngle aAngle{lS, 6};
-  aTexture().BlitLTWHA(0, 0, aLeft, aTop, aWidth, aHeight, aAngle))
+  aTexture().TextureBlitLTWHA(0, 0, aLeft, aTop, aWidth, aHeight, aAngle))
 /* ========================================================================= */
 // $ Texture:BlitM
 // > Columns:integer=The number of horizonal textures to blit.
@@ -332,7 +335,7 @@ LLFUNC(BlitM, 0,
                   aTop{lS, 4},
                   aRight{lS, 5},
                   aBottom{lS, 6};
-  aTexture().BlitMulti(aColumns, aLeft, aTop, aRight,
+  aTexture().TextureBlitMulti(aColumns, aLeft, aTop, aRight,
     aBottom))
 /* ========================================================================= */
 // $ Texture:BlitSLT
@@ -347,7 +350,7 @@ LLFUNC(BlitSLT, 0,
   const AgTileId aTileId{lS, 2, aTexture};
   const AgGLfloat aLeft{lS, 3},
                   aTop{lS, 4};
-  aTexture().BlitLT(0, aTileId, aLeft, aTop))
+  aTexture().TextureBlitLT(0, aTileId, aLeft, aTop))
 /* ========================================================================= */
 // $ Texture:BlitSLTA
 // > TileIndex:integer=The tile index of the texture to blit.
@@ -364,7 +367,7 @@ LLFUNC(BlitSLTA, 0,
   const AgGLfloat aLeft{lS, 3},
                   aTop{lS, 4};
   const AgAngle aAngle{lS, 5};
-  aTexture().BlitLTA(0, aTileId, aLeft, aTop, aAngle))
+  aTexture().TextureBlitLTA(0, aTileId, aLeft, aTop, aAngle))
 /* ========================================================================= */
 // $ Texture:BlitSLTRB
 // > TileIndex:integer=The tile index of the texture to blit.
@@ -381,14 +384,14 @@ LLFUNC(BlitSLTRB, 0,
                   aTop{lS, 4},
                   aRight{lS, 5},
                   aBottom{lS, 6};
-  aTexture().BlitLTRB(0, aTileId, aLeft, aTop, aRight, aBottom))
+  aTexture().TextureBlitLTRB(0, aTileId, aLeft, aTop, aRight, aBottom))
 /* ========================================================================= */
 // $ Texture:BlitSLTWH
 // > TileIndex:integer=The tile index of the texture to blit.
 // > Left:number=The starting column to draw from.
 // > Top:number=The starting row to draw from.
 // > Width:number=The width of the quad to draw.
-// > Height:number=The height of the quad to draw
+// > Height:number=The height of the quad to draw.
 // ? Blits tile 'TileIndex' of texture 0 at the specified screen co-ordinates
 // ? and with the specified dimensions.
 /* ------------------------------------------------------------------------- */
@@ -399,7 +402,7 @@ LLFUNC(BlitSLTWH, 0,
                   aTop{lS, 4},
                   aWidth{lS, 5},
                   aHeight{lS, 6};
-  aTexture().BlitLTWH(0, aTileId, aLeft, aTop, aWidth, aHeight))
+  aTexture().TextureBlitLTWH(0, aTileId, aLeft, aTop, aWidth, aHeight))
 /* ========================================================================= */
 // $ Texture:BlitSLTWHA
 // > TileIndex:integer=The tile index of the texture to blit.
@@ -419,7 +422,8 @@ LLFUNC(BlitSLTWHA, 0,
                   aWidth{lS, 5},
                   aHeight{lS, 6};
   const AgAngle aAngle{lS, 7};
-  aTexture().BlitLTWHA(0, aTileId, aLeft, aTop, aWidth, aHeight, aAngle))
+  aTexture().TextureBlitLTWHA(0,
+    aTileId, aLeft, aTop, aWidth, aHeight, aAngle))
 /* ========================================================================= */
 // $ Texture:Destroy
 // ? Destroys the texture and frees all the memory associated with it. The
@@ -430,22 +434,22 @@ LLFUNC(BlitSLTWHA, 0,
 LLFUNC(Destroy, 0, LuaUtilClassDestroy<Texture>(lS, cTextures))
 /* ========================================================================= */
 // $ Texture:Destroyed
-// < Destroyed:boolean=If the Texture class is destroyed
+// < Destroyed:boolean=If the Texture class is destroyed.
 // ? Returns if the Texture class is destroyed.
 /* ------------------------------------------------------------------------- */
 LLFUNC(Destroyed, 1,
   LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cTextures)))
 /* ========================================================================= */
 // $ Texture:Download
-// > TexId:Integer=The sub-id of the texture to download
-// < Handle:Image=The image class
+// > TexId:Integer=The sub-id of the texture to download.
+// < Destination:Image=The image class.
 // ? Dumps the texture from VRAM to the specified array. The format of which
 // ? is how the image was originally uploaded
 /* ------------------------------------------------------------------------- */
 LLFUNC(Download, 1,
   const AgTexture aTexture{lS, 1};
   const AgTextureId aTextureId{lS, 2, aTexture};
-  AcTexture{lS}().SwapImage({ aTexture().Download(aTextureId) }))
+  AcTexture{lS}().ImageSwap({ aTexture().TextureDownload(aTextureId) }))
 /* ========================================================================= */
 // $ Texture:Dump
 // ? Dumps the texture to the specified file in the specified format.
@@ -454,16 +458,16 @@ LLFUNC(Dump, 0,
   const AgTexture aTexture{lS, 1};
   const AgTextureId aTextureId{lS, 2, aTexture};
   const AgFilename aFilename{lS, 3};
-  aTexture().Dump(aTextureId, aFilename))
+  aTexture().TextureDump(aTextureId, aFilename))
 /* ========================================================================= */
 // $ Texture:GetFlags
-// < Flags:integer=Texture flags value
+// < Flags:integer=Texture flags value.
 // ? Returns the current texture flags.
 /* ------------------------------------------------------------------------- */
 LLFUNC(GetFlags, 1, LuaUtilPushVar(lS, AgTexture{lS, 1}().FlagGet()))
 /* ========================================================================= */
 // $ Texture:GetHeight
-// < Height:integer=The handle of the new mask created.
+// < Height:integer=The height of the texture.
 // ? Returns height of texture.
 /* ------------------------------------------------------------------------- */
 LLFUNC(GetHeight, 1, LuaUtilPushVar(lS, AgTexture{lS, 1}().DimGetHeight()))
@@ -481,14 +485,43 @@ LLFUNC(GetId, 1, LuaUtilPushVar(lS, AgTexture{lS, 1}().Serial()))
 /* ------------------------------------------------------------------------- */
 LLFUNC(GetName, 1, LuaUtilPushVar(lS, AgTexture{lS, 1}().NameGet()))
 /* ========================================================================= */
+// $ Texture:GetPaddingHeight
+// < Height:integer=The configured padding height of each tile in the texture.
+// ? Returns configured padding height of texture at creation.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetPaddingHeight, 1,
+  LuaUtilPushVar(lS, AgTexture{lS, 1}().TextureGetPaddingHeight()))
+/* ========================================================================= */
+// $ Texture:GetPaddingWidth
+// < Width:integer=The configured padding width of each tile in the texture.
+// ? Returns configured padding width of texture at creation.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetPaddingWidth, 1,
+  LuaUtilPushVar(lS, AgTexture{lS, 1}().TextureGetPaddingWidth()))
+/* ========================================================================= */
 // $ Texture:GetSubCount
-// < Count:integer=The number of sub-textures in this texture
+// < Count:integer=The number of sub-textures in this texture.
 // ? Returns number of sub-textures found in the loaded image file.
 /* ------------------------------------------------------------------------- */
-LLFUNC(GetSubCount, 1, LuaUtilPushVar(lS, AgTexture{lS, 1}().GetSubCount()))
+LLFUNC(GetSubCount, 1,
+  LuaUtilPushVar(lS, AgTexture{lS, 1}().TextureGetSubCount()))
+/* ========================================================================= */
+// $ Texture:GetTileHeight
+// < Height:integer=The configured tile height of each tile in the texture.
+// ? Returns configured tile height of texture at creation.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetTileHeight, 1,
+  LuaUtilPushVar(lS, AgTexture{lS, 1}().TextureTileGetHeight()))
+/* ========================================================================= */
+// $ Texture:GetTileWidth
+// < Width:integer=The configured padding width of each tile in the texture.
+// ? Returns configured tile width of texture at creation.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetTileWidth, 1,
+  LuaUtilPushVar(lS, AgTexture{lS, 1}().TextureTileGetWidth()))
 /* ========================================================================= */
 // $ Texture:GetWidth
-// < Width:integer=The handle of the new mask created.
+// < Width:integer=The width of the texture.
 // ? Returns width of texture.
 /* ------------------------------------------------------------------------- */
 LLFUNC(GetWidth, 1, LuaUtilPushVar(lS, AgTexture{lS, 1}().DimGetWidth()))
@@ -574,7 +607,7 @@ LLFUNC(SetCRGBA, 0,
   aTexture().FboItemSetQuadRGBA(aRed, aGreen, aBlue, aAlpha))
 /* ========================================================================= */
 // $ Texture:SetCRGBAI
-// > Colour:integer=The entire colour to set as an integer (0xAARRGGBB)
+// > Colour:integer=The entire colour to set as an integer (0xAARRGGBB).
 // ? Sets the colour intensity of the texture for each component using a 32
 // ? bit integer.
 /* ------------------------------------------------------------------------- */
@@ -680,7 +713,7 @@ LLFUNC(SetVLTRB, 0,
 // > Left:number=The starting column to draw from.
 // > Top:number=The starting row to draw from.
 // > Width:number=The width of the quad to draw.
-// > Height:number=The height of the quad to draw
+// > Height:number=The height of the quad to draw.
 // ? Presets the specified screen co-ordinates and dimensions for the next use
 // ? of Texture:BlitP*.
 /* ------------------------------------------------------------------------- */
@@ -696,7 +729,7 @@ LLFUNC(SetVLTWH, 0,
 // > Left:number=The starting column to draw from.
 // > Top:number=The starting row to draw from.
 // > Width:number=The width of the quad to draw.
-// > Height:number=The height of the quad to draw
+// > Height:number=The height of the quad to draw.
 // > Angle:number=The angle in which to rotate from the centre point (-1 to 1).
 // ? Presets the specified screen co-ordinates and dimensions with angle for
 // ? the next use of Texture:BlitP*.
@@ -731,8 +764,8 @@ LLFUNC(SetVX, 0,
   aTexture().FboItemSetVertexEx(aTriangleId, tpdNew))
 /* ========================================================================= */
 // $ Texture:TileA
-// > Left:integer=The left pixel position on the texture..
-// > Top:integer=The top pixel position on the texture..
+// > Left:integer=The left pixel position on the texture.
+// > Top:integer=The top pixel position on the texture.
 // > Right:integer=The right pixel position on the texture.
 // > Bottom:integer=The bottom pixel position on the texture.
 // < Id:integer=The id number for the cached texcoords..
@@ -745,8 +778,23 @@ LLFUNC(TileA, 1,
                   aTop{lS, 3},
                   aRight{lS, 4},
                   aBottom{lS, 5};
-  aTexture().AddTileDOR(0, aLeft, aTop, aRight, aBottom);
-  LuaUtilPushVar(lS, aTexture().GetTileCount() - 1))
+  aTexture().TextureTileAddDOR(0, aLeft, aTop, aRight, aBottom);
+  LuaUtilPushVar(lS, aTexture().TextureTileGetCount() - 1))
+/* ========================================================================= */
+// $ Texture:TileAM
+// > Left:integer=The left pixel position on the texture.
+// > Top:integer=The top pixel position on the texture.
+// > Right:integer=The right pixel position on the texture.
+// > Bottom:integer=The bottom pixel position on the texture.
+// > ...:integer=More tiles to add.
+// < Id:integer=The the ID number of of the first tile from the list added.
+// ? Same as the 'TileA' method but you can overload the call with more tiles
+// ? without having to call the function multiple times.
+/* ------------------------------------------------------------------------- */
+LLFUNC(TileAM, 1,
+  const AgTexture aTexture{lS, 1};
+  const AgIntegerVector<GLuint> aTiles{lS, 2};
+  LuaUtilPushVar(lS, aTexture().TextureTileAddDORA(0, aTiles)))
 /* ========================================================================= */
 // $ Texture:TileAD
 // > Left:integer=The left pixel position on the texture.
@@ -763,15 +811,30 @@ LLFUNC(TileAD, 1,
                   aTop{lS, 3},
                   aWidth{lS, 4},
                   aHeight{lS, 5};
-  aTexture().AddTileDORWH(0, aLeft, aTop, aWidth, aHeight);
-  LuaUtilPushVar(lS, aTexture().GetTileCount() - 1))
+  aTexture().TextureTileAddDORWH(0, aLeft, aTop, aWidth, aHeight);
+  LuaUtilPushVar(lS, aTexture().TextureTileGetCount() - 1))
 /* ========================================================================= */
-// $ Texture:TileAS
-// > Id:integer=The id of the sub-texture to add to
+// $ Texture:TileADM
 // > Left:integer=The left pixel position on the texture.
 // > Top:integer=The top pixel position on the texture.
-// > Right:integer=The right pixel position on the texture
-// > Bottom:integer=The bottom pixel position on the texture
+// > Width:integer=The width of the texture.
+// > Height:integer=The height of the texture.
+// > ...:integer=More tiles to add.
+// < Id:integer=The the ID number of of the first tile from the list added.
+// ? Same as the 'TileAD' method but you can overload the call with more tiles
+// ? without having to call the function multiple times.
+/* ------------------------------------------------------------------------- */
+LLFUNC(TileADM, 1,
+  const AgTexture aTexture{lS, 1};
+  const AgIntegerVector<GLuint> aTiles{lS, 2};
+  LuaUtilPushVar(lS, aTexture().TextureTileAddDORWHA(0, aTiles)))
+/* ========================================================================= */
+// $ Texture:TileAS
+// > Id:integer=The id of the sub-texture to add to.
+// > Left:integer=The left pixel position on the texture.
+// > Top:integer=The top pixel position on the texture.
+// > Right:integer=The right pixel position on the texture.
+// > Bottom:integer=The bottom pixel position on the texture.
 // < Id:integer=The id number for the cached texcoords.
 // ? Caches the specified texture coordinates which you can use as a parameter
 // ? to 'tileid' on blitting functions of the specified sub-texture.
@@ -783,15 +846,15 @@ LLFUNC(TileAS, 1,
                   aTop{lS, 4},
                   aRight{lS, 5},
                   aBottom{lS, 6};
-  aTexture().AddTileDOR(aTextureId, aLeft, aTop, aRight, aBottom);
-  LuaUtilPushVar(lS, aTexture().GetTileCount(aTextureId) - 1))
+  aTexture().TextureTileAddDOR(aTextureId, aLeft, aTop, aRight, aBottom);
+  LuaUtilPushVar(lS, aTexture().TextureTileGetCount(aTextureId) - 1))
 /* ========================================================================= */
 // $ Texture:TileASD
 // > Id:integer=The id of the sub-texture to add to.
-// > Left:integer=The left pixel position on the texture..
-// > Top:integer=The top pixel position on the texture..
-// > Width:integer=The width of the texture..
-// > Height:integer=The height of the texture..
+// > Left:integer=The left pixel position on the texture.
+// > Top:integer=The top pixel position on the texture.
+// > Width:integer=The width of the texture.
+// > Height:integer=The height of the texture.
 // < Id:integer=The id number for the cached texcoords..
 // ? Caches the specified texture coordinates which you can use as a parameter
 // ? to 'tileid' on blitting functions of the specified sub-texture.
@@ -803,8 +866,8 @@ LLFUNC(TileASD, 1,
                   aTop{lS, 4},
                   aWidth{lS, 5},
                   aHeight{lS, 6};
-  aTexture().AddTileDORWH(aTextureId, aLeft, aTop, aWidth, aHeight);
-  LuaUtilPushVar(lS, aTexture().GetTileCount(aTextureId) - 1))
+  aTexture().TextureTileAddDORWH(aTextureId, aLeft, aTop, aWidth, aHeight);
+  LuaUtilPushVar(lS, aTexture().TextureTileGetCount(aTextureId) - 1))
 /* ========================================================================= */
 // $ Texture:TileGSTC
 // > Id:integer=The id of the sub-texture to get the count for.
@@ -815,16 +878,17 @@ LLFUNC(TileASD, 1,
 LLFUNC(TileGSTC, 1,
   const AgTexture aTexture{lS, 1};
   const AgTileId aTileId{lS, 2, aTexture};
-  LuaUtilPushVar(lS, aTexture().GetTileCount(aTileId)))
+  LuaUtilPushVar(lS, aTexture().TextureTileGetCount(aTileId)))
 /* ========================================================================= */
 // $ Texture:TileGTC
 // < Count:integer=The handle of the texture created.
 // ? Returns number of tiles found in the loaded texture file.
 /* ------------------------------------------------------------------------- */
-LLFUNC(TileGTC, 1, LuaUtilPushVar(lS, AgTexture{lS, 1}().GetTileCount()))
+LLFUNC(TileGTC, 1,
+  LuaUtilPushVar(lS, AgTexture{lS, 1}().TextureTileGetCount()))
 /* ========================================================================= */
 // $ Texture:TileS
-// > Id:integer=The id of the tile to change
+// > Id:integer=The id of the tile to change.
 // > Left:integer=The left pixel position on the texture.
 // > Top:integer=The top pixel position on the texture.
 // > Right:integer=The right pixel position on the texture
@@ -839,10 +903,10 @@ LLFUNC(TileS, 0,
                   aTop{lS, 4},
                   aRight{lS, 5},
                   aBottom{lS, 6};
-  aTexture().SetTileDOR(0, aTileId, aLeft, aTop, aRight, aBottom))
+  aTexture().TextureTileSetDOR(0, aTileId, aLeft, aTop, aRight, aBottom))
 /* ========================================================================= */
 // $ Texture:TileSD
-// > Id:integer=The id of the tile to change
+// > Id:integer=The id of the tile to change.
 // > Left:integer=The left pixel position on the texture.
 // > Top:integer=The top pixel position on the texture.
 // > Width:integer=The width of the texture.
@@ -857,7 +921,37 @@ LLFUNC(TileSD, 0,
                   aTop{lS, 4},
                   aWidth{lS, 5},
                   aHeight{lS, 6};
-  aTexture().SetTileDORWH(0, aTileId, aLeft, aTop, aWidth, aHeight))
+  aTexture().TextureTileSetDORWH(0, aTileId, aLeft, aTop, aWidth, aHeight))
+/* ========================================================================= */
+// $ Texture:TileSDM
+// > Left:integer=The left pixel position on the texture.
+// > Top:integer=The top pixel position on the texture.
+// > Width:integer=The width of the texture.
+// > Height:integer=The height of the texture.
+// > ...:integer=More tiles to add.
+// ? Same as the 'TileSD' method but you can overload the call with more tiles
+// ? without having to call the function multiple times. This call also clears
+// ? the entire tileset and replaces it with the tiles you specified.
+/* ------------------------------------------------------------------------- */
+LLFUNC(TileSDM, 0,
+  const AgTexture aTexture{lS, 1};
+  const AgIntegerVector<GLuint> aTiles{lS, 2};
+  aTexture().TextureTileAddDORWHA(0, aTiles))
+/* ========================================================================= */
+// $ Texture:TileSM
+// > Left:integer=The left pixel position on the texture.
+// > Top:integer=The top pixel position on the texture.
+// > Width:integer=The width of the texture.
+// > Height:integer=The height of the texture.
+// > ...:integer=More tiles to add.
+// ? Same as the 'TileS' method but you can overload the call with more tiles
+// ? without having to call the function multiple times. This call also clears
+// ? the entire tileset and replaces it with the tiles you specified.
+/* ------------------------------------------------------------------------- */
+LLFUNC(TileSM, 0,
+  const AgTexture aTexture{lS, 1};
+  const AgIntegerVector<GLuint> aTiles{lS, 2};
+  aTexture().TextureTileSetDORA(0, aTiles))
 /* ========================================================================= */
 // $ Texture:TileSS
 // > TexId:integer=The id of the sub texture to change.
@@ -877,7 +971,8 @@ LLFUNC(TileSS, 0,
                   aTop{lS, 5},
                   aRight{lS, 6},
                   aBottom{lS, 7};
-  aTexture().SetTileDOR(aTextureId, aTileId, aLeft, aTop, aRight, aBottom))
+  aTexture().TextureTileSetDOR(aTextureId,
+    aTileId, aLeft, aTop, aRight, aBottom))
 /* ========================================================================= */
 // $ Texture:TileSSD
 // > TexId:integer=The id of the sub texture to change.
@@ -897,7 +992,42 @@ LLFUNC(TileSSD, 0,
                   aTop{lS, 5},
                   aWidth{lS, 6},
                   aHeight{lS, 7};
-  aTexture().SetTileDORWH(aTextureId, aTileId, aLeft, aTop, aWidth, aHeight))
+  aTexture().TextureTileSetDORWH(aTextureId,
+    aTileId, aLeft, aTop, aWidth, aHeight))
+/* ========================================================================= */
+// $ Texture:TileSSDM
+// > TexId:integer=The id of the sub texture to change.
+// > Left:integer=The left pixel position on the texture.
+// > Top:integer=The top pixel position on the texture.
+// > Width:integer=The width of the texture.
+// > Height:integer=The height of the texture.
+// > ...:integer=More tiles to add.
+// ? Same as the 'TileSSD' method but you can overload the call with more tiles
+// ? without having to call the function multiple times. This call also clears
+// ? the entire tileset and replaces it with the tiles you specified.
+/* ------------------------------------------------------------------------- */
+LLFUNC(TileSSDM, 0,
+  const AgTexture aTexture{lS, 1};
+  const AgTextureId aTextureId{lS, 2, aTexture};
+  const AgIntegerVector<GLuint> aTiles{lS, 3};
+  aTexture().TextureTileSetDORWHA(aTextureId, aTiles))
+/* ========================================================================= */
+// $ Texture:TileSSM
+// > TexId:integer=The id of the sub texture to change.
+// > Left:integer=The left pixel position on the texture.
+// > Top:integer=The top pixel position on the texture.
+// > Width:integer=The width of the texture.
+// > Height:integer=The height of the texture.
+// > ...:integer=More tiles to add.
+// ? Same as the 'TileSS' method but you can overload the call with more tiles
+// ? without having to call the function multiple times. This call also clears
+// ? the entire tileset and replaces it with the tiles you specified.
+/* ------------------------------------------------------------------------- */
+LLFUNC(TileSSM, 0,
+  const AgTexture aTexture{lS, 1};
+  const AgTextureId aTextureId{lS, 2, aTexture};
+  const AgIntegerVector<GLuint> aTiles{lS, 3};
+  aTexture().TextureTileSetDORA(aTextureId, aTiles))
 /* ========================================================================= */
 // $ Texture:TileSSTC
 // > Id:integer=The id of the sub-texture to set the size of.
@@ -912,7 +1042,7 @@ LLFUNC(TileSSTC, 0,
   const AgTexture aTexture{lS, 1};
   const AgTextureId aTextureId{lS, 2, aTexture};
   const AgSizeTLG aCount{lS, 3, 0, UINT_MAX};
-  aTexture().SetTileCount(aCount, aTextureId))
+  aTexture().TextureTileSetCount(aCount, aTextureId))
 /* ========================================================================= */
 // $ Texture:TileSTC
 // > Count:integer=The new size of the tile list.
@@ -925,23 +1055,23 @@ LLFUNC(TileSSTC, 0,
 LLFUNC(TileSTC, 0,
   const AgTexture aTexture{lS, 1};
   const AgSizeTLG aCount{lS, 2, 0, UINT_MAX};
-  aTexture().SetTileCount(aCount))
+  aTexture().TextureTileSetCount(aCount))
 /* ========================================================================= */
 // $ Texture:Upload
-// > Data:Image=The pixel data to update the texture with
+// > Source:Image=The pixel data to update the texture with.
 // ? Updates the whole texture in VRAM with the texture specified in the array.
 // ? The array data must be the same width, the same height and the same pixel
 // ? type of when the texture was first originally updated, thus the size of
 // ? the memory must match the actual texture memory. The source and
 // ? destination colour format must be the same, or use UploadEx
 /* ------------------------------------------------------------------------- */
-LLFUNC(Upload, 0, AgTexture{lS, 1}().Update(AgImage{lS,2}()))
+LLFUNC(Upload, 0, AgTexture{lS, 1}().TextureUpdate(AgImage{lS,2}()))
 /* ========================================================================= */
 // $ Texture:UploadEx
-// > TexId:Integer=The sub-id of the texture to download
-// > Data:Image=The image to upload to the texture
-// > OffsetX:Integer=The X position on the destination texture where to place
-// > OffsetY:Integer=The Y position on the destination texture where to place
+// > TexId:Integer=The sub-id of the texture to download.
+// > Source:Image=The image to upload to the texture.
+// > OffsetX:Integer=The X position on the destination texture where to place.
+// > OffsetY:Integer=The Y position on the destination texture where to place.
 // ? Updates a partial area of the supplied texture in VRAM with the texture
 // ? data specified in the array. Only sources and destinations of 24 and 32
 // ? bits per pixel are supported.
@@ -951,123 +1081,133 @@ LLFUNC(UploadEx, 0,
   const AgTextureId aTextureId{lS, 2, aTexture};
   const AgImage aImage{lS, 3};
   const AgGLint aX{lS, 4}, aY{lS, 5};
-  aTexture().UpdateEx(aTextureId, aImage, aX, aY))
+  aTexture().TextureUpdateEx(aTextureId, aImage, aX, aY))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Texture:* member functions structure                                ## **
+** ## Texture:* methods structure                                         ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSMFBEGIN                            // Texture:* member functions begin
-  LLRSFUNC(Blit),        LLRSFUNC(BlitILT),     LLRSFUNC(BlitILTA),
-  LLRSFUNC(BlitILTRB),   LLRSFUNC(BlitILTWH),   LLRSFUNC(BlitILTWHA),
-  LLRSFUNC(BlitISLT),    LLRSFUNC(BlitISLTA),   LLRSFUNC(BlitISLTRB),
-  LLRSFUNC(BlitISLTWH),  LLRSFUNC(BlitISLTWHA), LLRSFUNC(BlitLT),
-  LLRSFUNC(BlitLTA),     LLRSFUNC(BlitLTRB),    LLRSFUNC(BlitLTWH),
-  LLRSFUNC(BlitLTWHA),   LLRSFUNC(BlitM),       LLRSFUNC(BlitSLT),
-  LLRSFUNC(BlitSLTA),    LLRSFUNC(BlitSLTRB),   LLRSFUNC(BlitSLTWH),
-  LLRSFUNC(BlitSLTWHA),  LLRSFUNC(Destroy),     LLRSFUNC(Destroyed),
-  LLRSFUNC(Download),    LLRSFUNC(Dump),        LLRSFUNC(GetFlags),
-  LLRSFUNC(GetHeight),   LLRSFUNC(GetId),       LLRSFUNC(GetName),
-  LLRSFUNC(GetSubCount), LLRSFUNC(GetWidth),    LLRSFUNC(PopColour),
-  LLRSFUNC(PushColour),  LLRSFUNC(SetCA),       LLRSFUNC(SetCB),
-  LLRSFUNC(SetCG),       LLRSFUNC(SetCR),       LLRSFUNC(SetCRGB),
-  LLRSFUNC(SetCRGBA),    LLRSFUNC(SetCRGBAI),   LLRSFUNC(SetCX),
-  LLRSFUNC(SetTCLTRB),   LLRSFUNC(SetTCLTWH),   LLRSFUNC(SetTCX),
-  LLRSFUNC(SetVLTRB),    LLRSFUNC(SetVLTWH),    LLRSFUNC(SetVLTWHA),
-  LLRSFUNC(SetVX),       LLRSFUNC(TileA),       LLRSFUNC(TileAD),
-  LLRSFUNC(TileAS),      LLRSFUNC(TileASD),     LLRSFUNC(TileGSTC),
-  LLRSFUNC(TileGTC),     LLRSFUNC(TileS),       LLRSFUNC(TileSD),
-  LLRSFUNC(TileSS),      LLRSFUNC(TileSSD),     LLRSFUNC(TileSSTC),
-  LLRSFUNC(TileSTC),     LLRSFUNC(Upload),      LLRSFUNC(UploadEx),
-LLRSEND                                // Texture:* member functions end
+LLRSMFBEGIN                            // Texture:* methods begin
+  LLRSFUNC(Blit), LLRSFUNC(BlitILT), LLRSFUNC(BlitILTA), LLRSFUNC(BlitILTRB),
+  LLRSFUNC(BlitILTWH), LLRSFUNC(BlitILTWHA), LLRSFUNC(BlitISLT),
+  LLRSFUNC(BlitISLTA), LLRSFUNC(BlitISLTRB), LLRSFUNC(BlitISLTWH),
+  LLRSFUNC(BlitISLTWHA), LLRSFUNC(BlitLT), LLRSFUNC(BlitLTA),
+  LLRSFUNC(BlitLTRB), LLRSFUNC(BlitLTWH), LLRSFUNC(BlitLTWHA),
+  LLRSFUNC(BlitM), LLRSFUNC(BlitSLT), LLRSFUNC(BlitSLTA), LLRSFUNC(BlitSLTRB),
+  LLRSFUNC(BlitSLTWH), LLRSFUNC(BlitSLTWHA), LLRSFUNC(Destroy),
+  LLRSFUNC(Destroyed), LLRSFUNC(Download), LLRSFUNC(Dump), LLRSFUNC(GetFlags),
+  LLRSFUNC(GetHeight), LLRSFUNC(GetId), LLRSFUNC(GetName),
+  LLRSFUNC(GetPaddingHeight), LLRSFUNC(GetPaddingWidth), LLRSFUNC(GetSubCount),
+  LLRSFUNC(GetTileHeight), LLRSFUNC(GetTileWidth), LLRSFUNC(GetWidth),
+  LLRSFUNC(PopColour), LLRSFUNC(PushColour), LLRSFUNC(SetCA), LLRSFUNC(SetCB),
+  LLRSFUNC(SetCG), LLRSFUNC(SetCR), LLRSFUNC(SetCRGB), LLRSFUNC(SetCRGBA),
+  LLRSFUNC(SetCRGBAI), LLRSFUNC(SetCX), LLRSFUNC(SetTCLTRB),
+  LLRSFUNC(SetTCLTWH), LLRSFUNC(SetTCX), LLRSFUNC(SetVLTRB),
+  LLRSFUNC(SetVLTWH), LLRSFUNC(SetVLTWHA), LLRSFUNC(SetVX), LLRSFUNC(TileA),
+  LLRSFUNC(TileAM), LLRSFUNC(TileAD), LLRSFUNC(TileADM), LLRSFUNC(TileAS),
+  LLRSFUNC(TileASD), LLRSFUNC(TileGSTC), LLRSFUNC(TileGTC), LLRSFUNC(TileS),
+  LLRSFUNC(TileSD), LLRSFUNC(TileSDM), LLRSFUNC(TileSM), LLRSFUNC(TileSS),
+  LLRSFUNC(TileSSD), LLRSFUNC(TileSSM), LLRSFUNC(TileSSDM), LLRSFUNC(TileSSTC),
+  LLRSFUNC(TileSTC), LLRSFUNC(Upload), LLRSFUNC(UploadEx),
+LLRSEND                                // Texture:* methods end
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Texture.* namespace functions                                       ## **
+** ## Texture.* non-member functions                                      ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Texture.Console
-// < Handle:Texture=Texture handle to console texture
+// < Handle:Texture=Texture handle to console texture.
 // ? Returns the handle to the console texture. Useful if you want to reuse the
-// ? texture in your application. Careful not to mess around with it's
-// ? properties!
+// ? texture in your application. Careful not to mess around with its
+// ? properties.
 /* ------------------------------------------------------------------------- */
 LLFUNC(Console, 1,
   LuaUtilClassCreateStaticPtr<Texture>
     (lS, cTextures, cConGfx->ConGfxGetTexture()))
 /* ========================================================================= */
 // $ Texture.Create
-// > Source:image=The image class to load from.
+// > Source:Image=The image class to load from.
 // > Filter:integer=The default filter to use
-// < Handle:Texture=A handle to the texture(s) created.
-// ? Creates the specified texture from the specified image class.
+// < Destination:Texture=A handle to the texture(s) created.
+// ? Creates a 'Texture' class from the specified 'Image' class. The call takes
+// ? complete ownership of the specified 'Image' class and drains all the
+// ? memory from it.
 /* ------------------------------------------------------------------------- */
 LLFUNC(Create, 1,
-  const AgImage aImage{lS, 1};
+  const AgImageUnlocked aImage{lS, 1};
   const AgFilterId aFilterId{lS, 2};
-  AcTexture{lS}().InitTextureImage(aImage, 0, 0, 0, 0, aFilterId))
+  AcTexture{lS}().TextureInitImage(aImage, 0, 0, 0, 0, aFilterId))
 /* ========================================================================= */
-// $ Texture.Count
+// $ Texture.GetClasses
 // < Count:integer=Total number of textures created.
 // ? Returns the total number of texture classes currently active.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Count, 1, LuaUtilPushVar(lS, cTextures->CollectorCount()))
+LLFUNC(GetClasses, 1, LuaUtilPushVar(lS, cTextures->CollectorCount()))
 /* ========================================================================= */
 // $ Texture.Manifest
-// > Source:image=The image class to load from.
-// > Manifest:Jsonr=The Json object containing the texture metadata.
-// < Handle:Texture=A handle to the texture(s) created.
-// ? Creates the specified texture from the specified image class with the
-// ? specified json metadata.
+// > Source:Image=The image class to load from.
+// > Manifest:Json=The Json object containing the texture metadata.
+// < Destination:Texture=A handle to the texture(s) created.
+// ? Creates a 'Texture' class from the specified 'Image' class with the
+// ? specified JSON metadata containing all the pre-defined texture
+// ? co-ordinates. The call takes complete ownership of the specified 'Image'
+// ? class and drains all the memory from it.
 /* ------------------------------------------------------------------------- */
 LLFUNC(Manifest, 1,
-  const AgImage aImage{lS, 1};
+  const AgImageUnlocked aImage{lS, 1};
   const AgJson aJson{lS, 2};
-  AcTexture{lS}().InitTextureImageManifest(aImage, aJson))
+  AcTexture{lS}().TextureInitImageManifest(aImage, aJson))
 /* ========================================================================= */
 // $ Texture.MaxSize
 // < Size:integer=Maximum supported texture size.
 // ? Returns the maximum texture size supported by the rendering system.
 /* ------------------------------------------------------------------------- */
-LLFUNC(MaxSize, 1, LuaUtilPushVar(lS, cOgl->MaxTexSize()))
+LLFUNC(MaxSize, 1, LuaUtilPushVar(lS, cOgl->OglMaxTexSize()))
 /* ========================================================================= */
 // $ Texture.CreateTS
-// > Source:image=The image class to load from.
+// > Source:Image=The image class to load from.
 // > TWidth:integer=The width of each tile in the image.
 // > THeight:integer=The height of each tile in the image.
 // > PWidth:integer=The width padding between each tile in the image.
 // > PHeight:integer=The height padding between each tile in the image.
-// > Filter:integer=The filtering setting to use on texture
-// < Handle:Texture=A handle to the texture(s) created.
-// ? Loads a texture as a tileset from the specified image class.
+// > Filter:integer=The filtering setting to use on texture.
+// < Destination:Texture=A handle to the texture(s) created.
+// ? Creates a 'Texture' class from the specified 'Image' class and
+// ? automatically generates a tileset from the specified arguments. The call
+// ? takes complete ownership of the specified 'Image' class and drains all the
+// ? memory from it.
 /* ------------------------------------------------------------------------- */
 LLFUNC(CreateTS, 1,
-  const AgImage aImage{lS, 1};
+  const AgImageUnlocked aImage{lS, 1};
   const AgUIntLG aTW{lS, 2, 0, UINT_MAX}, aTH{lS, 3, 0, UINT_MAX},
                  aPW{lS, 4, 0, UINT_MAX}, aPH{lS, 5, 0, UINT_MAX};
   const AgFilterId aFilterId{lS, 6};
-  AcTexture{lS}().InitTextureImage(aImage, aTW, aTH, aPW, aPH, aFilterId))
+  AcTexture{lS}().TextureInitImage(aImage, aTW, aTH, aPW, aPH, aFilterId))
 /* ========================================================================= */
 // $ Texture.ImageUT
-// > Source:image=The image class to load from.
-// > Filter:integer=The filtering setting to use on texture
-// > Tiles:table=The tileset to use (X, Y, Width, Height, [...]).
-// < Handle:Texture=A handle to the texture(s) created.
-// ? Loads a texture and applies the specified tile set.
+// > Source:Image=The image class to load from.
+// > Filter:integer=The filtering setting to use on texture.
+// > Tiles:table=A table of integers to generate the tileset from.
+// < Destination:Texture=A handle to the texture(s) created.
+// ? Creates a 'Texture' class from the specified 'Image' class and generates
+// ? the fileset from the specified 'Table' which is in the format of
+// ? '{ X, Y, Width, Height, [...] }'. The call takes complete ownership of the
+// ? specified 'Image' class and drains all the memory from it.
 /* ------------------------------------------------------------------------- */
 LLFUNC(ImageUT, 1,
-  const AgImage aImage{lS, 1};
+  const AgImageUnlocked aImage{lS, 1};
   const AgFilterId aFilterId{lS, 2};
   const AgIntegerVector<GLuint> aTiles{lS, 3};
-  AcTexture{lS}().InitTextureImageTiles(aImage, aFilterId, aTiles))
+  AcTexture{lS}().TextureInitImageTiles(aImage, aFilterId, aTiles))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Texture.* namespace functions structure                             ## **
+** ## Texture.* non-member functions structure                            ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSBEGIN                              // Texture.* namespace functions begin
-  LLRSFUNC(Create),  LLRSFUNC(Count),    LLRSFUNC(ImageUT), LLRSFUNC(Manifest),
-  LLRSFUNC(MaxSize), LLRSFUNC(CreateTS), LLRSFUNC(Console),
-LLRSEND                                // Texture.* namespace functions end
+LLRSBEGIN                              // Texture.* non-member functions begin
+  LLRSFUNC(Create), LLRSFUNC(GetClasses), LLRSFUNC(ImageUT),
+  LLRSFUNC(Manifest), LLRSFUNC(MaxSize), LLRSFUNC(CreateTS), LLRSFUNC(Console),
+LLRSEND                                // Texture.* non-member functions end
 /* ========================================================================= */
 }                                      // End of Texture namespace
 /* == EoF =========================================================== EoF == */

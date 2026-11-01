@@ -13,15 +13,13 @@ using namespace IError::P;             using namespace IFileMap::P;
 using namespace IImageData::P;         using namespace IImageDef::P;
 using namespace IImageLib::P;          using namespace IMemory::P;
 using namespace IStd::P;               using namespace ITexDef::P;
-using namespace Lib::NSGif;
+using namespace LGif;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
-/* ------------------------------------------------------------------------- */
-class CodecGIF;                        // Class prototype
-static CodecGIF *cCodecGIF = nullptr;  // Pointer to global class
-class CodecGIF :                       // GIF codec object
+/* -- Class body ----------------------------------------------------------- */
+class CodecGIF :                       // Members initially private
   /* -- Base classes ------------------------------------------------------- */
-  private ImageLib                     // Image format helper class
+  ImageLib                             // Image format helper class
 { /* -- Allocate memory ---------------------------------------------------- */
   static void *GIFCreate(int iW, int iH)
     { return StdAlloc<void>(static_cast<unsigned>(iW * iH) * BY_RGBA); }
@@ -34,15 +32,18 @@ class CodecGIF :                       // GIF codec object
     { if(!vpBuffer) throw StdRunTimeError{ "Get buffer null pointer" };
       return reinterpret_cast<unsigned char*>(vpBuffer); }
   /* -- Sets whether a image should opaque --------------------------------- */
-  static void GIFOpaque(void*const vpBuffer, bool)
-    { if(!vpBuffer) throw StdRunTimeError{ "Set opaque null pointer" }; }
+  static void GIFOpaque
+    (void*const vpBuffer, bool)     // cppcheck-suppress constParameterCallback
+  { if(!vpBuffer) throw StdRunTimeError{ "Set opaque null pointer" }; }
   /* -- If image has an opaque alpha channel ------------------------------- */
-  static bool GIFIsOpaque(void*const vpBuffer)
-    { if(!vpBuffer) throw StdRunTimeError{ "Test opaque null pointer" };
+  static bool GIFIsOpaque
+    (void*const vpBuffer)           // cppcheck-suppress constParameterCallback
+  { if(!vpBuffer) throw StdRunTimeError{ "Test opaque null pointer" };
       return true; }
   /* -- Image changed, flush cache ----------------------------------------- */
-  static void GIFFlush(void*const vpBuffer)
-    { if(!vpBuffer) throw StdRunTimeError{ "Modified data null pointer" }; }
+  static void GIFFlush
+    (void*const vpBuffer)           // cppcheck-suppress constParameterCallback
+  { if(!vpBuffer) throw StdRunTimeError{ "Modified data null pointer" }; }
   /* -- Error checker with custom error details ---------------------------- */
   template<typename ...VarArgs>
     static void GIFError(const nsgif_error nsgErr, const char*const cpMessage,
@@ -79,11 +80,11 @@ class CodecGIF :                       // GIF codec object
       // Get information about gif and if we got it?
      	if(const nsgif_info_t*const nsgInfo = nsgif_get_info(nsgCtx))
       { // Reserve memory for frames
-        idData.ReserveSlots(nsgInfo->frame_count);
+        idData.ImageDataReserveSlots(nsgInfo->frame_count);
         // Set image properties
-        idData.SetBitsAndBytesPerPixel(BD_RGBA);
-        idData.SetPixelType(TT_RGBA);
-        idData.SetReversed();
+        idData.ImageDataSetBitsAndBytesPerPixel(BD_RGBA);
+        idData.ImageDataSetPixelType(TT_RGBA);
+        idData.ImageDataSetReversed();
         idData.DimSet(nsgInfo->width, nsgInfo->height);
         // Decode the frames
         for(unsigned uIndex = 0; uIndex < nsgInfo->frame_count; ++uIndex)
@@ -100,11 +101,11 @@ class CodecGIF :                       // GIF codec object
             GIFError(nsgif_frame_decode(nsgCtx, uFrame, &nsgBitmap),
               "Failed to decode frame!", "Frame", uFrame);
             // Calculate image size
-            const size_t stSize =
-              nsgInfo->width * nsgInfo->height * idData.GetBytesPerPixel();
+            const size_t stSize = nsgInfo->width * nsgInfo->height *
+              idData.ImageDataGetBytesPerPixel();
             // Now we can just copy the memory over
             Memory mData{ stSize, nsgBitmap };
-            idData.AddSlot(mData, nsgInfo->width, nsgInfo->height);
+            idData.ImageDataAddSlot(mData, nsgInfo->width, nsgInfo->height);
           } // Failed to get frame data
           else XC("Failed to get frame data!");
         } // Frame decoding enumeration
@@ -125,8 +126,8 @@ class CodecGIF :                       // GIF codec object
     /* -- Initialisers ----------------------------------------------------- */
     ImageLib{ IFMT_GIF, "Graphics Interchange Format", "GIF",
       bind(&CodecGIF::Decode, this, _1, _2) }
-    /* -- Set global pointer to static class ------------------------------- */
-    { cCodecGIF = this; }
+    /* -- No code ---------------------------------------------------------- */
+    {}
 };/* ----------------------------------------------------------------------- */
 }                                      // End of public module namespace
 /* ------------------------------------------------------------------------- */

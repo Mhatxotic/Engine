@@ -10,37 +10,41 @@
 namespace IInput {                     // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IConGraph::P;          using namespace IConsole::P;
-using namespace ICVar::P;              using namespace ICVarDef::P;
-using namespace ICVarLib::P;           using namespace IDim::P;
+using namespace ICVarDef::P;           using namespace ICVarLib::P;
+using namespace ICVars::P;             using namespace IDim::P;
 using namespace IEvtMain::P;           using namespace IEvtWin::P;
 using namespace IFboCore::P;           using namespace IFlags::P;
-using namespace IGlFW::P;              using namespace IGlFWUtil::P;
-using namespace IHelper::P;            using namespace IJoystick::P;
-using namespace ILog::P;               using namespace ILuaFunc::P;
-using namespace IStd::P;               using namespace IString::P;
-using namespace ISysUtil::P;           using namespace IUtf::P;
-using namespace IUtil::P;              using namespace Lib::GlFW::Types;
+using namespace IGCHelper::P;          using namespace IGlFW::P;
+using namespace IGlFWUtil::P;          using namespace IHelper::P;
+using namespace IJoystick::P;          using namespace ILog::P;
+using namespace ILuaFunc::P;           using namespace IStd::P;
+using namespace IString::P;            using namespace ISysUtil::P;
+using namespace IUtfCodepoint::P;      using namespace IUtfDecoder::P;
+using namespace IUtil::P;              using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Public typedefs ------------------------------------------------------ */
-BUILD_FLAGS(Input,                     // Input flags
+BUILD_FLAGS(unsigned, Input,           // Input flags
   /* ----------------------------------------------------------------------- */
-  IF_NONE                   {Flag(0)}, // No flags?
-  IF_CURSOR                 {Flag(1)}, // Mouse cursor is enabled?
-  IF_FSTOGGLER              {Flag(2)}, // Full-screen toggler enabled?
-  IF_MOUSEFOCUS             {Flag(3)}, // Mouse cursor has focus?
-  IF_INITEVENTS             {Flag(4)}, // Send events at startup?
-  IF_POLLJOYSTICKS          {Flag(5)}, // Do joystick polling?
-  IF_RESTORE                {Flag(6)}, // Ignore input on focus loss?
-  IF_CLAMPMOUSE             {Flag(7)}  // Clamp mouse cursor? (MacOS only)
+  IF_NONE              {InputFlag[0]}, // No flags?
+  IF_CURSOR            {InputFlag[1]}, // Mouse cursor is enabled?
+  IF_FSTOGGLER         {InputFlag[2]}, // Full-screen toggler enabled?
+  IF_MOUSEFOCUS        {InputFlag[3]}, // Mouse cursor has focus?
+  IF_INITEVENTS        {InputFlag[4]}, // Send events at startup?
+  IF_POLLJOYSTICKS     {InputFlag[5]}, // Do joystick polling?
+  IF_RESTORE           {InputFlag[6]}, // Ignore input on focus loss?
+  IF_CLAMPMOUSE        {InputFlag[7]}  // Clamp mouse cursor? (MacOS only)
 );/* ----------------------------------------------------------------------- */
+/* -- Class prototype and global ------------------------------------------- */
 class Input;                           // Class prototype
 static Input *cInput = nullptr;        // Pointer to global class
-class Input :                          // Handles keyboard, mouse & controllers
+/* -- Class body ----------------------------------------------------------- */
+class Input :                          // Members initially private
   /* -- Base classes ------------------------------------------------------- */
-  private InitHelper,                  // Initialsation helper
+  GCHelper<Input>,                     // Global pointer helper
+  InitHelper,                          // Initialsation helper
   public InputFlags,                   // Input configuration settings
-  private EvtMainRegAuto,              // Events list to register
+  EvtMainRegAuto,                      // Events list to register
   public DimInt,                       // Window dimensions
   public Joystick                      // Joystick class
 { /* -- Console ------------------------------------------------------------ */
@@ -55,12 +59,12 @@ class Input :                          // Handles keyboard, mouse & controllers
                    lfOnDragDrop;       // Drag and dropped files
   /* -- Filtered key pressed ----------------------------------------------- */
   void InputOnFilteredKey(const EvtMainEvent &emeEvent)
-  { // Get key pressed (Codepoint defined in 'utf.hpp' is same as size_t)
-    const Codepoint cKey = emeEvent.eaArgs[1].SizeT();
+  { // Get key pressed (UtfCodepoint in 'utfcp.hpp' is same as 'unsigned')
+    const UtfCodepoint utcChar = emeEvent.eaArgs[1].UInt();
     // If console is enabled, send it to console instead
-    if(cConsole->IsVisible()) return cConsole->OnCharPress(cKey);
+    if(cConsole->IsVisible()) return cConsole->OnCharPress(utcChar);
     // Else send the key to lua callbacks
-    lfOnChar.LuaFuncDispatch(cKey);
+    lfOnChar.LuaFuncDispatch(utcChar);
   }
   /* -- Mouse moved -------------------------------------------------------- */
   void InputOnMouseMove(const EvtMainEvent &emeEvent)
@@ -158,7 +162,7 @@ class Input :                          // Handles keyboard, mouse & controllers
       // Get inverted full-screen setting
       const bool bFullScreen = !cCVars->CVarsGetInternal<bool>(VID_FS);
       // Set full screen setting depending on current state
-      cCVars->SetInternal<bool>(VID_FS, bFullScreen);
+      cCVars->CVarsSetInternalNum<bool>(VID_FS, bFullScreen);
       // Send command to toggle full-screen
       InputRequestFSToggle(bFullScreen);
       // Don't send key to guest
@@ -213,8 +217,8 @@ class Input :                          // Handles keyboard, mouse & controllers
   { // Get text in clipboard
     UtfDecoder udStr{ cGlFW->WinGetClipboard() };
     // For each character, ddd the character to queue if valid
-    while(const Codepoint cChar = udStr.UtfNext())
-      if(cChar >= 32) cConsole->OnCharPress(cChar);
+    while(const UtfCodepoint utcChar = udStr.UtfNext())
+      if(utcChar >= 32) cConsole->OnCharPress(utcChar);
   }
   /* -- Get guest function callbacks ------------------------------- */ public:
   LuaFunc &InputGetMouseClickFunc() { return lfOnMouseClick; }
@@ -226,10 +230,10 @@ class Input :                          // Handles keyboard, mouse & controllers
   LuaFunc &InputGetCharFunc() { return lfOnChar; }
   /* -- Request from alternative thread to fullscreen toggle without save -- */
   void InputRequestFSToggle(const bool bState)
-    { cEvtWin->AddUnblock(EWC_WIN_TOGGLEFS, bState); }
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_TOGGLEFS, bState); }
   /* -- Commit cursor visibility ------------------------------------------- */
   void InputCommitCursor()
-    { cEvtWin->AddUnblock(EWC_WIN_CURSETVIS, FlagIsSet(IF_CURSOR)); }
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_CURSETVIS, FlagIsSet(IF_CURSOR)); }
   /* -- Set visibility of mouse cursor ------------------------------------- */
   void InputSetCursor(const bool bState)
   { // Set member var incase window needs to reinit so we can restore the
@@ -247,7 +251,7 @@ class Input :                          // Handles keyboard, mouse & controllers
   }
   /* -- Request input state ------------------------------------------------ */
   void InputRequestMousePosition() const
-    { cEvtWin->AddUnblock(EWC_WIN_CURPOSGET); }
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_CURPOSGET); }
   /* -- Forcefully move the cursor ----------------------------------------- */
   void InputSetCursorPos(const GLfloat fX, const GLfloat fY)
   { // Expand the stage co-ordinates to actual desktop window co-ordinates
@@ -260,7 +264,7 @@ class Input :                          // Handles keyboard, mouse & controllers
       fNewX = UtilClamp(fAdjX, 0.0f, DimGetWidth<GLfloat>() - 1.0f),
       fNewY = UtilClamp(fAdjY, 0.0f, DimGetHeight<GLfloat>() - 1.0f);
     // Dispatch the request to set the cursor
-    cEvtWin->AddUnblock(EWC_WIN_CURPOSSET,
+    cEvtWin->EvtWinAddUnblock(EWC_WIN_CURPOSSET,
       static_cast<double>(fNewX), static_cast<double>(fNewY));
     // Dispatch an event to the mouse moved since GlFW won't send an update
     lfOnMouseMove.LuaFuncDispatch(static_cast<double>(fX),
@@ -312,6 +316,7 @@ class Input :                          // Handles keyboard, mouse & controllers
   /* -- Constructor --------------------------------------------- */ protected:
   Input() :
     /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cInput },         // Initialise global pointer
     InitHelper{ __FUNCTION__ },        // Init initialisation helper class
     InputFlags{ IF_NONE },             // No flags set initially
     /* -- Init events for event manager ------------------------------------ */
@@ -329,42 +334,46 @@ class Input :                          // Handles keyboard, mouse & controllers
     /* -- More initialisers ------------------------------------------------ */
     iConKey1(GLFW_KEY_UNKNOWN),        // Init primary console key
     iConKey2(iConKey1),                // Init secondary console key
-    lfOnMouseClick{ "OnMouseClick" },  // Init mouse click lua event
-    lfOnMouseMove{ "OnMouseMove" },    // Init mouse movement lua event
-    lfOnMouseScroll{ "OnMouseScroll" },// Init mouse wheel lua event
-    lfOnMouseFocus{ "OnMouseFocus" },  // Init mouse focus lua event
-    lfOnKey{ "OnUnfilteredKey" },      // Init unfiltered keypress lua event
-    lfOnChar{ "OnFilteredKey" },       // Init filtered keypress lua event
-    lfOnDragDrop{ "OnDragDrop" }       // Init drag & drop lua event
-    /* -- Set global pointer to static class ------------------------------- */
-    { cInput = this; }
+    lfOnMouseClick{ "OnInpClick" },    // Init mouse click lua event
+    lfOnMouseMove{ "OnInpMove" },      // Init mouse movement lua event
+    lfOnMouseScroll{ "OnInpScroll" },  // Init mouse wheel lua event
+    lfOnMouseFocus{ "OnInpFocus" },    // Init mouse focus lua event
+    lfOnKey{ "OnInpUnfilteredKey" },   // Init unfiltered keypress lua event
+    lfOnChar{ "OnInpFilteredKey" },    // Init filtered keypress lua event
+    lfOnDragDrop{ "OnInpDragDrop" }    // Init drag & drop lua event
+    /* -- No code ---------------------------------------------------------- */
+    {}
   /* -- Destructor --------------------------------------------------------- */
   DTORHELPER(~Input, InputDeInit())
   /* -- CVar callback to toggle raw mouse -------------------------- */ public:
   CVarReturn InputSetRawMouseEnabled(const bool bState)
   { // Send request to set raw mouse motion state if enabled
-    if(IHIsInitialised()) cEvtWin->AddUnblock(EWC_WIN_SETRAWMOUSE, bState);
+    if(IHIsInitialised())
+      cEvtWin->EvtWinAddUnblock(EWC_WIN_SETRAWMOUSE, bState);
     // CVar allowed to be set
     return ACCEPT;
   }
   // -- CVar callback to toggle sticky keys -------------------------------- */
   CVarReturn InputSetStickyKeyEnabled(const bool bState)
   { // Send request to set sticky keys state if enabled
-    if(IHIsInitialised()) cEvtWin->AddUnblock(EWC_WIN_SETSTKKEYS, bState);
+    if(IHIsInitialised())
+      cEvtWin->EvtWinAddUnblock(EWC_WIN_SETSTKKEYS, bState);
     // CVar allowed to be set
     return ACCEPT;
   }
   // -- CVar callback to toggle lock key mod bits -------------------------- */
   CVarReturn InputSetLockKeyModEnabled(const bool bState)
   { // Send request to set lock key mods state if enabled
-    if(IHIsInitialised()) cEvtWin->AddUnblock(EWC_WIN_SETLKMODS, bState);
+    if(IHIsInitialised())
+      cEvtWin->EvtWinAddUnblock(EWC_WIN_SETLKMODS, bState);
     // CVar allowed to be set
     return ACCEPT;
   }
   // -- CVar callback to toggle sticky mouse ------------------------------- */
   CVarReturn InputSetStickyMouseEnabled(const bool bState)
   { // Send request to set sticky mouse if enabled
-    if(IHIsInitialised()) cEvtWin->AddUnblock(EWC_WIN_SETSTKMOUSE, bState);
+    if(IHIsInitialised())
+      cEvtWin->EvtWinAddUnblock(EWC_WIN_SETSTKMOUSE, bState);
     // CVar allowed to be set
     return ACCEPT;
   }

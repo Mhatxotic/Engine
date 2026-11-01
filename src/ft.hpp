@@ -9,29 +9,32 @@
 /* ------------------------------------------------------------------------- */
 namespace IFreeType {                  // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
-using namespace IError::P;             using namespace ILog::P;
-using namespace IMemory::P;            using namespace IMutex::P;
-using namespace IStd::P;               using namespace ISysUtil::P;
-using namespace IUtil::P;              using namespace Lib::FreeType;
+using namespace IError::P;             using namespace IGCHelper::P;
+using namespace ILog::P;               using namespace IMemory::P;
+using namespace IMutex::P;             using namespace IStd::P;
+using namespace ISysUtil::P;           using namespace IUtil::P;
+using namespace LFt;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
-/* -- Freetype core class -------------------------------------------------- */
+/* -- Class prototype and global ------------------------------------------- */
 class FreeType;                        // Class prototype
 static FreeType *cFreeType = nullptr;  // Pointer to global class
+/* -- Class body ----------------------------------------------------------- */
 class FreeType :                       // Members initially private
   /* -- Base classes ------------------------------------------------------- */
-  private MutexLock                    // Instance protection
+  GCHelper<FreeType>,                  // Global pointer helper
+  MutexLock                            // Instance protection
 { /* -- Private variables -------------------------------------------------- */
   FT_Library    ftlContext;            // Freetype context
   FT_MemoryRec_ ftmrAlloc;             // Freetype custom allocator
   /* ----------------------------------------------------------------------- */
   bool FreeTypeDoDeInit()
   { // Return failed if library not available
-    if(!FreeTypeIsLibraryAvailable()) return false;
+    if(FreeTypeIsLibraryNotAvailable()) return false;
     // Unload freetype library
-    cLog->LogDebugSafe("FreeType subsystem deinitialising...");
+    cLog->LogDebugSafe("FreeType class deinitialising...");
     FT_Done_Library(ftlContext);
-    cLog->LogDebugSafe("FreeType subsystem deinitialised.");
+    cLog->LogDebugSafe("FreeType class deinitialised.");
     // Success
     return true;
   }
@@ -55,12 +58,18 @@ class FreeType :                       // Members initially private
   FT_Error FreeTypeNewStroker(FT_Stroker &ftsDst) const
     { return FT_Stroker_New(ftlContext, &ftsDst); }
   /* ----------------------------------------------------------------------- */
-  bool FreeTypeIsLibraryAvailable() { return ftlContext != nullptr; }
+  static void FreeTypeDestroyStroker(FT_Stroker &ftsStroker)
+    { return FT_Stroker_Done(ftsStroker); }
+  /* ----------------------------------------------------------------------- */
+  bool FreeTypeIsLibraryAvailable() const
+    { return ftlContext != nullptr; }
+  bool FreeTypeIsLibraryNotAvailable() const
+    { return !FreeTypeIsLibraryAvailable(); }
   /* ----------------------------------------------------------------------- */
   FT_Error FreeTypeNewFont(const MemConst &mcSrc, FT_Face &ftfDst)
   { // Lock a mutex to protect FT_Library.
     // > freetype.org/freetype2/docs/reference/ft2-base_interface.html
-    return MutexCall([this,&mcSrc,&ftfDst](){
+    return MutexCall([this, &mcSrc, &ftfDst]()->FT_Error{
       // Create the font, throw exception on error
       return FT_New_Memory_Face(ftlContext, mcSrc.MemPtr<FT_Byte>(),
         mcSrc.MemSize<FT_Long>(), 0, &ftfDst);
@@ -70,7 +79,7 @@ class FreeType :                       // Members initially private
   void FreeTypeDestroyFont(FT_Face ftfFace)
   { // Lock a mutex to protect FT_Library and destroy the font context.
     // > freetype.org/freetype2/docs/reference/ft2-base_interface.html
-    MutexCall([ftfFace](){FT_Done_Face(ftfFace);});
+    MutexCall([ftfFace](){ FT_Done_Face(ftfFace); });
   }
   /* -- Error checker with custom error details ---------------------------- */
   template<typename ...VarArgs>
@@ -83,7 +92,7 @@ class FreeType :                       // Members initially private
   { // Class initialised
     if(FreeTypeIsLibraryAvailable()) XC("Freetype already initialised!");
     // Log initialisation and do the init
-    cLog->LogDebugSafe("FreeType subsystem initialising...");
+    cLog->LogDebugSafe("FreeType class initialising...");
     // Create the memory
     FreeTypeCheckError(FT_New_Library(&ftmrAlloc, &ftlContext),
       "Failed to initialise FreeType!");
@@ -91,21 +100,25 @@ class FreeType :                       // Members initially private
     // https://www.freetype.org/freetype2/docs/design/design-4.html
     FT_Add_Default_Modules(ftlContext);
     // Log successful initialisation
-    cLog->LogDebugSafe("FreeType subsystem initialised.");
+    cLog->LogDebugSafe("FreeType class initialised.");
   }
   /* ----------------------------------------------------------------------- */
   void FreeTypeDeInit() { if(FreeTypeDoDeInit()) ftlContext = nullptr; }
   /* -- Default constructor ------------------------------------- */ protected:
-  FreeType() : ftlContext(nullptr), ftmrAlloc{ this,
-    [](FT_Memory, long lBytes)->void*
-      { return StdAlloc<void>(lBytes); },
-    [](FT_Memory, void*const vpAddress)
-      { StdFree(vpAddress); },
-    [](FT_Memory, long, long lBytes, void*const vpAddress)->void*
-      { return StdReAlloc(vpAddress, lBytes); }
-  }
-  /* -- Set global pointer to static class --------------------------------- */
-  { cFreeType = this; }
+  FreeType() :
+    /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cFreeType },        // Initialise global pointer
+    ftlContext(nullptr),                 // Initialised later
+    ftmrAlloc{ this,                     // Set memory allocation functions
+      [](FT_Memory, long lBytes)->void*
+        { return StdAlloc<void>(lBytes); },
+      [](FT_Memory, void*const vpAddress)
+        { StdFree(vpAddress); },
+      [](FT_Memory, long, long lBytes, void*const vpAddress)->void*
+        { return StdReAlloc(vpAddress, lBytes); }
+    }
+    /* -- No code ---------------------------------------------------------- */
+    {}
   /* -- Destructor --------------------------------------------------------- */
   DTORHELPER(~FreeType, FreeTypeDoDeInit())
 };/* ----------------------------------------------------------------------- */

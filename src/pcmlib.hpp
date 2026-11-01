@@ -35,11 +35,12 @@ namespace IPcmLib {                    // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICollector::P;         using namespace IDataFormat::P;
 using namespace IError::P;             using namespace IFileMap::P;
-using namespace ILog::P;               using namespace ILuaIdent::P;
-using namespace ILuaLib::P;            using namespace IName::P;
-using namespace IPcmData::P;           using namespace IPcmDef::P;
-using namespace ISerial::P;            using namespace IStd::P;
-using namespace IString::P;            using namespace ISysUtil::P;
+using namespace IGCHelper::P;          using namespace ILog::P;
+using namespace ILuaIdent::P;          using namespace ILuaLib::P;
+using namespace IName::P;              using namespace IPcmData::P;
+using namespace IPcmDef::P;            using namespace ISerial::P;
+using namespace IStd::P;               using namespace IString::P;
+using namespace ISysUtil::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Pcm formats collector class as a vector for direct access ------------ */
@@ -57,8 +58,8 @@ CTOR_MEM_BEGIN_CSLAVE(PcmLibs, PcmLib, ICHelperUnsafe),
     const CbFuncDecoder &cfdNFunc      // Function to call when loading
     ): /* -- Initialisers -------------------------------------------------- */
     ICHelperPcmLib{ cPcmLibs, this },  // Register filter in filter
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
-    DataFormat{ pfNId, ssvNName, ssvNExt, cfdNFunc, cParent->size() }
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
+    DataFormat{ pfNId, ssvNName, ssvNExt, cfdNFunc, ctParent.size() }
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Constructor with saver function only ------------------------------- */
@@ -70,8 +71,8 @@ CTOR_MEM_BEGIN_CSLAVE(PcmLibs, PcmLib, ICHelperUnsafe),
     const CbFuncEncoder &cfeNFunc      // Function to call when saving
     ): /* -- Initialisers -------------------------------------------------- */
     ICHelperPcmLib{ cPcmLibs, this },  // Register filter in filter
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
-    DataFormat{ pfNId, ssvNName, ssvNExt, cfeNFunc, cParent->size() }
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
+    DataFormat{ pfNId, ssvNName, ssvNExt, cfeNFunc, ctParent.size() }
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Constructor with both loader and saver functions ------------------- */
@@ -84,16 +85,17 @@ CTOR_MEM_BEGIN_CSLAVE(PcmLibs, PcmLib, ICHelperUnsafe),
     const CbFuncEncoder &cfeNFunc      // Function to call when saving
     ): /* -- Initialisers -------------------------------------------------- */
     ICHelperPcmLib{ cPcmLibs, this },  // Register filter in filter
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     DataFormat{ pfNId, ssvNName, ssvNExt, cfdNFunc, cfeNFunc,
-      cParent->size() }
+      ctParent.size() }
     /* -- No code ---------------------------------------------------------- */
     {}
 };/* -- End of objects collector (reserve and set limit for formats) ------- */
 CTOR_END(PcmLibs, PcmLib, PCMLIB,
   reserve(PFMT_MAX); CollectorSetLimit(PFMT_MAX),)
 /* -- Load audio using a specific type ------------------------------------- */
-static void PcmLoadFile(const PcmFormat pfId, FileMap &fmData, PcmData &pdData)
+static void PcmLibLoadFile(const PcmFormat pfId,
+  FileMap &fmData, PcmData &pdData)
 { // Get plugin class. We already checked if the index was valid
   const PcmLib &plRef = *cPcmLibs->at(pfId);
   // Capture exceptions
@@ -117,7 +119,7 @@ static void PcmLoadFile(const PcmFormat pfId, FileMap &fmData, PcmData &pdData)
   }
 }
 /* -- Load a bitmap and automatically detect type -------------------------- */
-static void PcmLoadFile(FileMap &fmData, PcmData &pdData)
+static void PcmLibLoadFile(FileMap &fmData, PcmData &pdData)
 { // For each plugin registered
   for(const PcmLib*const plPtr : *cPcmLibs)
   { // Get reference to plugin

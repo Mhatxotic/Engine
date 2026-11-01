@@ -9,7 +9,7 @@
 /* ------------------------------------------------------------------------- */
 namespace IFboBlend {                  // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
-using Lib::GlFW::GLenum;
+using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* == Fbo blend class ====================================================== */

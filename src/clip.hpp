@@ -14,10 +14,10 @@ namespace IClipboard {                 // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICollector::P;         using namespace IError::P;
 using namespace IEvtMain::P;           using namespace IEvtWin::P;
-using namespace IGlFW::P;              using namespace ILockable::P;
+using namespace IGCHelper::P;          using namespace IGlFW::P;
 using namespace ILog::P;               using namespace ILuaEvt::P;
 using namespace ILuaIdent::P;          using namespace ILuaLib::P;
-using namespace ILuaUtil::P;           using namespace IName::P ;
+using namespace ILuaUtil::P;           using namespace IName::P;
 using namespace IRefCtr::P;            using namespace ISerial::P;
 using namespace IStd::P;               using namespace ISysUtil::P;
 /* ------------------------------------------------------------------------- */
@@ -31,8 +31,7 @@ CTOR_BEGIN(Clips, Clip, CLHelperUnsafe,,,
 CTOR_MEM_BEGIN_CSLAVE(Clips, Clip, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
   public LuaEvtSlave<Clip, 2>,         // Need to store callback and class
-  public RefCtrMaster<>,               // Ref counter to protect from destructs
-  public Lockable                      // Lua garbage collector instruction
+  public RefCtrMaster<>                // Ref counter to protect from destructs
 { /* -- Private variables -------------------------------------------------- */
   StdString        strClipboard;       // Clipboard string
   /* -- Window set clipboard request --------------------------------------- */
@@ -53,7 +52,7 @@ CTOR_MEM_BEGIN_CSLAVE(Clips, Clip, ICHelperUnsafe),
   { // Set clipboard string to set
     strClipboard = strText;
     // Dispatch the event
-    cEvtWin->Add(EWC_CB_SETNR, this);
+    cEvtWin->EvtCoreAdd(EWC_CB_SETNR, this);
   }
   /* -- Window set clipboard request --------------------------------------- */
   static void ClipOnSetNRCb(const EvtWinEvent &eweEvent)
@@ -96,7 +95,7 @@ CTOR_MEM_BEGIN_CSLAVE(Clips, Clip, ICHelperUnsafe),
     // Init LUA references
     LuaEvtInitEx(lS);
     // We're ready, so dispatch to the window thread with this class
-    cEvtWin->Add(EWC_CB_SET, this);
+    cEvtWin->EvtCoreAdd(EWC_CB_SET, this);
   }
   /* -- Initialise and get string ------------------------------------------ */
   void ClipGetAsync(lua_State*const lS, const StdStringView &ssvIdent)
@@ -105,13 +104,13 @@ CTOR_MEM_BEGIN_CSLAVE(Clips, Clip, ICHelperUnsafe),
     // Init LUA references
     LuaEvtInitEx(lS);
     // We're ready, so dispatch to the window thread with this class
-    cEvtWin->Add(EWC_CB_GET, this);
+    cEvtWin->EvtCoreAdd(EWC_CB_GET, this);
   }
   /* -- Default constructor ------------------------------------------------ */
   Clip() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperClip{ cClips },            // Initially unregistered
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     LuaEvtSlave{ this, EMC_CLP_EVENT } // Register Clip async event
     /* -- No code ---------------------------------------------------------- */
     {}

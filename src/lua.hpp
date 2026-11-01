@@ -16,33 +16,37 @@ namespace ILua {                       // Start of private module namespace
 using namespace IChrono::P;            using namespace ICollector::P;
 using namespace ICommon::P;            using namespace IConGraph::P;
 using namespace IConsole::P;           using namespace ICrypt::P;
-using namespace ICVarDef::P;           using namespace ICVar::P;
-using namespace ICVarLib::P;           using namespace IError::P;
-using namespace IEvtMain::P;           using namespace IFlags::P;
-using namespace IFrame::P;             using namespace ILog::P;
+using namespace ICVarDef::P;           using namespace ICVarLib::P;
+using namespace ICVars::P;             using namespace IDuration::P;
+using namespace IError::P;             using namespace IEvtMain::P;
+using namespace IFlags::P;             using namespace IFrame::P;
+using namespace IGCHelper::P;          using namespace ILog::P;
 using namespace ILuaBase::P;           using namespace ILuaCode::P;
 using namespace ILuaDef::P;            using namespace ILuaFunc::P;
 using namespace ILuaLib::P;            using namespace ILuaUtil::P;
 using namespace ILuaVariable::P;       using namespace IMetadata::P;
 using namespace IStd::P;               using namespace IString::P;
-using namespace ISysUtil::P;           using namespace ITime::P;
-using namespace IUtil::P;              using namespace Lib::Sqlite::Types;
+using namespace ISysUtil::P;           using namespace IUtil::P;
+using namespace LSql::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* ------------------------------------------------------------------------- */
-BUILD_FLAGS(Lua,                       // OpenGL flags
+BUILD_FLAGS(unsigned, Lua,             // OpenGL flags
   /* ----------------------------------------------------------------------- */
-  LUF_NONE                  {Flag(0)}, // No flags?
-  LUF_EXITING               {Flag(1)}, // Lua is exiting?
-  LUF_GCGENERATIONAL        {Flag(2)}, // Generational mode enabled?
-  LUF_GCINCREMENTAL         {Flag(3)}  // Incremental mode enabled?
+  LUF_NONE               {LuaFlag[0]}, // No flags?
+  LUF_EXITING            {LuaFlag[1]}, // Lua is exiting?
+  LUF_GCGENERATIONAL     {LuaFlag[2]}, // Generational mode enabled?
+  LUF_GCINCREMENTAL      {LuaFlag[3]}  // Incremental mode enabled?
 );/* ----------------------------------------------------------------------- */
+/* -- Class prototype and global ------------------------------------------- */
 class Lua;                             // Class prototype
 static Lua *cLua = nullptr;            // Pointer to global class
-class Lua :                            // Actual class body
+/* -- Class body ----------------------------------------------------------- */
+class Lua :                            // Members initially private
   /* -- Base classes ------------------------------------------------------- */
+  GCHelper<Lua>,                       // Global pointer helper
   public Chrono,                       // Runtime clock
-  private EvtMainRegAuto,              // Events list to register
+  EvtMainRegAuto,                      // Events list to register
   public LuaFlags                      // Lua flags
 { /* -- Private typedefs --------------------------------------------------- */
   using LuaPtr = StdUniquePtr<lua_State, function<decltype(lua_close)>>;
@@ -89,7 +93,7 @@ class Lua :                            // Actual class body
   }
   /* -- Generic end tick to quit the engine  ------------------------------- */
   static int LuaOnGenericEndTick(lua_State*const)
-    { cEvtMain->ConfirmExit(); return 0; }
+    { cEvtMain->EvtMainConfirmExit(); return 0; }
   /* -- Fired when lua needs to be paused (EMC_LUA_PAUSE) ------------------ */
   void LuaOnPause(const EvtMainEvent &emeEvent)
   { // If we are paused already?
@@ -157,7 +161,7 @@ class Lua :                            // Actual class body
   LuaFunc &LuaGetTickFunc() { return lrMainTick; }
   /* -- Request pause ------------------------------------------------------ */
   void LuaRequestPause(const bool bFromException)
-    { cEvtMain->Add(EMC_LUA_PAUSE, bFromException); }
+    { cEvtMain->EvtCoreAdd(EMC_LUA_PAUSE, bFromException); }
   /* -- Get GC running ----------------------------------------------------- */
   bool LuaIsGCRunning() const { return LuaUtilGCRunning(LuaGetState()); }
   bool LuaIsGCNotRunning() const { return !LuaIsGCRunning(); }
@@ -259,9 +263,9 @@ class Lua :                            // Actual class body
     // Print result
     return slResults.empty() ?
       StrFormat("Request took $.",
-        TimeToShortDuration(chExecute.CCDeltaToDouble())) :
+        durLong.Parse(chExecute.CCDeltaToDouble())) :
       StrFormat("Request took $ returning $: $.",
-        TimeToShortDuration(chExecute.CCDeltaToDouble()),
+        durLong.Parse(chExecute.CCDeltaToDouble()),
         StrPluraliseNum(slResults.size(), "result", "results"),
         StrImplode(slResults, ", "));
   }
@@ -416,8 +420,8 @@ class Lua :                            // Actual class body
     LuaUtilPushObject(LuaGetState(), CVAR_MAX);
     const int iCTIndex = iTIndex + 1;
     // Enumerate cvars and if stored iterator is registered?
-    for(const CVarMapIt &cvmiIt : cCVars->GetInternalListConst())
-      if(cvmiIt != cCVars->GetVarListEnd())
+    for(const CVarMapIt &cvmiIt : cCVars->CVarsGetInternalList())
+      if(cvmiIt != cCVars->CVarsGetVarListEnd())
       { // Push internal id value name and assign the id to the cvar name. Note
         // that these classes won't be registered in the 'cVariables' list so
         // the guest/user doesn't see them (they can already see them in the
@@ -444,9 +448,10 @@ class Lua :                            // Actual class body
       stMembers, stTotalMembers,
       stTables, stTotalTables,
       stStatics, stTotalStatics,
-      cCVars->GetVarCount(), CVAR_MAX,
+      cCVars->CVarsGetVarCount(), CVAR_MAX,
       stMembers + stMethods, stTotalMembers + stTotalMethods,
-      stMembers + stMethods + stTables + stStatics + cCVars->GetVarCount(),
+      stMembers + stMethods + stTables + stStatics +
+        cCVars->CVarsGetVarCount(),
       stTotalMembers + stTotalMethods + stTotalTables + stTotalStatics +
         CVAR_MAX);
     // Load default libraries and log progress
@@ -473,8 +478,8 @@ class Lua :                            // Actual class body
       LuaBaseSetHookCb(LuaGetState(),
         LuaOnInstructionCount, iOperations);
       // Log that it was enabled
-      cLog->LogDebugExSafe("Lua timeout set to $ sec for every $ operations.",
-        TimeToShortDuration(cFrame->FrameGetTimeOut(), 1), iOperations);
+      cLog->LogDebugExSafe("Lua timeout set to $ for every $ operations.",
+        durShort.Parse(cFrame->FrameGetTimeOut(), 1), iOperations);
     } // Show a warning to say the timeout hook is disabled
     else cLog->LogWarningSafe("Lua timeout hook disabled so use at own risk!");
     // Resume garbage collector
@@ -499,10 +504,10 @@ class Lua :                            // Actual class body
   { // Return if class already initialised
     if(LuaStateIsNotSet()) return;
     // Report execution time
-    cLog->LogInfoExSafe("Lua execution took $ seconds.",
-      TimeToShortDuration(CCDeltaToDouble()));
+    cLog->LogInfoExSafe("Lua execution took $.",
+      durLong.Parse(CCDeltaToDouble()));
     // Report progress
-    cLog->LogDebugSafe("Lua sandbox de-initialising...");
+    cLog->LogDebugSafe("Lua sandbox deinitialising...");
     // Disable garbage collector
     LuaStopGC();
     // De-init instruction count hook?
@@ -517,32 +522,32 @@ class Lua :                            // Actual class body
     uLuaPaused = 0;
     FlagClear(LUF_EXITING);
     // Report progress
-    cLog->LogDebugSafe("Lua sandbox successfully deinitialised.");
+    cLog->LogDebugSafe("Lua sandbox deinitialised.");
   }
   /* -- Lua end execution helper ------------------------------------------- */
   bool LuaTryEventOrForce(const EvtMainCmd emcCmd)
   { // If exit event already processing?
-    if(cEvtMain->ExitRequested())
+    if(cEvtMain->EvtMainExitRequested())
     { // Log event
       cLog->LogWarningExSafe(
         "Lua sending event $ with forced confirm exit!", emcCmd);
       // Change or confirm exit reason
-      cEvtMain->Add(emcCmd);
+      cEvtMain->EvtCoreAdd(emcCmd);
       // Quit by force instead
-      cEvtMain->ConfirmExit();
+      cEvtMain->EvtMainConfirmExit();
       // Quit forced
       return true;
     } // End lua execution
-    cEvtMain->Add(emcCmd);
+    cEvtMain->EvtCoreAdd(emcCmd);
     // Quit requested normally
     return false;
   }
   /* -- ReInitialise LUA context ------------------------------------------- */
   bool LuaReInit()
   { // If exit event already processing? Ignore sending another event
-    if(cEvtMain->ExitRequested()) return false;
+    if(cEvtMain->EvtMainExitRequested()) return false;
     // Send the event
-    cEvtMain->Add(EMC_LUA_REINIT);
+    cEvtMain->EvtCoreAdd(EMC_LUA_REINIT);
     // Return success
     return true;
   }
@@ -569,22 +574,21 @@ class Lua :                            // Actual class body
   /* -- Default constructor ------------------------------------- */ protected:
   Lua() :
     /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cLua },           // Initialise global pointer
     EvtMainRegAuto{ cEvtMain, {        // Regster LUA event callbacks
-      /* ------------------------------------------------------------------- */
       { EMC_LUA_ASKEXIT, bind(&Lua::LuaOnAskExit,     this, _1) },
       { EMC_LUA_PAUSE,   bind(&Lua::LuaOnPause,       this, _1) },
       { EMC_LUA_RESUME,  bind(&Lua::LuaOnResume,      this, _1) }
-      /* ------------------------------------------------------------------- */
     } },                               // End of LUA event callbacks
-    /* -- Properly initialised later --------------------------------------- */
-    iOperations(0),           iStack(0),               iGCMajorMinor(0),
-    iGCMinorMul(0),           iGCMinorMajor(0),        iGCPause(0),
-    iGCStepMul(0),            iGCStepSize(0),          liSeed(0),
-    /* -- LUA event callbacks ---------------------------------------------- */
-    lrMainEnd{ "OnEnd" },              // Setup ending tick LUA event
-    lrMainTick{ "OnTick" }             // Setup main tick LUA event
-    /* -- Set global pointer to static class ------------------------------- */
-    { cLua = this; }
+    iOperations(0),   iStack(0),       // Initialised by cvars
+    iGCMajorMinor(0), iGCMinorMul(0),  // Initialised by cvars
+    iGCMinorMajor(0), iGCPause(0),     // Initialised by cvars
+    iGCStepMul(0),    iGCStepSize(0),  // Initialised by cvars
+    liSeed(0),                         // Initialised by cvars
+    lrMainEnd{ "OnLuaEnd" },           // Setup ending tick LUA event
+    lrMainTick{ "OnLuaTick" }          // Setup main tick LUA event
+    /* -- No code ---------------------------------------------------------- */
+    {}
   /* -- Destructor --------------------------------------------------------- */
   DTORHELPER(~Lua, LuaDeInit())
   /* -- When operations count have changed ------------------------- */ public:

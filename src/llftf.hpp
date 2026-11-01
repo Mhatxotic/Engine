@@ -27,6 +27,10 @@ using namespace IStd::P;               using namespace Common;
 struct AcFtf : public ArClass<Ftf> {
   explicit AcFtf(lua_State*const lS) :
     ArClass{LuaUtilClassCreateRef<Ftf>(lS, cFtfs)}{} };
+/* -- Get Ftf object ------------------------------------------------------- */
+struct AgFtf : public ArClass<Ftf> {
+  explicit AgFtf(lua_State*const lS, const int iArg) :
+    ArClass{LuaUtilGetClassRef<Ftf>(lS, iArg, cFtfs)}{} };
 /* -- Read a font dimension argument --------------------------------------- */
 struct AgDimension : public AgGLfloatLG
   { explicit AgDimension(lua_State*const lS, const int iArg) :
@@ -41,7 +45,7 @@ struct AgOutline : public AgGLfloatLG
       AgGLfloatLG{lS, iArg, 0.0f, 1024.0f}{} };
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Ftf:* member functions                                              ## **
+** ## Ftf:* methods                                                       ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Ftf:Destroy
@@ -51,53 +55,54 @@ struct AgOutline : public AgGLfloatLG
 /* ------------------------------------------------------------------------- */
 LLFUNC(Destroy, 0, LuaUtilClassDestroyChecked<Ftf>(lS, cFtfs))
 /* ========================================================================= */
-// $ Ftf:Destroyed
-// < Destroyed:boolean=If the Ftf class is destroyed
-// ? Returns if the Ftf class is destroyed.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Destroyed, 1, LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cFtfs)))
-/* ========================================================================= */
-// $ Ftf:Family
+// $ Ftf:GetFamily
 // < Name:string=The internal name of the freetype font
 // ? Returns the internal name of the actual freetype font. (e.g. Arial)
 /* ------------------------------------------------------------------------- */
-LLFUNC(Family, 1, LuaUtilPushVar(lS, AgFtf{lS, 1}().GetFamily()))
+LLFUNC(GetFamily, 1, LuaUtilPushVar(lS, AgFtf{lS, 1}().FtfGetFamily()))
 /* ========================================================================= */
-// $ Ftf:Id
+// $ Ftf:GetId
 // < Id:integer=The id number of the Ftf object.
 // ? Returns the unique id of the Ftf object.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Id, 1, LuaUtilPushVar(lS, AgFtf{lS, 1}().Serial()))
+LLFUNC(GetId, 1, LuaUtilPushVar(lS, AgFtf{lS, 1}().Serial()))
 /* ========================================================================= */
-// $ Ftf:Glyphs
+// $ Ftf:GetGlyphs
 // < Count:integer=Number of glyphs available.
 // ? Returns the internal number of glyphs supported by this freetype font.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Glyphs, 1, LuaUtilPushVar(lS, AgFtf{lS, 1}().GetGlyphCount()))
+LLFUNC(GetGlyphs, 1, LuaUtilPushVar(lS, AgFtf{lS, 1}().FtfGetGlyphCount()))
 /* ========================================================================= */
-// $ Ftf:Name
+// $ Ftf:GetName
 // < Name:string=The name of the freetype font
 // ? Returns the name of the specified object when it was created.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Name, 1, LuaUtilPushVar(lS, AgFtf{lS, 1}().NameGet()))
+LLFUNC(GetName, 1, LuaUtilPushVar(lS, AgFtf{lS, 1}().NameGet()))
 /* ========================================================================= */
-// $ Ftf:Style
+// $ Ftf:GetStyle
 // < Name:string=The internal style name of the freetype font
 // ? Returns the internal name of the actual freetype font. (e.g. Bold)
 /* ------------------------------------------------------------------------- */
-LLFUNC(Style, 1, LuaUtilPushVar(lS, AgFtf{lS, 1}().GetStyle()))
+LLFUNC(GetStyle, 1, LuaUtilPushVar(lS, AgFtf{lS, 1}().FtfGetStyle()))
+/* ========================================================================= */
+// $ Ftf:IsDestroyed
+// < Destroyed:boolean=If the Ftf class is destroyed
+// ? Returns if the Ftf class is destroyed.
+/* ------------------------------------------------------------------------- */
+LLFUNC(IsDestroyed, 1, LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cFtfs)))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Ftf:* member functions structure                                    ## **
+** ## Ftf:* methods structure                                             ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSMFBEGIN                            // Ftf:* member functions begin
-  LLRSFUNC(Destroy), LLRSFUNC(Destroyed), LLRSFUNC(Family), LLRSFUNC(Glyphs),
-  LLRSFUNC(Id),      LLRSFUNC(Name),      LLRSFUNC(Style),
-LLRSEND                                // Ftf:* member functions end
+LLRSMFBEGIN                            // Ftf:* methods begin
+  LLRSFUNC(Destroy),     LLRSFUNC(GetFamily), LLRSFUNC(GetGlyphs),
+  LLRSFUNC(GetId),       LLRSFUNC(GetName),   LLRSFUNC(GetStyle),
+  LLRSFUNC(IsDestroyed),
+LLRSEND                                // Ftf:* methods end
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Ftf.* namespace functions                                           ## **
+** ## Ftf.* non-member functions                                          ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Ftf.Asset
@@ -120,7 +125,7 @@ LLFUNC(Asset, 1,
   const AgDpiDimension aDpiWidth{lS, 5},
                        aDpiHeight{lS, 6};
   const AgOutline aOutline{lS, 7};
-  AcFtf{lS}().InitArray(aName(), aAsset, aWidth, aHeight, aDpiWidth,
+  AcFtf{lS}().FtfInitArray(aName(), aAsset, aWidth, aHeight, aDpiWidth,
     aDpiHeight, aOutline))
 /* ========================================================================= */
 // $ Ftf.AssetAsync
@@ -148,14 +153,8 @@ LLFUNC(AssetAsync, 0,
                        aDpiHeight{lS, 6};
   const AgOutline aOutline{lS, 7};
   LuaUtilCheckFunc(lS, 8, 9, 10);
-  AcFtf{lS}().InitAsyncArray(lS, aName(), aAsset, aWidth, aHeight,
+  AcFtf{lS}().FtfInitAsyncArray(lS, aName(), aAsset, aWidth, aHeight,
     aDpiWidth, aDpiHeight, aOutline))
-/* ========================================================================= */
-// $ Ftf.Count
-// < Count:integer=Total number of ftfs created.
-// ? Returns the total number of ftf classes currently active.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Count, 1, LuaUtilPushVar(lS, cFtfs->CollectorCount()))
 /* ========================================================================= */
 // $ Ftf.File
 // > Filename:string=The filename of the ftf file to load
@@ -175,7 +174,7 @@ LLFUNC(File, 1,
   const AgDpiDimension aDpiWidth{lS, 4},
                        aDpiHeight{lS, 5};
   const AgOutline aOutline{lS, 6};
-  AcFtf{lS}().InitFile(aFilename, aWidth, aHeight, aDpiWidth, aDpiHeight,
+  AcFtf{lS}().FtfInitFile(aFilename(), aWidth, aHeight, aDpiWidth, aDpiHeight,
     aOutline))
 /* ========================================================================= */
 // $ Ftf.FileAsync
@@ -200,22 +199,28 @@ LLFUNC(FileAsync, 0,
                        aDpiHeight{lS, 5};
   const AgOutline aOutline{lS, 6};
   LuaUtilCheckFunc(lS, 7, 8, 9);
-  AcFtf{lS}().InitAsyncFile(lS, aFilename, aWidth, aHeight, aDpiWidth,
+  AcFtf{lS}().FtfInitAsyncFile(lS, aFilename(), aWidth, aHeight, aDpiWidth,
     aDpiHeight, aOutline))
+/* ========================================================================= */
+// $ Ftf.GetClasses
+// < Count:integer=Total number of ftfs created.
+// ? Returns the total number of ftf classes currently active.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetClasses, 1, LuaUtilPushVar(lS, cFtfs->CollectorCount()))
 /* ========================================================================= */
 // $ Ftf.WaitAsync
 // ? Halts main-thread execution until all async Ftf events have completed
 /* ------------------------------------------------------------------------- */
-LLFUNC(WaitAsync, 0, cFtfs->WaitAsync())
+LLFUNC(WaitAsync, 0, cFtfs->CollectorWaitAsync())
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Ftf.* namespace functions structure                                 ## **
+** ## Ftf.* non-member functions structure                                ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSBEGIN                              // Ftf.* namespace functions begin
-  LLRSFUNC(Asset), LLRSFUNC(AssetAsync), LLRSFUNC(Count),
-  LLRSFUNC(File),  LLRSFUNC(FileAsync),  LLRSFUNC(WaitAsync),
-LLRSEND                                // Ftf.* namespace functions end
+LLRSBEGIN                              // Ftf.* non-member functions begin
+  LLRSFUNC(Asset),     LLRSFUNC(AssetAsync), LLRSFUNC(File),
+  LLRSFUNC(FileAsync), LLRSFUNC(GetClasses), LLRSFUNC(WaitAsync),
+LLRSEND                                // Ftf.* non-member functions end
 /* ========================================================================= */
 }                                      // End of Ftf namespace
 /* == EoF =========================================================== EoF == */

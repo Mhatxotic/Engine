@@ -13,63 +13,67 @@ namespace IConsole {                   // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IArgs::P;              using namespace IClock::P;
 using namespace ICommon::P;            using namespace IConDef::P;
-using namespace IConLib::P;            using namespace ICVar::P;
+using namespace IConLib::P;            using namespace ICVars::P;
 using namespace ICVarDef::P;           using namespace ICVarLib::P;
 using namespace IError::P;             using namespace IEvtMain::P;
 using namespace IFlags::P;             using namespace IFormat::P;
-using namespace IFrame::P;             using namespace IGlFW::P;
-using namespace IHelper::P;            using namespace IInterval::P;
-using namespace ILog::P;               using namespace IMetadata::P;
-using namespace IStd::P;               using namespace IString::P;
-using namespace ISocket::P;            using namespace ISysCon::P;
-using namespace ISystem::P;            using namespace ISysUtil::P;
-using namespace ITime::P;              using namespace IToken::P;
-using namespace IUtf::P;               using namespace IUtil::P;
+using namespace IFrame::P;             using namespace IGCHelper::P;
+using namespace IGlFW::P;              using namespace IHelper::P;
+using namespace IInterval::P;          using namespace ILog::P;
+using namespace IMetadata::P;          using namespace IStd::P;
+using namespace IString::P;            using namespace ISocket::P;
+using namespace ISysCon::P;            using namespace ISystem::P;
+using namespace ISysUtil::P;           using namespace ITime::P;
+using namespace IToken::P;             using namespace IUtfCodepoint::P;
+using namespace IUtfDecoder::P;        using namespace IUtfEncoder::P;
+using namespace IUtil::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public namespace
 /* -- Public typedefs ------------------------------------------------------ */
-BUILD_FLAGS(Console,                   // Console flags
+BUILD_FLAGS(unsigned, Console,         // Console flags
   /* ----------------------------------------------------------------------- */
-  CF_NONE                   {Flag(0)}, // No settings?
-  CF_LOCKED                 {Flag(1)}, // Can't disable console (temporary)?
-  CF_IGNOREKEY              {Flag(2)}, // Ignore first key on show console?
-  CF_AUTOSCROLL             {Flag(3)}, // Autoscroll on message?
-  CF_AUTOCOPYCVAR           {Flag(4)}, // Automatically copy cvar on check?
-  CF_INSERT                 {Flag(5)}, // Character insert mode?
-  CF_ENABLED                {Flag(6)}, // Console displayed?
-  CF_IGNOREESC              {Flag(7)}, // Ignore escape key?
-  CF_LOCKEDGLOBAL           {Flag(8)}, // Can't disable console?
-  CF_BLOCKOUTPUTUPDATE      {Flag(9)}  // Block output position update?
+  CF_NONE            {ConsoleFlag[0]}, // No settings?
+  CF_LOCKED          {ConsoleFlag[1]}, // Can't disable console (temporary)?
+  CF_IGNOREKEY       {ConsoleFlag[2]}, // Ignore first key on show console?
+  CF_AUTOSCROLL      {ConsoleFlag[3]}, // Autoscroll on message?
+  CF_AUTOCOPYCVAR    {ConsoleFlag[4]}, // Automatically copy cvar on check?
+  CF_INSERT          {ConsoleFlag[5]}, // Character insert mode?
+  CF_ENABLED         {ConsoleFlag[6]}, // Console displayed?
+  CF_IGNOREESC       {ConsoleFlag[7]}, // Ignore escape key?
+  CF_LOCKEDGLOBAL    {ConsoleFlag[8]}, // Can't disable console?
+  CF_BLOCKOUTPUPDATE {ConsoleFlag[9]}  // Block output position update?
 );/* ----------------------------------------------------------------------- */
-BUILD_FLAGS(AutoComplete,              // Autocomplete flags classes
+BUILD_FLAGS(unsigned, AutoComplete,    // Autocomplete flags classes
   /* ----------------------------------------------------------------------- */
-  AC_NONE                   {Flag(0)}, // No autocompletion?
-  AC_COMMANDS               {Flag(1)}, // Autocomplete command names?
-  AC_CVARS                  {Flag(2)}, // Autocomplete cvar names?
+  AC_NONE       {AutoCompleteFlag[0]}, // No autocompletion?
+  AC_COMMANDS   {AutoCompleteFlag[1]}, // Autocomplete command names?
+  AC_CVARS      {AutoCompleteFlag[2]}, // Autocomplete cvar names?
   /* ----------------------------------------------------------------------- */
   AC_MASK{ AC_COMMANDS|AC_CVARS }      // All flags
 );/* ----------------------------------------------------------------------- */
-BUILD_FLAGS(Redraw,                    // Redraw terminal or graphical console
+BUILD_FLAGS(unsigned, Redraw,          // Redraw terminal or graphical console
   /* ----------------------------------------------------------------------- */
-  RD_NONE                   {Flag(0)}, // Redraw nothing?
-  RD_TEXT                   {Flag(1)}, // Redraw text console?
-  RD_GRAPHICS               {Flag(2)}, // Redraw graphical console?
+  RD_NONE             {RedrawFlag[0]}, // Redraw nothing?
+  RD_TEXT             {RedrawFlag[1]}, // Redraw text console?
+  RD_GRAPHICS         {RedrawFlag[2]}, // Redraw graphical console?
   /* ----------------------------------------------------------------------- */
   RD_BOTH{ RD_TEXT|RD_GRAPHICS }       // All flags
 );/* ----------------------------------------------------------------------- */
 MAPPACK_BUILD(Cmd, const StdString, const ConLib) // Map of commands type
-/* ========================================================================= */
-struct Console;                        // Class prototype
+/* -- Class prototype and global ------------------------------------------- */
+class Console;                         // Class prototype
 static Console *cConsole = nullptr;    // Pointer to global class
-struct Console :                       // Members initially private
+/* -- Class body ----------------------------------------------------------- */
+class Console :                        // Members initially private
   /* -- Base classes ------------------------------------------------------- */
+  GCHelper<Console>,                   // Global pointer helper
   public ConLines,                     // Console text lines list
-  private ConLinesConstIt,             // Text lines forward iterator
-  private ConLinesConstRevIt,          // Text lines reverse iterator
-  private InitHelper,                  // Initialisation helper
+  ConLinesConstIt,                     // Text lines forward iterator
+  ConLinesConstRevIt,                  // Text lines reverse iterator
+  InitHelper,                          // Initialisation helper
   public ConsoleFlags,                 // Console flags
-  private EvtMainRegAuto               // Events list to register
-{ /* -- Settings ----------------------------------------------------------- */
+  EvtMainRegAuto                       // Events list to register
+{ /* -- Settings --------------------------------------------------- */ public:
   constexpr static const size_t
     stConCmdMinLength = 1,             // Minimum length of a console command
     stConCmdMaxLength = 255;           // Maximum length of a console command
@@ -210,8 +214,9 @@ struct Console :                       // Members initially private
         // specified command is unregistered whilst enumerating.
         acisList.emplace(strKey);
       } // Start adding matching cvars
-      for(CVarMapConstIt cvmiIt{ cCVars->GetVarList().lower_bound(strWord)};
-                         cvmiIt != cCVars->GetVarListEnd();
+      for(CVarMapConstIt cvmiIt{
+            cCVars->CVarsGetVarList().lower_bound(strWord) };
+                         cvmiIt != cCVars->CVarsGetVarListEnd();
                        ++cvmiIt)
       { // Get string and break if prefix doesn't match this command
         const StdString &strKey = cvmiIt->first;
@@ -251,13 +256,13 @@ struct Console :                       // Members initially private
     if(const Args aList{ strCmd }) ExecuteArguments(strCmd, aList);
   }
   /* -- OnCharPress --------------------------- Console character pressed -- */
-  void OnCharPress(const Codepoint coChar)
+  void OnCharPress(const UtfCodepoint utcChar)
   { // Ignore first key? Ignore it
     if(FlagIsSet(CF_IGNOREKEY)) return FlagClear(CF_IGNOREKEY);
     // Insert character if insert mode is on
-    if(FlagIsSet(CF_INSERT)) AddInputChar(coChar);
+    if(FlagIsSet(CF_INSERT)) AddInputChar(utcChar);
     // Repalce character in input buffer
-    else ReplaceInputChar(coChar);
+    else ReplaceInputChar(utcChar);
     // Reset autocomplete
     AutoCompleteReset();
   }
@@ -352,7 +357,7 @@ struct Console :                       // Members initially private
     // Redraw the console
     SetRedraw();
     // Block the execute function from updating the output position
-    FlagSet(CF_BLOCKOUTPUTUPDATE);
+    FlagSet(CF_BLOCKOUTPUPDATE);
     // We're done
     return true;
   }
@@ -396,12 +401,13 @@ struct Console :                       // Members initially private
   /* -- Set input buffer of specified cvar --------------------------------- */
   void SetVarInput(const StdString &strVar)
   { // Return if the cvar doesn't exist
-    const CVarMapIt cvmMapIt{ cCVars->FindVariable(strVar) };
-    if(cvmMapIt == cCVars->GetVarListEnd())
+    const CVarMapConstIt cvmcMapIt{ cCVars->CVarsFindVarConst(strVar) };
+    if(cvmcMapIt == cCVars->CVarsGetVarListEnd())
       return ConsoleAddLine("No such cvar!");
     // Get cvar item data and copy it to input buffer
-    const CVarItem &cviItem = cvmMapIt->second;
-    SetInput(StrFormat("$ \"$\"", cviItem.GetVar(), cviItem.GetValue()));
+    const CVarItem &cviItem = cvmcMapIt->second;
+    SetInput(StrFormat("$ \"$\"",
+      cviItem.CVarGetVar(), cviItem.CVarGetValue()));
   }
   /* -- OnLastItem event ---------------------- Selects last console item -- */
   void HistoryMoveBack()
@@ -451,20 +457,20 @@ struct Console :                       // Members initially private
     SetRedraw();
   }
   /* -- Input manipulation ------------------------------------------------- */
-  void AddInputChar(const Codepoint coChar)
+  void AddInputChar(const UtfCodepoint utcChar)
   { // Make sure line is under max characters
     if(strConsoleBegin.size() + strConsoleEnd.size() >= stMaxInputLine) return;
     // Encode character to utf-8
-    UtfAppend(coChar, strConsoleBegin);
+    UtfAppend(utcChar, strConsoleBegin);
     // Redraw the buffer, it changed
     SetRedraw();
   }
   /* -- Input manipulation ------------------------------------------------- */
-  void ReplaceInputChar(const Codepoint coChar)
+  void ReplaceInputChar(const UtfCodepoint utcChar)
   { // Add character if we are at the end of the line input
-    if(strConsoleEnd.empty()) return AddInputChar(coChar);
+    if(strConsoleEnd.empty()) return AddInputChar(utcChar);
     // Encode character to utf-8
-    UtfAppend(coChar, strConsoleBegin);
+    UtfAppend(utcChar, strConsoleBegin);
     // Remove character from beginning of end of line input
     UtfPopFront(strConsoleEnd);
     // Redraw the buffer, it changed
@@ -550,25 +556,27 @@ struct Console :                       // Members initially private
     { // Output string
       StdOStringStream osS;
       // If the cvar exists?
-      const CVarMapIt cvmMapIt{ cCVars->FindVariable(strVarOrCmd) };
-      if(cvmMapIt != cCVars->GetVarListEnd())
+      const CVarMapIt cvmMapIt{ cCVars->CVarsFindVar(strVarOrCmd) };
+      if(cvmMapIt != cCVars->CVarsGetVarListEnd())
       { // Resulting message
         osS << "Variable '" << strVarOrCmd << "' ";
         // No value specified?
         if(aList.size() <= 1)
-        { // Show it
-          osS << "is currently " << cCVars->GetValueSafe(cvmMapIt) << "!";
+        { // Show current value of variable
+          osS << "is currently " << cCVars->CVarsGetReadableValue(cvmMapIt)
+              << '!';
           // Copy it to clipboard if requested
           if(FlagIsSet(CF_AUTOCOPYCVAR))
             cGlFW->WinSetClipboardString(StrFormat("$ \"$\"",
-              strVarOrCmd, cCVars->GetStr(cvmMapIt)));
+              strVarOrCmd, cCVars->CVarsGetStrIt(cvmMapIt)));
         } // Else set item and get return value
         else switch(aList[1] == "~" ?
-          cCVars->Reset(cvmMapIt, PCONSOLE, CCF_NOTHING) :
-          cCVars->Set(cvmMapIt, aList[1], PCONSOLE, CCF_NOTHING))
-        { // Success. Show result
+          cCVars->CVarsResetIt(cvmMapIt, PCONSOLE, CCF_NOTHING) :
+          cCVars->CVarsSetIt(cvmMapIt, aList[1], PCONSOLE, CCF_NOTHING))
+        { // Success? Show new value of variable
           case CVS_OK:
-            osS << "is now " << cCVars->GetValueSafe(cvmMapIt) << '!'; break;
+            osS << "is now " << cCVars->CVarsGetReadableValue(cvmMapIt)
+                << '!'; break;
           // Success. Show result
           case CVS_OKNOTCHANGED: osS << "not changed!"; break;
           // Cvar not found (THIS SHOULDNT HAPPEN!!!)
@@ -598,9 +606,12 @@ struct Console :                       // Members initially private
           case CVS_TRIGGERDENIED: osS << "could not be updated!"; break;
           // exception in trigger
           case CVS_TRIGGEREXCEPTION:
-            osS << "not set due to exception! " << cCVars->GetCBError(); break;
+            osS << "not set due to exception! "
+                << cCVars->CVarsGetCBError(); break;
           // String empty
           case CVS_EMPTY: osS << "must not be empty!"; break;
+          // String not empty
+          case CVS_NOTEMPTY: osS << "must be empty!"; break;
           // Integer is zero
           case CVS_ZERO: osS << "must not be zero!"; break;
           // No type is set
@@ -609,7 +620,7 @@ struct Console :                       // Members initially private
           default: osS << "not set due to unknown error!"; break;
         }
       } // Try to set initial var if it exists
-      else if(cCVars->InitialVarExists(strVarOrCmd))
+      else if(cCVars->CVarsIsInitialVarExist(strVarOrCmd))
       { // Resulting message
         osS << "Persistent variable '" << strVarOrCmd << "' ";
         // No value specified?
@@ -621,7 +632,7 @@ struct Console :                       // Members initially private
             cGlFW->WinSetClipboardString(StrFormat("$ \"$\"",
               strVarOrCmd, cCVars->CVarsGetInitialVar(strVarOrCmd)));
         } // Set the value and say if it worked
-        else if(cCVars->SetExistingInitialVar(strVarOrCmd, aList[1]))
+        else if(cCVars->CVarsSetExistingInitialVar(strVarOrCmd, aList[1]))
           osS << "was set to '" << aList[1] << "'!";
         // Not changed
         else osS << "was not changed!";
@@ -650,7 +661,7 @@ struct Console :                       // Members initially private
         clriPosition = rbegin();
       } // Carry on executing as normal
     } // Remove update block flag if set
-    if(FlagIsSet(CF_BLOCKOUTPUTUPDATE)) FlagClear(CF_BLOCKOUTPUTUPDATE);
+    if(FlagIsSet(CF_BLOCKOUTPUPDATE)) FlagClear(CF_BLOCKOUTPUPDATE);
     // Were we already at the bottom or should we auto-scroll?
     else if(bAtBottom || FlagIsSet(CF_AUTOSCROLL))
     { // Autoscroll to bottom enabled? Scroll to bottom
@@ -762,7 +773,7 @@ struct Console :                       // Members initially private
     // Scan text as UTF-8
     UtfDecoder udLine{ clLine.strLine };
     // Get next character
-    NextChar: switch(const Codepoint coChar = udLine.UtfNext())
+    NextChar: switch(const UtfCodepoint utcChar = udLine.UtfNext())
     { // Carriage return or space char? Restore position and return no wrap
       case '\n': StdWcOut << StdIOSWEndLine; goto NextChar;
       // Other control character?
@@ -788,7 +799,7 @@ struct Console :                       // Members initially private
         // Finished
         goto NextChar;
       } // Other character?
-      default: StdWcOut << static_cast<wchar_t>(coChar); goto NextChar;
+      default: StdWcOut << static_cast<wchar_t>(utcChar); goto NextChar;
       // Finished
       case '\0': break;
     } // Finished so remove attributes in terminal if set
@@ -848,7 +859,7 @@ struct Console :                       // Members initially private
         StdIOSSetPrecision(0), cFrame->FrameGetFPS(),
         StrToBytes(cSystem->RAMProcUse(), 0), cSockets->astConnected.load(),
         TimeToShortDuration(cLog->CCDeltaToDouble(), 0)),
-        cmSys.FormatTime(ssvTimeFormat.data()));
+        cmSys.ClockFormatTime(ssvTimeFormat.data()));
       // Not redrawing?
       if(GetRedrawFlags().FlagIsClear(RD_TEXT))
       { // Redraw status if imput empty. Input redraw handled elseware.
@@ -958,7 +969,8 @@ struct Console :                       // Members initially private
       cSystem->ENGName(), cSystem->ENGBuildType(), cSystem->ENGMajor(),
       cSystem->ENGMinor(), cSystem->ENGBuild(), cSystem->ENGRevision(),
       cSystem->ENGTarget(), cSystem->ENGCompiled(), cSystem->ENGCompiler(),
-      cSystem->ENGCompVer(), cSystem->ENGAuthor(), cmSys.FormatTime("%Y"));
+      cSystem->ENGCompVer(), cSystem->ENGAuthor(),
+      cmSys.ClockFormatTime("%Y"));
     // Add disclaimer that the author of the engine disclaims all liability for
     // guest software actions and user usage.
     ConsoleAddLine(COLOUR_RED, "Disclaimer: This scripting ENGINE is designed "
@@ -995,7 +1007,8 @@ struct Console :                       // Members initially private
     // Reset cursor position
     clriPosition = rbegin();
     // Using text mode? Reset text flag
-    if(cMetadata->MetadataIsTextMode()) GetDefaultRedrawFlags().FlagReset(RD_TEXT);
+    if(cMetadata->MetadataIsTextMode())
+      GetDefaultRedrawFlags().FlagReset(RD_TEXT);
     // Redraw the console
     SetRedraw();
     // Initially shown and not closable
@@ -1019,7 +1032,7 @@ struct Console :                       // Members initially private
   { // Ignore if already deinitialised
     if(IHNotDeInitialise()) return;
     // Log progress
-    cLog->LogDebugSafe("Console de-initialising...");
+    cLog->LogDebugSafe("Console deinitialising...");
     // Initially shown and not closable. All other flags removed.
     FlagReset(CF_LOCKED|CF_ENABLED|CF_INSERT);
     // If commands registered?
@@ -1039,11 +1052,12 @@ struct Console :                       // Members initially private
     ClearInputHistory();
     DoFlush();
     // Log progress
-    cLog->LogInfoSafe("Console de-initialised successfully.");
+    cLog->LogInfoSafe("Console deinitialised.");
   }
   /* -- Constructor --------------------------------------------- */ protected:
   explicit Console(const ConCmdStaticList &ccslDef) :
     /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cConsole },       // Initialise global pointer
     InitHelper{ __FUNCTION__ },        // Init helper function name
     Flags{ CF_NONE },                  // No initial flags
     EvtMainRegAuto{ cEvtMain, {        // Default events
@@ -1065,8 +1079,8 @@ struct Console :                       // Members initially private
     acFlags{ AC_NONE },                // No autocomplete flags
     acisciCurrent{ acisList.cend() },  // Autocomplete not initialised
     ccslInt{ ccslDef }                 // Set default commands list
-    /* -- Set global pointer to static class ------------------------------- */
-    { cConsole = this; }
+    /* -- No code ---------------------------------------------------------- */
+    {}
   /* -- Set page move count ---------------------------------------- */ public:
   CVarReturn SetPageMoveCount(const ssize_t sstAmount)
   { // Deny if invalid value
@@ -1081,7 +1095,7 @@ struct Console :                       // Members initially private
   CVarReturn SetTimeFormat(const StdString &strFmt, const StdString &strV)
   { // Verify the new time format and log it
     cLog->LogInfoExSafe("Console time from format '$' is '$'.",
-      strFmt, cmSys.FormatTime(strFmt.data()));
+      strFmt, cmSys.ClockFormatTime(strFmt.data()));
     // Accept the new time format
     ssvTimeFormat = strV;
     // Done

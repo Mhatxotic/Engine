@@ -14,14 +14,14 @@ using namespace ICVarDef::P;           using namespace IError::P;
 using namespace IFboBlend::P;          using namespace IColour::P;
 using namespace IFboCmd::P;            using namespace ICoords::P;
 using namespace IFboItem::P;           using namespace IFrame::P;
-using namespace ILockable::P;          using namespace ILog::P;
+using namespace IGCHelper::P;          using namespace ILog::P;
 using namespace ILuaIdent::P;          using namespace ILuaLib::P;
 using namespace IName::P;              using namespace IOgl::P;
 using namespace ISerial::P;            using namespace IShader::P;
 using namespace IShaderDef::P;         using namespace IShaders::P;
 using namespace IStd::P;               using namespace IString::P;
 using namespace ISysUtil::P;           using namespace IUtil::P;
-using namespace Lib::GlFW::Types;
+using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* == Fbo collector class for collector data and custom variables ========== */
@@ -41,8 +41,7 @@ class FboBase :                        // Fbo base class
   public Colour,                       // Clear colour of the Fbo
   public FboBlend,                     // Blend mode of the Fbo
   public CoordsGLFloat,                // Matrix co-ordinates of the Fbo
-  public DimGLSizei,                   // Fbo dimensions
-  public Lockable                      // Lua lockable class
+  public DimGLSizei                    // Fbo dimensions
 { /* --------------------------------------------------------------- */ public:
   bool             bClear;             // Clear the Fbo?
   GLenum           glePolyMode;        // Frame buffer polygon mode
@@ -66,18 +65,17 @@ class FboBase :                        // Fbo base class
   uint64_t         ullActive,          // Frame the Fbo was activated
                    ullFinish;          // Frame the Fbo was finished
   /* -- Constructor -------------------------------------------------------- */
-  explicit FboBase(const GLint iPixFmt, const bool bLockable) :
+  explicit FboBase(const GLint iPixFmt) :
     /* -- Initialisers ----------------------------------------------------- */
-    Lockable{ bLockable },             bClear(true),
-    glePolyMode(GL_FILL),              gliMagFilter(GL_NEAREST),
-    gliMinFilter(GL_NEAREST),          gliPixFormat(iPixFmt),
-    gliWrapMode(GL_CLAMP_TO_EDGE),     ofeFilterId(OF_N_N),
-    stCommandsFrame(0),                stGLArrayOff(0),
-    stTrianglesFrame(0),               stTrianglesLast(0),
-    gluFbo(0),                         gluFbotex(0),
-    gluTextureCache(0),                gluTexUnitCache(0),
-    gluShaderCache(0),                 ullActive(StdMaxUInt64),
-    ullFinish(ullActive)
+    bClear(true),                      glePolyMode(GL_FILL),
+    gliMagFilter(GL_NEAREST),          gliMinFilter(GL_NEAREST),
+    gliPixFormat(iPixFmt),             gliWrapMode(GL_CLAMP_TO_EDGE),
+    ofeFilterId(OF_N_N),               stCommandsFrame(0),
+    stGLArrayOff(0),                   stTrianglesFrame(0),
+    stTrianglesLast(0),                gluFbo(0),
+    gluFbotex(0),                      gluTextureCache(0),
+    gluTexUnitCache(0),                gluShaderCache(0),
+    ullActive(StdMaxUInt64),           ullFinish(ullActive)
     /* --------------------------------------------------------------------- */
     {}
 };/* ----------------------------------------------------------------------- */
@@ -86,9 +84,9 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
   public FboBase                       // Fbo base class
 { /* -- Select Fbo ------------------------------------------------- */ public:
-  void FboBindTexture() { cOgl->BindTexture(gluFbotex); }
+  void FboBindTexture() { cOgl->OglBindTexture(gluFbotex); }
   /* -- Bind Fbo ----------------------------------------------------------- */
-  void FboBind() { cOgl->BindFbo(gluFbo); }
+  void FboBind() { cOgl->OglBindFbo(gluFbo); }
   /* -- Bind Fbo and texture ----------------------------------------------- */
   void FboBindAndTexture() { FboBind(); FboBindTexture(); }
   /* -- Set Fbo transparency (must be called before initialisation) -------- */
@@ -145,11 +143,11 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
   size_t FboGetTrisReserved() const { return ftvActive.capacity(); }
   /* -- Return stage bounds ------------------------------------------------ */
   CoordsGLFloat &FboGetStage() { return cglfStage; }
-  const CoordsGLFloat &FboGetStageConst() const { return cglfStage; }
+  const CoordsGLFloat &FboGetStage() const { return cglfStage; }
   /* -- Activate this Fbo -------------------------------------------------- */
   void FboSetActive()
   { // Set active fbo to this
-    cParent->fboActive = this;
+    ctParent.fboActive = this;
     // Return if we've already activated this Fbo this frame
     if(ullActive == cFrame->FrameGetTicks()) [[unlikely]] return;
     // Set new Fbo activation tick to this frame
@@ -183,39 +181,39 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
     // Select our Fbo as render target
     FboBind();
     // Set the viewport of the framebuffer to the total visible pixels
-    cOgl->SetViewport(DimGetWidth(), DimGetHeight());
+    cOgl->OglSetViewport(DimGetWidth(), DimGetHeight());
     // Set blending mode
-    cOgl->SetBlendIfChanged(*this);
+    cOgl->OglSetBlendIfChanged(*this);
     // Clear the Fbo if requested
-    if(bClear) cOgl->SetAndClear(*this);
+    if(bClear) cOgl->OglSetAndClear(*this);
     // No point in continuing if there are no vertices
     const GLsizei glsiVertices =
       UtilIntOrMax<GLsizei>(stTrianglesFrame * sizeof(FboTri));
     if(!glsiVertices) [[unlikely]] return;
     // Set polygon fill mode
-    cOgl->SetPolygonMode(glePolyMode);
+    cOgl->OglSetPolygonMode(glePolyMode);
     // Update matrix on each 2D shader...
     for(const Shader &shBuiltIn : cShaderCore->sh2DBuiltIns)
       shBuiltIn.UpdateMatrix(*this);
     // Buffer the new vertex data
-    cOgl->BufferStaticData(glsiVertices, ftvActive.data());
+    cOgl->OglBufferStaticData(glsiVertices, ftvActive.data());
     // Enumerate each command in this order...
     StdForEach(seq, fcvActive.cbegin(),
       StdNext(fcvActive.cbegin(), UtilIntOrMax<ssize_t>(stCommandsFrame)),
         [](const FboCmd &fcData)
     { // Set texture, texture unit and shader program
-      cOgl->ActiveTexture(fcData.gluTUId);
-      cOgl->BindTexture(fcData.gluTexId);
-      cOgl->UseProgram(fcData.gluPrgId);
+      cOgl->OglActiveTexture(fcData.gluTUId);
+      cOgl->OglBindTexture(fcData.gluTexId);
+      cOgl->OglUseProgram(fcData.gluPrgId);
       // Prepare data arrays
-      cOgl->VertexAttribPointer(A_COORD,
+      cOgl->OglVertexAttribPointer(A_COORD,
        stCompsPerCoord, stBytesPerVertex, fcData.vpTCOffset);
-      cOgl->VertexAttribPointer(A_VERTEX,
+      cOgl->OglVertexAttribPointer(A_VERTEX,
         stCompsPerPos, stBytesPerVertex, fcData.vpVOffset);
-      cOgl->VertexAttribPointer(A_COLOUR,
+      cOgl->OglVertexAttribPointer(A_COLOUR,
         stCompsPerColour, stBytesPerVertex, fcData.vpCOffset);
       // Draw data arrays
-      cOgl->DrawArraysTriangles(fcData.glsiVertices);
+      cOgl->OglDrawArraysTriangles(fcData.glsiVertices);
     });
   }
   /* -- Finish and render the graphics ------------------------------------- */
@@ -281,15 +279,15 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
   { // Bind Fbo and Fbo texture
     FboBindAndTexture();
     // Procedures to perform
-    cOgl->SetTexParam(GL_TEXTURE_WRAP_S, gliWrapMode);
-    cOgl->SetTexParam(GL_TEXTURE_WRAP_T, gliWrapMode);
-    cOgl->SetTexParam(GL_TEXTURE_WRAP_R, gliWrapMode);
+    cOgl->OglSetTexParam(GL_TEXTURE_WRAP_S, gliWrapMode);
+    cOgl->OglSetTexParam(GL_TEXTURE_WRAP_T, gliWrapMode);
+    cOgl->OglSetTexParam(GL_TEXTURE_WRAP_R, gliWrapMode);
   }
   /* -- Set filtering by ID ------------------------------------------------ */
   OglFilterEnum FboGetFilter() const { return ofeFilterId; }
   void FboSetFilter(const OglFilterEnum ofeId)
   { // Translate our filter id to min and mag filter
-    cOgl->SetFilterById(ofeId, gliMinFilter, gliMagFilter);
+    cOgl->OglSetFilterById(ofeId, gliMinFilter, gliMagFilter);
     // Record filter id
     ofeFilterId = ofeId;
   }
@@ -298,8 +296,8 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
   { // Bind Fbo and Fbo texture
     FboBindAndTexture();
     // Set filtering
-    cOgl->SetTexParam(GL_TEXTURE_MIN_FILTER, gliMinFilter);
-    cOgl->SetTexParam(GL_TEXTURE_MAG_FILTER, gliMagFilter);
+    cOgl->OglSetTexParam(GL_TEXTURE_MIN_FILTER, gliMinFilter);
+    cOgl->OglSetTexParam(GL_TEXTURE_MAG_FILTER, gliMagFilter);
   }
   /* -- Set filtering by ID and commit ------------------------------------- */
   void FboSetFilterCommit(const OglFilterEnum ofeId)
@@ -309,10 +307,10 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
     const OglBlendEnum obeDFactorRGB, const OglBlendEnum obeSFactorA,
     const OglBlendEnum obeDFactorA)
   { // Lookup values and store requested blending value
-    FboBlendSetSrcRGB(cOgl->EngineBlendToOglBlend(obeSFactorRGB));
-    FboBlendSetDstRGB(cOgl->EngineBlendToOglBlend(obeDFactorRGB));
-    FboBlendSetSrcAlpha(cOgl->EngineBlendToOglBlend(obeSFactorA));
-    FboBlendSetDstAlpha(cOgl->EngineBlendToOglBlend(obeDFactorA));
+    FboBlendSetSrcRGB(cOgl->OglEngineBlendToOglBlend(obeSFactorRGB));
+    FboBlendSetDstRGB(cOgl->OglEngineBlendToOglBlend(obeDFactorRGB));
+    FboBlendSetSrcAlpha(cOgl->OglEngineBlendToOglBlend(obeSFactorA));
+    FboBlendSetDstAlpha(cOgl->OglEngineBlendToOglBlend(obeDFactorA));
   }
   /* -- Set clear state ---------------------------------------------------- */
   void FboSetClear(const bool bState) { bClear = bState; }
@@ -336,10 +334,10 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
   { // Set new stage bounds
     FboGetStage().CoordsSet(glfX1, glfY1, glfX2, glfY2);
     // Set matrix top-left co-ordinates
-    CoordsSetX1(FboGetStageConst().CoordsGetX1() < 0 ?
-      -FboGetStageConst().CoordsGetX1() : FboGetStageConst().CoordsGetX1());
-    CoordsSetY1(FboGetStageConst().CoordsGetY1() < 0 ?
-      -FboGetStageConst().CoordsGetY1() : FboGetStageConst().CoordsGetY1());
+    CoordsSetX1(FboGetStage().CoordsGetX1() < 0 ?
+      -FboGetStage().CoordsGetX1() : FboGetStage().CoordsGetX1());
+    CoordsSetY1(FboGetStage().CoordsGetY1() < 0 ?
+      -FboGetStage().CoordsGetY1() : FboGetStage().CoordsGetY1());
   }
   /* -- ReInitialise ------------------------------------------------------- */
   void FboReInit()
@@ -350,14 +348,14 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
   /* -- DeInitialise ------------------------------------------------------- */
   void FboDeInit()
   { // Remove as active Fbo if set
-    if(cParent->fboActive == this) cParent->fboMain->FboSetActive();
+    if(ctParent.fboActive == this) ctParent.fboMain->FboSetActive();
     // Reset everything
     FboFlushFull();
     // Have Fbo texture?
     if(gluFbotex)
     { // Mark texture for deletion (explanation at top)
-      cOgl->SetDeleteTexture(gluFbotex);
-      // Log the de-initialised
+      cOgl->OglSetDeleteTexture(gluFbotex);
+      // Log the deinitialised
       cLog->LogDebugExSafe("Fbo '$' at $ removed texture $.",
         NameGet(), gluFbo, gluFbotex);
       // Done with this texture handle
@@ -365,8 +363,8 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
     } // Have Fbo?
     if(gluFbo)
     { // Mark Fbo for deletion (explanation at top)
-      cOgl->SetDeleteFbo(gluFbo);
-      // Log the de-initialised
+      cOgl->OglSetDeleteFbo(gluFbo);
+      // Log the deinitialised
       cLog->LogDebugExSafe("Fbo '$' removed from $.", NameGet(), gluFbo);
       // Done with this Fbo handle
       gluFbo = 0;
@@ -385,18 +383,18 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
     // Reserve memory for triangle and command buffers
     FboReserve(stTri, stCmd);
     // Record dimensions and clamp texture size to maximum supported size.
-    DimSet(UtilMinimum(cOgl->MaxTexSize<GLsizei>(), glsiW),
-           UtilMinimum(cOgl->MaxTexSize<GLsizei>(), glsiH));
+    DimSet(UtilMinimum(cOgl->OglMaxTexSize<GLsizei>(), glsiW),
+           UtilMinimum(cOgl->OglMaxTexSize<GLsizei>(), glsiH));
     // If dimensions are different we need to tell the user that
     if(DimIsNotEqual(glsiW, glsiH))
       cLog->LogWarningExSafe(
         "Fbo '$' dimensions exceed renderer limit ($x$ > $^2)!",
-        NameGet(), glsiW, glsiH, cOgl->MaxTexSize());
+        NameGet(), glsiW, glsiH, cOgl->OglMaxTexSize());
     // Generate framebuffer and throw error if failed.
-    GL(cOgl->CreateFbo(&gluFbo), "Failed to create framebuffer!",
+    GL(cOgl->OglCreateFbo(&gluFbo), "Failed to create framebuffer!",
       "Name", NameGet(), "Width", glsiW, "Height", glsiH);
     // Generate texture name for Fbo and bind it.
-    GL(cOgl->CreateTexture(&gluFbotex),
+    GL(cOgl->OglCreateTexture(&gluFbotex),
      "Failed to create texture for framebuffer!",
      "Name",   NameGet(), "Width",  glsiW,
      "Height", glsiH,     "Buffer", &gluFbotex);
@@ -407,18 +405,18 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
     GL(FboBind(), "Failed to select active Fbo!",
       "Name", NameGet(), "Fbo", gluFbo);
     // nullptr means reserve texture memory but to not copy any data to it
-    GL(cOgl->UploadTexture(0, DimGetWidth(), DimGetHeight(), gliPixFormat,
+    GL(cOgl->OglUploadTexture(0, DimGetWidth(), DimGetHeight(), gliPixFormat,
       GL_BGR, nullptr),
         "Failed to allocate video memory for framebuffer texture!",
         "Name",        NameGet(),     "Texture", gluFbotex,
         "Width",       DimGetWidth(), "Height",  DimGetHeight(),
         "PixelFormat", gliPixFormat);
     // Attach 2D texture to this Fbo
-    GL(cOgl->AttachTexFbo(gluFbotex),
+    GL(cOgl->OglAttachTexFbo(gluFbotex),
       "Failed to attach texture to framebuffer!",
       "Name", NameGet(), "Texture", gluFbotex);
     // Make sure framebuffer generation is complete successfully
-    const GLenum gleError = cOgl->VerifyFbo();
+    const GLenum gleError = cOgl->OglVerifyFbo();
     if(gleError != GL_FRAMEBUFFER_COMPLETE)
       XC("Failed to complete framebuffer!",
         "Name", NameGet(), "Error", gleError);
@@ -436,23 +434,24 @@ CTOR_MEM_BEGIN_CSLAVE(Fbos, Fbo, ICHelperUnsafe),
     cLog->LogDebugExSafe("Fbo initialised '$' at $ (S=$x$;A=$;T=$;F=$).",
       NameGet(), gluFbo, DimGetWidth(), DimGetHeight(),
       StrFromRatio(glsiW, glsiH), gluFbotex,
-      cOgl->GetPixelFormat(gliPixFormat));
+      cOgl->OglGetPixelFormat(gliPixFormat));
   }
   /* -- Constructor -------------------------------------------------------- */
   Fbo() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperFbo{ cFbos, this },        // Initially registered
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
-    FboBase{ GL_RGBA8, false }         // Has alpha channel and not protected
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
+    FboBase{ GL_RGBA8 }                // Has alpha channel and not protected
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Constructor WITHOUT registration (used for core Fbos)--------------- */
   Fbo(const GLint iPixFmt,             // Pixel format requested
       const bool bLocked) :            // Locked from garbage collector
     /* -- Initialisers ----------------------------------------------------- */
+    Lockable{ bLocked },               // Initialised locked status
     ICHelperFbo{ cFbos },              // Initially unregistered
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
-    FboBase{ iPixFmt, bLocked }        // Init alpha channel and lua protect
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
+    FboBase{ iPixFmt }                 // Init alpha channel and lua protect
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Destructor --------------------------------------------------------- */
@@ -473,9 +472,9 @@ static void FboDeInit()
 { // Ignore if no Fbo's
   if(cFbos->empty()) return;
   // De-init all Fbo's (NOT destroy them!) and log pre/post operation.
-  cLog->LogDebugExSafe("Fbos de-initialising $ objects...", cFbos->size());
+  cLog->LogDebugExSafe("Fbos deinitialising $ objects...", cFbos->size());
   for(Fbo*const fCptr : *cFbos) fCptr->FboDeInit();
-  cLog->LogInfoExSafe("Fbos de-initialised $ objects.", cFbos->size());
+  cLog->LogInfoExSafe("Fbos deinitialised $ objects.", cFbos->size());
 }
 /* -- Set Fbo render order reserve ----------------------------------------- */
 static CVarReturn FboSetOrderReserve(const size_t) { return ACCEPT; }

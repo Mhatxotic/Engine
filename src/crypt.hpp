@@ -11,13 +11,14 @@
 namespace ICrypt {                     // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IClock::P;             using namespace ICommon::P;
-using namespace IError::P;             using namespace IHelper::P;
-using namespace ILog::P;               using namespace IMemory::P;
-using namespace IStd::P;               using namespace IString::P;
-using namespace ISystem::P;            using namespace ISysUtil::P;
-using namespace IToken::P;             using namespace IUtf::P;
-using namespace IUtil::P;              using namespace Lib::OpenSSL;
-using namespace Lib::SevenZip;
+using namespace IError::P;             using namespace IGCHelper::P;
+using namespace IHelper::P;            using namespace ILog::P;
+using namespace IMemory::P;            using namespace IStd::P;
+using namespace IString::P;            using namespace ISystem::P;
+using namespace ISysUtil::P;           using namespace IToken::P;
+using namespace IUtfCodepoint::P;      using namespace IUtfDecoder::P;
+using namespace IUtfEncoder::P;        using namespace IUtil::P;
+using namespace LSsl;                  using namespace L7z;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Convert the specified character to hexadecimal ----------------------- */
@@ -136,8 +137,8 @@ static void CryptAddEntropyStr(StrType &&strStr)
 /* ------------------------------------------------------------------------- */
 static void CryptAddEntropy()
 { // Grab some data from the system
-  CryptAddEntropyInt(cmSys.GetTimeUS());
-  CryptAddEntropyInt(cmHiRes.GetTimeUS());
+  CryptAddEntropyInt(cmSys.ClockGetTimeMicroseconds());
+  CryptAddEntropyInt(cmHiRes.ClockGetTimeMicroseconds());
   CryptAddEntropyInt(cLog->CCDeltaUS());
   cSystem->SysUpdateCPUUsage();
   CryptAddEntropyInt(cSystem->CPUUsage());
@@ -429,32 +430,32 @@ static StdString CryptEntEncodePtr(const char*const cpPtr, const size_t stSize)
   // For each entity. Find it in the string
   // Until null character. Which control token?
   for(UtfDecoder udSrc{ cpPtr, stSize };
-      const Codepoint cChar = udSrc.UtfNext();)
+      const UtfCodepoint utcChar = udSrc.UtfNext();)
   { // If characters with special meaning in HTML that must be escaped in text
     // contexts? (ampersand, less-than, greater-than, quotation marks
     // (depending on context))?
-    if(cChar == static_cast<Codepoint>('&') || // (U+0026)
-       cChar == static_cast<Codepoint>('<') || // (U+003C)
-       cChar == static_cast<Codepoint>('>') || // (U+003E)
+    if(utcChar == static_cast<UtfCodepoint>('&') || // (U+0026)
+       utcChar == static_cast<UtfCodepoint>('<') || // (U+003C)
+       utcChar == static_cast<UtfCodepoint>('>') || // (U+003E)
        // Is control characters? (C0): U+0000..U+001F except allowed whitespace
        // (TAB U+0009, LF U+000A, CR U+000D)
-       (cChar <= 0x001f && cChar != 0x0009 &&
-        cChar != 0x000a && cChar != 0x000d) ||
+       (utcChar <= 0x001f && utcChar != 0x0009 &&
+        utcChar != 0x000a && utcChar != 0x000d) ||
        // Is DELETE control? (U+007F)
-       cChar == 0x007f ||
+       utcChar == 0x007f ||
        // Is C1 control characters? (U+0080..U+009F)
-       (cChar > 0x0080 && cChar <= 0x009f) ||
+       (utcChar > 0x0080 && utcChar <= 0x009f) ||
        // Is surrogate code points character? (never valid Unicode scalar
        // values -> U+D800..U+DFFF)
-       (cChar > 0xd800 && cChar <= 0xdfff) ||
+       (utcChar > 0xd800 && utcChar <= 0xdfff) ||
        // Noncharacters? (U+FDD0..U+FDEF)
-       (cChar > 0xfdd0 && cChar <= 0xfdef) ||
+       (utcChar > 0xfdd0 && utcChar <= 0xfdef) ||
        // Any code point where low 16 bits are 0xFFFE or 0xFFFF?
-       (cChar & 0xffff) >= 0xfffe)
+       (utcChar & 0xffff) >= 0xfffe)
       // Write the hexedecimal notation for the character instead
-      osS << cCommon->CommonEnt() << cChar << ';';
+      osS << cCommon->CommonEnt() << utcChar << ';';
     // Character is usable as is
-    else osS << static_cast<char>(cChar);
+    else osS << static_cast<char>(utcChar);
   } // Return string
   return osS.str();
 }
@@ -462,7 +463,7 @@ static StdString CryptEntEncodePtr(const char*const cpPtr, const size_t stSize)
 template<class StrType>
   requires StdIsStrOrCStr<StrType>
 static StdString CryptEntEncode(StrType &&strStr)
-  { return StdNormaliseString<StrType>(StdForward<StrType>(strStr),
+  { return StdNormaliseString(StdForward<StrType>(strStr),
       [](auto &aStr){ return CryptEntEncodePtr(aStr.data(), aStr.size()); }); }
 /* -- URL decode the specified normalised string (thick) ------------------- */
 template<class StrType>
@@ -540,7 +541,7 @@ static Memory CryptHMACCall(const EVP_MD*const fFunc, const void*const vpSalt,
 }
 /* -- Hashing functions ---------------------------------------------------- */
 #define DEFINE_HASH_FUNCS(x, s, f) \
-  namespace x ## functions { \
+  namespace x##functions { \
     /* -- Hash raw ptr/size and return raw hash --------------------------- */\
     static Memory HMR(const unsigned char*const ucpIn, const size_t stLen) \
       { Memory mbOut{ s }; \
@@ -638,14 +639,16 @@ static Memory CryptRandomBlock(const size_t stSize)
   CryptRandomPtr(mData.MemPtr(), mData.MemSize());
   return mData;
 }
-/* -- Crypt manager class -------------------------------------------------- */
+/* -- Class prototype and global ------------------------------------------- */
 class Crypt;                           // Class prototype
 static Crypt *cCrypt = nullptr;        // Address of global class
+/* -- Class body ----------------------------------------------------------- */
 class Crypt :                          // Actual class body
   /* -- Base classes ------------------------------------------------------- */
-  public InitHelper                    // The crypto manager class
+  GCHelper<Crypt>,                     // Global pointer helper
+  public InitHelper                    // Initialisation helper class
 { /* -- Private typedefs --------------------------------------------------- */
-  MAPPACK_BUILD(CpCp, const Codepoint, const Codepoint)
+  MAPPACK_BUILD(CpCp, const UtfCodepoint, const UtfCodepoint)
   /* -- private variables -------------------------------------------------- */
   const StrVStrVMap svsvmEnt;          // Html entity decoding lookup table
   const CpCpMap    ccmLookalikeCodex;  // Homoglyph to ASCII char codex
@@ -660,9 +663,7 @@ class Crypt :                          // Actual class body
   }
   /* -- Initialise cryptographic systems ----------------------------------- */
   void CryptInit()
-  { // Set address of global class
-    cCrypt = this;
-    // Use sql to allocate memory?
+  { // Use sql to allocate memory?
     if(!CRYPTO_set_mem_functions(CryptAlloc, CryptReAlloc, CryptFree))
       XC("Failed to setup allocator for crypto interface!");
     // Generate CRC table (for lzma lib)
@@ -745,21 +746,17 @@ class Crypt :                          // Actual class body
       { // Don't have at least two characters? Ignore, goto next entity
         if(strEnt.size() <= 1) continue;
         // Value to convert
-        Codepoint cVal;
+        UtfCodepoint utcChar;
         // Have more than 2 characters and hex character specified?
         if(strEnt.size() > 2 && (strEnt[1] == 'x' || strEnt[1] == 'X'))
-          cVal = StrHexToInt<unsigned>(strEnt.substr(2, StdNPos));
+          utcChar = StrHexToInt<unsigned>(strEnt.substr(2, StdNPos));
         // Not hex but is a number? Normal number
         else if(StdIsDigit(strEnt[1]))
-          cVal = StrToNum<unsigned>(strEnt.substr(1, StdNPos));
+          utcChar = StrToNum<unsigned>(strEnt.substr(1, StdNPos));
         // Shouldn't be anything else. Ignore insertations, goto next entity
         else continue;
-        // Encoder character
-        const UtfEncoderEx ueeCode{ UtfEncodeEx(cVal) };
-        // Insert utf-8 string
-        strOut.insert(stAPos, ueeCode.u.c);
-        // Go forward the number of unicode bytes written
-        stAPos += ueeCode.l;
+        // Encoder character and insert it into the string and increase pos
+        stAPos += UtfAppendRetSize(utcChar, strOut);
         // Find another entity
         continue;
       } // Find string to decode, ignore further insertation if no match
@@ -782,26 +779,26 @@ class Crypt :                          // Actual class body
   { // Reserve memory for new output string
     StdReserved<StdString> strOut{ udStr.UtfSize() };
     // Last codepoint detected
-    Codepoint coLast = 0;
+    UtfCodepoint utcLast = 0;
     // Number of repeating codepoints detect
     unsigned uCount = 0;
     // Walk the string
-    while(const Codepoint coChar = udStr.UtfNext())
+    while(const UtfCodepoint utcChar = udStr.UtfNext())
     { // Find character in codex
-      const CpCpMapConstIt ccmciIt{ ccmLookalikeCodex.find(coChar) };
+      const CpCpMapConstIt ccmciIt{ ccmLookalikeCodex.find(utcChar) };
       // If the character was found in the codex then use the codex value
-      const Codepoint coNew =
-        ccmciIt == ccmLookalikeCodex.cend() ? coChar : ccmciIt->second;
+      const UtfCodepoint utcNew =
+        ccmciIt == ccmLookalikeCodex.cend() ? utcChar : ccmciIt->second;
       // If this is not repeated character?
-      if(coLast != coNew)
+      if(utcLast != utcNew)
       { // Set new last character
-        coLast = coNew;
+        utcLast = utcNew;
         // Reset counter
         uCount = 0;
         // Append character
-        UtfAppend(coNew, strOut);
+        UtfAppend(utcNew, strOut);
       } // Increment repeat counter. Only two of the same character can exist
-      else if(++uCount <= 2) UtfAppend(coNew, strOut);
+      else if(++uCount <= 2) UtfAppend(utcNew, strOut);
     } // Trim string
     strOut.shrink_to_fit();
     // Implode words and return output
@@ -815,6 +812,7 @@ class Crypt :                          // Actual class body
   /* -- Default constructor ------------------------------------- */ protected:
   Crypt() :                            // No arguments
     /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cCrypt },         // Initialise global pointer
     InitHelper{ __FUNCTION__ },        // Initialise init helper
 #include "cryptent.hpp"                // HTML entities codex
 #include "cryptlac.hpp"                // UTF8 homoglyphs codex

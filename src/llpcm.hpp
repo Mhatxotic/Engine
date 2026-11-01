@@ -18,7 +18,8 @@
 /* ========================================================================= */
 namespace LLPcm {                      // Pcm namespace
 /* -- Dependencies --------------------------------------------------------- */
-using namespace IPcmDef::P;            using namespace Common;
+using namespace IPcm::P;               using namespace IPcmDef::P;
+using namespace Common;
 /* ========================================================================= **
 ** ######################################################################### **
 ** ## Pcm common helper classes                                           ## **
@@ -27,13 +28,17 @@ using namespace IPcmDef::P;            using namespace Common;
 struct AcPcm : public ArClass<Pcm> {
   explicit AcPcm(lua_State*const lS) :
     ArClass{LuaUtilClassCreateRef<Pcm>(lS, cPcms)}{} };
+/* -- Get Pcm object ------------------------------------------------------- */
+struct AgPcm : public ArClass<Pcm> {
+  explicit AgPcm(lua_State*const lS, const int iArg) :
+    ArClass{LuaUtilGetClassRef<Pcm>(lS, iArg, cPcms)}{} };
 /* -- Read Pcm loading flags ----------------------------------------------- */
 struct AgPcmFlags : public AgFlags<PcmFlagsConst> {
   explicit AgPcmFlags(lua_State*const lS, const int iArg) :
     AgFlags{ lS, iArg, PL_MASK }{} };
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Pcm:* member functions                                              ## **
+** ## Pcm:* methods                                                       ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Pcm:Destroy
@@ -43,42 +48,43 @@ struct AgPcmFlags : public AgFlags<PcmFlagsConst> {
 /* ------------------------------------------------------------------------- */
 LLFUNC(Destroy, 0, LuaUtilClassDestroyChecked<Pcm>(lS, cPcms))
 /* ========================================================================= */
-// $ Pcm:Destroyed
-// < Destroyed:boolean=If the Pcm class is destroyed
-// ? Returns if the Pcm class is destroyed.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Destroyed, 1, LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cPcms)))
-/* ========================================================================= */
-// $ Pcm:Flags
+// $ Pcm:GetFlags
 // < Flags:integer=Pcm flags value
 // ? Returns the current pcm flags.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Flags, 1, LuaUtilPushVar(lS, AgPcm{lS, 1}().FlagGet()))
+LLFUNC(GetFlags, 1, LuaUtilPushVar(lS, AgPcm{lS, 1}().FlagGet()))
 /* ========================================================================= */
-// $ Pcm:Id
+// $ Pcm:GetId
 // < Id:integer=The id number of the PCM object.
 // ? Returns the unique id of the PCM object.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Id, 1, LuaUtilPushVar(lS, AgPcm{lS, 1}().Serial()))
+LLFUNC(GetId, 1, LuaUtilPushVar(lS, AgPcm{lS, 1}().Serial()))
 /* ========================================================================= */
-// $ Pcm:Name
+// $ Pcm:GetName
 // < Name:string=The name of the object
 // ? Returns the name of the specified object when it was created, or if used
 // ? by another function, a small trace of who took ownership of it prefixed
 // ? with an exclamation mark (!).
 /* ------------------------------------------------------------------------- */
-LLFUNC(Name, 1, LuaUtilPushVar(lS, AgPcm{lS, 1}().NameGet()))
+LLFUNC(GetName, 1, LuaUtilPushVar(lS, AgPcm{lS, 1}().NameGet()))
+/* ========================================================================= */
+// $ Pcm:IsDestroyed
+// < Destroyed:boolean=If the Pcm class is destroyed
+// ? Returns if the Pcm class is destroyed.
+/* ------------------------------------------------------------------------- */
+LLFUNC(IsDestroyed, 1, LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cPcms)))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Pcm:* member functions structure                                    ## **
+** ## Pcm:* methods structure                                             ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSMFBEGIN                            // Pcm:* member functions begin
-  LLRSFUNC(Destroy), LLRSFUNC(Destroyed), LLRSFUNC(Id), LLRSFUNC(Name),
-LLRSEND                                // Pcm:* member functions end
+LLRSMFBEGIN                            // Pcm:* methods begin
+  LLRSFUNC(Destroy), LLRSFUNC(GetFlags),    LLRSFUNC(GetId),
+  LLRSFUNC(GetName), LLRSFUNC(IsDestroyed),
+LLRSEND                                // Pcm:* methods end
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Pcm.* namespace functions                                           ## **
+** ## Pcm.* non-member functions                                          ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Pcm.Asset
@@ -91,7 +97,7 @@ LLFUNC(Asset, 1,
   const AgNeString aName{lS, 1};
   const AgAsset aAsset{lS, 2};
   const AgPcmFlags aFlags{lS, 3};
-  AcPcm{lS}().PcmInitArray(aName, aAsset, aFlags))
+  AcPcm{lS}().PcmInitArray(aName(), aAsset, aFlags))
 /* ========================================================================= */
 // $ Pcm.AssetAsync
 // > Id:String=The identifier of the string
@@ -110,13 +116,7 @@ LLFUNC(AssetAsync, 0,
   const AgAsset aAsset{lS, 2};
   const AgPcmFlags aFlags{lS, 3};
   LuaUtilCheckFunc(lS, 4, 5, 6);
-  AcPcm{lS}().PcmInitAsyncArray(lS, aName, aAsset, aFlags))
-/* ========================================================================= */
-// $ Pcm.Count
-// < Count:integer=Total number of pcms created.
-// ? Returns the total number of pcm classes currently active.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Count, 1, LuaUtilPushVar(lS, cPcms->CollectorCount()))
+  AcPcm{lS}().PcmInitAsyncArray(lS, aName(), aAsset, aFlags))
 /* ========================================================================= */
 // $ Pcm.File
 // > Filename:string=The filename of the audio file to load
@@ -128,7 +128,7 @@ LLFUNC(Count, 1, LuaUtilPushVar(lS, cPcms->CollectorCount()))
 LLFUNC(File, 1,
   const AgFilename aFilename{lS, 1};
   const AgPcmFlags aFlags{lS, 2};
-  AcPcm{lS}().PcmInitFile(aFilename, aFlags))
+  AcPcm{lS}().PcmInitFile(aFilename(), aFlags))
 /* ========================================================================= */
 // $ Pcm.FileAsync
 // > Filename:string=The filename of the encoded waveform to load
@@ -144,7 +144,13 @@ LLFUNC(FileAsync, 0,
   const AgFilename aFilename{lS, 1};
   const AgPcmFlags aFlags{lS, 2};
   LuaUtilCheckFunc(lS, 3, 4, 5);
-  AcPcm{lS}().PcmInitAsyncFile(lS, aFilename, aFlags))
+  AcPcm{lS}().PcmInitAsyncFile(lS, aFilename(), aFlags))
+/* ========================================================================= */
+// $ Pcm.GetClasses
+// < Count:integer=Total number of pcms created.
+// ? Returns the total number of pcm classes currently active.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetClasses, 1, LuaUtilPushVar(lS, cPcms->CollectorCount()))
 /* ========================================================================= */
 // $ Pcm.Raw
 // > Name:string=Identifier of the sample.
@@ -161,22 +167,22 @@ LLFUNC(Raw, 1,
   const AgUIntLG aRate{lS, 3, 1, 5644800};
   const AgIntegerLG<PcmChannelType> aChannels{lS, 4, PCT_MONO, PCT_STEREO};
   const AgIntegerLGP2<PcmBitType> aBitsPerChannel{lS, 5, PBI_BYTE, PBI_LONG};
-  AcPcm{lS}().PcmInitRaw(aName, aAsset, aRate, aChannels, aBitsPerChannel))
+  AcPcm{lS}().PcmInitRaw(aName(), aAsset, aRate, aChannels, aBitsPerChannel))
 /* ========================================================================= */
 // $ Pcm.WaitAsync
 // ? Halts main-thread execution until all async pcm events have completed
 /* ------------------------------------------------------------------------- */
-LLFUNC(WaitAsync, 0, cPcms->WaitAsync())
+LLFUNC(WaitAsync, 0, cPcms->CollectorWaitAsync())
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Pcm.* namespace functions structure                                 ## **
+** ## Pcm.* non-member functions structure                                ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSBEGIN                              // Pcm.* namespace functions begin
-  LLRSFUNC(AssetAsync), LLRSFUNC(Asset),     LLRSFUNC(Count),
-  LLRSFUNC(File),       LLRSFUNC(FileAsync), LLRSFUNC(Flags),
-  LLRSFUNC(Raw),        LLRSFUNC(WaitAsync),
-LLRSEND                                // Pcm.* namespace functions end
+LLRSBEGIN                              // Pcm.* non-member functions begin
+  LLRSFUNC(AssetAsync), LLRSFUNC(Asset),      LLRSFUNC(File),
+  LLRSFUNC(FileAsync),  LLRSFUNC(GetClasses), LLRSFUNC(Raw),
+  LLRSFUNC(WaitAsync),
+LLRSEND                                // Pcm.* non-member functions end
 /* ========================================================================= **
 ** ######################################################################### **
 ** ## Pcm.* namespace constants                                           ## **

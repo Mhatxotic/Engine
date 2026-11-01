@@ -13,17 +13,17 @@
 namespace IFboCore {                   // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IClock::P;             using namespace IColour::P;
-using namespace ICoords::P;            using namespace ICVar::P;
-using namespace ICVarDef::P;           using namespace ICVarLib::P;
+using namespace ICoords::P;            using namespace ICVarDef::P;
+using namespace ICVarLib::P;           using namespace ICVars::P;
 using namespace IDim::P;               using namespace IEvtMain::P;
 using namespace IFboBlend::P;          using namespace IFbo::P;
-using namespace IFrame::P;             using namespace IGlFW::P;
-using namespace ILog::P;               using namespace ILuaFunc::P;
-using namespace ILuaUtil::P;           using namespace IOgl::P;
-using namespace IShader::P;            using namespace IShaders::P;
-using namespace IStd::P;               using namespace IString::P;
-using namespace ISysUtil::P;           using namespace IUtil::P;
-using namespace Lib::GlFW::Types;
+using namespace IFrame::P;             using namespace IGCHelper::P;
+using namespace IGlFW::P;              using namespace ILog::P;
+using namespace ILuaFunc::P;           using namespace ILuaUtil::P;
+using namespace IOgl::P;               using namespace IShader::P;
+using namespace IShaders::P;           using namespace IStd::P;
+using namespace IString::P;            using namespace ISysUtil::P;
+using namespace IUtil::P;              using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 using FboDouble = StdArray<Fbo, 2>;    // Main and console Fbo typedef
 /* ------------------------------------------------------------------------- */
@@ -35,15 +35,17 @@ enum DrawState : unsigned              // Drawing states
   DS_PARTIAL,                          // [1] Draw main Fbo to back buffer only
   DS_FULL,                             // [2] Finish console/main, draw to back
 };/* ----------------------------------------------------------------------- */
-/* == Main Fbo class ======================================================= */
+/* -- Class prototype and global ------------------------------------------- */
 class FboCore;                         // Class prototype
 static FboCore *cFboCore = nullptr;    // Pointer to global class
-class FboCore :                        // The main Fbo operations manager
+/* -- Class body ----------------------------------------------------------- */
+class FboCore :                        // Members initially private
   /* -- Base classes ------------------------------------------------------- */
+  GCHelper<FboCore>,                   // Global pointer helper
   public Colour,                       // Backbuffer clear colour
   public FboBlend,                     // Default blending mode
   public DimGLSizei,                   // Main Fbo dimensions
-  private FboDouble                    // Main and console classes
+  FboDouble                            // Main and console classes
 { /* -- Private variables -------------------------------------------------- */
   GLfloat          glfAspectMin,       // Minimum orthangal matrix ratio
                    glfAspectMax;       // Maximum orthangal matrix ratio
@@ -64,19 +66,19 @@ class FboCore :                        // The main Fbo operations manager
   /* -- Render the main Fbo from the engine thread ------------------------- */
   void FboCoreRender()
   { // Unbind current Fbo so we select the back buffer to draw to
-    cOgl->BindFbo();
+    cOgl->OglBindFbo();
     // Set the first active texture unit
-    cOgl->ActiveTexture();
+    cOgl->OglActiveTexture();
     // Bind the texture attached to the Fbo
-    cOgl->BindTexture(fboMain.gluFbotex);
+    cOgl->OglBindTexture(fboMain.gluFbotex);
     // Select our basic 3D transform shader
-    cOgl->UseProgram(cShaderCore->sh3D.GetProgram());
+    cOgl->OglUseProgram(cShaderCore->sh3D.GetProgram());
     // Set the viewport of the Fbo size
-    cOgl->SetViewport(DimGetWidth(), DimGetHeight());
+    cOgl->OglSetViewport(DimGetWidth(), DimGetHeight());
     // Set the default alpha blending mode
-    cOgl->SetBlendIfChanged(*this);
+    cOgl->OglSetBlendIfChanged(*this);
     // Clear back buffer if main Fbo has alpha
-    if(fboMain.FboIsTransparencyEnabled()) cOgl->SetAndClear(*this);
+    if(fboMain.FboIsTransparencyEnabled()) cOgl->OglSetAndClear(*this);
     // Draw the main Fbo to the back buffer
     cOgl->OglDrawArrays();
     // Delete lingering texture and Fbo handles
@@ -99,7 +101,7 @@ class FboCore :                        // The main Fbo operations manager
     // Reset core framebuffer object colour intensities
     for(Fbo &fboRef : *this) fboRef.ColourReset();
     // Commit the default back buffer clear colour
-    cOgl->SetClearColourInt(
+    cOgl->OglSetClearColourInt(
       cCVars->CVarsGetInternal<unsigned>(VID_CLEARCOLOUR));
     // Reactivate main framebuffer for drawing
     FboCoreActivateMain();
@@ -111,9 +113,9 @@ class FboCore :                        // The main Fbo operations manager
   Fbo &FboCoreGetConsole() { return fboConsole; }
   /* -- Shortcut to the main Fbo stage bounds ------------------------------ */
   const CoordsGLFloat &FboCoreGetMainStage() const
-    { return fboMain.FboGetStageConst(); }
+    { return fboMain.FboGetStage(); }
   const CoordsGLFloat &FboCoreGetConsoleStage() const
-    { return fboConsole.FboGetStageConst(); }
+    { return fboConsole.FboGetStage(); }
   /* -- Blits the console Fbo to main Fbo ---------------------------------- */
   void FboCoreBlitConsoleToMain() { fboMain.FboBlit(fboConsole); }
   /* -- Draw flags --------------------------------------------------------- */
@@ -199,17 +201,17 @@ class FboCore :                        // The main Fbo operations manager
     // reset window event might be sent before we've initialised it!
     if((glsiFboWidth != static_cast<GLsizei>(fboMain.CoordsGetX2()) ||
         glsiFboHeight != static_cast<GLsizei>(fboMain.CoordsGetY2()) ||
-        bForce) && cOgl->IsGLInitialised())
+        bForce) && cOgl->OglIsGLInitialised())
     { // Re-initialise the main framebuffer (the reservation is ignored)
       fboMain.FboInit("main", glsiFboWidth, glsiFboHeight, 0, 0);
       // Store new data for drawing main Fbo to the back buffer into VRAM
-      cOgl->MainFboInitDrawData(fboMain.FboItemGetDataSize(),
+      cOgl->OglMainFboInitDrawData(fboMain.FboItemGetDataSize(),
         fboMain.FboItemGetData(), fboMain.FboItemGetTCPos(),
         fboMain.FboItemGetVPos(), fboMain.FboItemGetCPos());
       // Reset fps based on highest possible frames per second
       ctpStart = cFrame->FrameGetStartTime();
       dFps = dFpsSmoothed = UtilPerSec(
-        UtilMaximum(cFrame->FrameGetLimit(), cOgl->GetLimit()));
+        UtilMaximum(cFrame->FrameGetLimit(), cOgl->OglGetLimit()));
       // Log computations
       cLog->LogDebugExSafe(
         "FboCore matrix reinit to $x$[$] (D=$x$,A=$<$-$>,AW=$,S=$:$:$:$).",
@@ -256,7 +258,7 @@ class FboCore :                        // The main Fbo operations manager
     fboConsole.FboInit("console",
       fboMain.DimGetWidth(), fboMain.DimGetHeight(), stTriangles, 2);
    }
-  /* -- Temporary de-init all guest, console and main Fbo objects ---------- */
+  /* -- Temporary deinit all guest, console and main Fbo objects ----------- */
   void FboCoreDeInit()
   { // De-init guest Fbo objects
     FboDeInit();
@@ -266,6 +268,7 @@ class FboCore :                        // The main Fbo operations manager
   /* -- Initialise Fbo's using a different constructor ---------- */ protected:
   FboCore() :
     /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cFboCore },       // Initialise global pointer
     FboDouble{{{ GL_RGB8,  true },     // Initialise main Fbo (no register)
                { GL_RGBA8, true }}},   // Initialise console Fbo (no register)
     glfAspectMin(1.0f),                // Minimum aspect ratio init by CVar
@@ -277,9 +280,9 @@ class FboCore :                        // The main Fbo operations manager
     fboConsole(back()),                // Init reference to console Fbo
     ctpStart{ cd0 },                   // Initialise FPS timepoint
     dFps{ 0.0 }, dFpsSmoothed{ 0.0 },  // Initialise calculated FPS
-    lrRedraw{ "OnRedraw" }             // Setup graphical redraw LUA event
-    /* -- Set pointer to global class and main Fbo ------------------------- */
-    { cFboCore = this; cFbos->fboMain = &fboMain; }
+    lrRedraw{ "OnFboRedraw" }          // Setup graphical redraw LUA event
+    /* -- Set pointer to main Fbo ------------------------------------------ */
+    { cFbos->fboMain = &fboMain; }
   /* -- Set main Fbo float reserve --------------------------------- */ public:
   CVarReturn FboCoreSetFloatReserve(const size_t stCount)
     { return BoolToCVarReturn(UtilReserveList(fboMain.ftvActive, stCount)); }
@@ -293,7 +296,7 @@ class FboCore :                        // The main Fbo operations manager
     // Set filtering of main and console framebuffer objects
     for(Fbo &fboRef : *this) fboRef.FboSetFilter(ofeV);
     // Accept the change anyway if opengl not initialised
-    if(cOgl->IsGLNotInitialised()) return ACCEPT;
+    if(cOgl->OglIsGLNotInitialised()) return ACCEPT;
     // Commit the filters
     for(Fbo &fboRef : *this) fboRef.FboCommitFilter();
     // Redraw the main frame-buffer
@@ -309,10 +312,12 @@ class FboCore :                        // The main Fbo operations manager
     { ColourSetInt(uColour); return ACCEPT; }
   /* -- Set minimum orthagonal matrix ratio -------------------------------- */
   CVarReturn FboCoreSetMinAspect(const GLfloat fMinimum)
-    { return CVarSimpleSetIntNLG(glfAspectMin, fMinimum, 1.0f, glfAspectMax); }
+    { return CVarSimpleSetIntNLG(glfAspectMin,
+        fMinimum, 1.0000f, glfAspectMax); }
   /* -- Set maximum orthagonal matrix ratio -------------------------------- */
   CVarReturn FboCoreSetMaxAspect(const GLfloat fMaximum)
-    { return CVarSimpleSetIntNLG(glfAspectMax, fMaximum, glfAspectMin, 2.0f); }
+    { return CVarSimpleSetIntNLG(glfAspectMax,
+        fMaximum, glfAspectMin, 2.4444f); }
   /* -- Set simple matrix -------------------------------------------------- */
   CVarReturn FboCoreSetSimpleMatrix(const bool bState)
     { return CVarSimpleSetInt(bSimpleMatrix, bState); }

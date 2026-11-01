@@ -6,7 +6,12 @@
 ** ## example. Making the build process compatible with different         ## **
 ** ## compilers.                                                          ## **
 ** ######################################################################### **
-** ========================================================================= */
+** == Compiler standards check ============================================= */
+#if !defined(__cplusplus)              // Must be compiling in C++ mode
+# error Please use a C++ compiler such as GCC, CLANG or MSVC!
+#elif __cplusplus < 202002L            // Must be using a C++20 compiler
+# error Must use a C++ 20 or better compiler!
+#endif                                 // C++ standards checking
 #pragma once                           // Only one incursion allowed
 /* == Build type setup ===================================================== */
 #if defined(RELEASE)                   // Final public release version?
@@ -36,14 +41,11 @@ extern "C" { int z_verbose = 0, z_error = 0; } // Z-Lib API requires this
 # else                                         // Windows or Linux
 #  pragma GCC diagnostic ignored "-Wall"       // Disable ALL warnings
 # endif                                        // OS check
-# define DISABLED_ALL_WARNINGS                 // A lot of third-party software
+#elif defined(_MSC_VER)                        // Using Microsoft compiler?
+# pragma warning(push, 0)                      // Disable all warnings
 #endif                                         // ...doesn't write strict code.
 /* == Compiled type setup ================================================== */
-#if !defined(__cplusplus)              // Must be compiling in C++ mode
-# error Please use a C++ compiler such as GCC, CLANG or MSVC!
-#elif __cplusplus < 202002L            // Must be using a C++20 compiler
-# error Must use a C++ 20 or better compiler!
-#elif defined(_WIN32)                  // Only applies to MS compiler
+#if defined(_WIN32)                    // Only applies to MS compiler
 # define WINDOWS                       // Using windows
 # if defined(ALPHA)                    // Debugging?
 #  if !defined(_DEBUG)                 // Might not be defined on LLVM
@@ -263,10 +265,11 @@ extern "C" { int z_verbose = 0, z_error = 0; } // Z-Lib API requires this
 #include <type_traits>                 // For aligned storage
 #include <unordered_set>               // Unordered set
 #include <vector>                      // Dynamic arrays
-/* -- More checks ---------------------------------------------------------- */
-#if CHAR_BIT != 8                      // Sanity check bits-per-byte
-# error Target architecture byte size must be eight bits!
-#endif                                 // Sanity checks
+/* -- Sanity checks -------------------------------------------------------- */
+static_assert(CHAR_BIT == 8,           // Sanity check bits-per-byte
+  "Target architecture byte size must be eight bits!");
+static_assert(sizeof(int) >= sizeof(uint32_t), // Sanity check 'int'
+  "Target architecture int size must be at least thirty-two bits!");
 /* -- Useful macros -------------------------------------------------------- */
 #define STR_HELPER(...)  #__VA_ARGS__            // Convert macro integer
 #define STR(...)         STR_HELPER(__VA_ARGS__) // to string
@@ -391,9 +394,9 @@ extern "C" { int z_verbose = 0, z_error = 0; } // Z-Lib API requires this
 #include <lua/lfunc.h>                 // Lua functions
 #undef getstr                          // Ambiguity with ncurses
 /* == Libaries namespace to keep all the API's neat and tidy =============== */
-namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
+namespace E                            // Store libs in engine namespace
 { /* ----------------------------------------------------------------------- */
-  namespace OpenSSL                    // OPENSSL API FUNCTIONS
+  namespace LSsl                       // OpenSSL API functions
   { /* ------------------------------------------------------------------- */
 #define OPENSSL_SUPPRESS_DEPRECATED    // Want deprecated functions
 #include <openssl/conf.h>              // Conf header
@@ -411,7 +414,7 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
 #include <openssl/httperr.h>           // HTTP client errors (ToDo)
 #include <openssl/http.h>              // HTTP client (ToDo)
   } /* ------------------------------------------------------------------- */
-  namespace SevenZip                   // 7-ZIP API FUNCTIONS
+  namespace L7z                        // 7-Zip API functions
   { /* ------------------------------------------------------------------- */
 #include <7z/CpuArch.h>                // CPU configuration
 #include <7z/7z.h>                     // Library core (old p7zip)
@@ -420,7 +423,7 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
 #include <7z/7zVersion.h>              // 7-zip version information
 #include <7z/LzmaLib.h>                // For compression stuff
   } /* ------------------------------------------------------------------- */
-  namespace JpegTurbo                  // LIBJPEGTURBO API FUNCTIONS
+  namespace LJpg                       // LibJPEGTurbo API functions
   { /* ------------------------------------------------------------------- */
 #if defined(WINDOWS)                   // Using windows?
 # define HAVE_BOOLEAN                  // Don't let headers override
@@ -430,11 +433,11 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
 #include <jpeg/jerror.h>               // Our error handling
 #include <jpeg/jversion.h>             // Our version information
   } /* ------------------------------------------------------------------- */
-  namespace ZLib                       // ZLIB API FUNCTIONS
+  namespace LZLib                      // ZLib API functions
   { /* ------------------------------------------------------------------- */
 #include <zlib/zlib.h>                 // Main header
   } /* ------------------------------------------------------------------- */
-  namespace GlFW                       // GLFW API FUNCTIONS
+  namespace LOgl                       // GLFW API functions
   { /* ------------------------------------------------------------------- */
 #define GLFW_INCLUDE_GLCOREARB         // Include arbitrary OpenGL API
 #include <glfw/glfw3.h>                // Main header
@@ -442,24 +445,24 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
     /* ------------------------------------------------------------------- */
     namespace Types                    // Common types
     { /* ----------------------------------------------------------------- */
-      using GlFW::GLFWimage;           // GLFW specific image type
-      using GlFW::GLFWmonitor;         // GLFW specific monitor type
-      using GlFW::GLFWwindow;          // GLFW specific window type
-      using GlFW::GLchar;              // GL specific char type
-      using GlFW::GLenum;              // GL specific enum type
-      using GlFW::GLfloat;             // GL specific float type
-      using GlFW::GLint;               // GL specific int type
-      using GlFW::GLsizei;             // GL specific sizei type
-      using GlFW::GLubyte;             // GL specific unsigned char type
-      using GlFW::GLuint;              // GL specific unsigned type
-      using GlFW::GLvoid;              // GL specific void type
+      using LOgl::GLFWimage;           // GLFW specific image type
+      using LOgl::GLFWmonitor;         // GLFW specific monitor type
+      using LOgl::GLFWwindow;          // GLFW specific window type
+      using LOgl::GLchar;              // GL specific char type
+      using LOgl::GLenum;              // GL specific enum type
+      using LOgl::GLfloat;             // GL specific float type
+      using LOgl::GLint;               // GL specific int type
+      using LOgl::GLsizei;             // GL specific sizei type
+      using LOgl::GLubyte;             // GL specific unsigned char type
+      using LOgl::GLuint;              // GL specific unsigned type
+      using LOgl::GLvoid;              // GL specific void type
     } /* ------------------------------------------------------------------- */
 #if defined(MACOS)                     // MacOS defined?
     /* --------------------------------------------------------------------- */
     // This namespace is required to workaround a major crash bug in MacOS. See
     // https://github.com/glfw/glfw/issues/1997 for more information
     /* --------------------------------------------------------------------- */
-    namespace NSGL                     // Begin MacOS NSGL namespace
+    namespace NsGL                     // Begin MacOS NSGL namespace
     { /* ------------------------------------------------------------------- */
 #  include <OpenGL/OpenGL.h>           // Include MacOS NSOpenGL functions
     } /* ------------------------------------------------------------------- */
@@ -471,15 +474,15 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
 #undef GLFW_EXPOSE_NATIVE_WAYLAND      // Done with this macro
 #undef GLFW_EXPOSE_NATIVE_COCOA        // Done with this macro
   } /* --------------------------------------------------------------------- */
-  namespace NSGif                      // LIBNSGIF API FUNCTIONS
+  namespace LGif                       // LIBNSGIF API FUNCTIONS
   { /* --------------------------------------------------------------------- */
 #include <gif/gif.h>                   // Main header
   } /* --------------------------------------------------------------------- */
-  namespace Png                        // LIBPNG API FUNCTIONS
+  namespace LPng                       // LibPNG API functions
   { /* --------------------------------------------------------------------- */
 #include <png/png.h>                   // Main header
   } /* --------------------------------------------------------------------- */
-  namespace WebP                       // SIMPLEWEBP API FUNCTIONS
+  namespace LWebP                      // SimpleWebP API functions
   { /* --------------------------------------------------------------------- */
 #if defined(MSVC_VANILLA)              // Using Microsoft Visual C++ compiler?
 # pragma warning(push)                 // Save warning settings
@@ -493,9 +496,7 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
 # undef realloc                        // ...safely include simplewebp.
 #endif                                 // MSVC_VANILLA
 #define SIMPLEWEBP_DISABLE_STDIO       // Don't need STDIO functions
-#define SIMPLEWEBP_IMPLEMENTATION      // Define body functions
 #include <swp/simplewebp.h>            // Main header
-#undef SIMPLEWEBP_IMPLEMENTATION       // Done with this define
 #undef SIMPLEWEBP_DISABLE_STDIO        // Done with this define
 #if defined(MSVC_VANILLA)              // Using Microsoft Visual C++ compiler?
 # pragma pop_macro("realloc")          // Restore the original allocation
@@ -504,7 +505,7 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
 # pragma warning(pop)                  // Restore original warning settings
 #endif                                 // MSVC_VANILLA
   } /* --------------------------------------------------------------------- */
-  namespace OpenAL                     // OPENAL API FUNCTIONS
+  namespace LOal                       // OpenAL API functions
   { /* --------------------------------------------------------------------- */
 #define AL_ALEXT_PROTOTYPES            // So can get alcResetDevice
 #include <al/alext.h>                  // Main header
@@ -512,22 +513,22 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
     /* --------------------------------------------------------------------- */
     namespace Types                    // Common types
     { /* ------------------------------------------------------------------- */
-      using OpenAL::ALCEVENTPROCTYPESOFT; // AL specific system event callback
-      using OpenAL::ALCchar;           // AL specific context char type
-      using OpenAL::ALCdevice;         // AL specific device context
-      using OpenAL::ALCenum;           // AL specific context enum type
-      using OpenAL::ALCsizei;          // AL specific context sizei type
-      using OpenAL::ALdouble;          // AL specific double type
-      using OpenAL::ALenum;            // AL specific enum type
-      using OpenAL::ALfloat;           // AL specific float type
-      using OpenAL::ALint;             // AL specific int type
-      using OpenAL::ALshort;           // AL specific short type
-      using OpenAL::ALsizei;           // AL specific sizei type
-      using OpenAL::ALuint;            // AL specific unsigned type
-      using OpenAL::ALvoid;            // AL specific void type
+      using LOal::ALCEVENTPROCTYPESOFT;// AL specific system event callback
+      using LOal::ALCchar;             // AL specific context char type
+      using LOal::ALCdevice;           // AL specific device context
+      using LOal::ALCenum;             // AL specific context enum type
+      using LOal::ALCsizei;            // AL specific context sizei type
+      using LOal::ALdouble;            // AL specific double type
+      using LOal::ALenum;              // AL specific enum type
+      using LOal::ALfloat;             // AL specific float type
+      using LOal::ALint;               // AL specific int type
+      using LOal::ALshort;             // AL specific short type
+      using LOal::ALsizei;             // AL specific sizei type
+      using LOal::ALuint;              // AL specific unsigned type
+      using LOal::ALvoid;              // AL specific void type
     } /* ------------------------------------------------------------------- */
   } /* -- Ogg Includes ----------------------------------------------------- */
-  namespace Ogg                        // OGGVORBIS API FUNCTIONS
+  namespace LOgg                       // OggVorbis API functions
   { /* --------------------------------------------------------------------- */
 #define OV_EXCLUDE_STATIC_CALLBACKS    // We don't need these callbacks
 #include <ogg/vorbisfile.h>            // Vorbis/ogg API headers
@@ -535,25 +536,25 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
     /* --------------------------------------------------------------------- */
     namespace Types                    // Common types
     { /* ------------------------------------------------------------------- */
-      using Ogg::ogg_int64_t;          // Ogg specific int64 type
+      using LOgg::ogg_int64_t;         // Ogg specific int64 type
     } /* ------------------------------------------------------------------- */
     /* -- Theora decoder depends on ogg headers ---------------------------- */
-    namespace Theora                   // THEORA API FUNCTIONS
+    namespace Theora                   // Theora API functions
     { /* ------------------------------------------------------------------- */
 #include <theora/theora.h>             // StrFormat codec (+ ogg codec)
 #include <theora/theoradec.h>          // Decoder
     } /* ------------------------------------------------------------------- */
   } /* --------------------------------------------------------------------- */
-  namespace Sqlite                     // SQLITE API FUNCTIONS
+  namespace LSql                       // SqLite API functions
   {/* ---------------------------------------------------------------------- */
 #include <sql/sqlite3.h>               // Main header
     /* --------------------------------------------------------------------- */
     namespace Types                    // Common types
     { /* ------------------------------------------------------------------- */
-      using Sqlite::sqlite3_int64;     // Sqlite specific int64 type
+      using LSql::sqlite3_int64;       // Sqlite specific int64 type
     } /* ------------------------------------------------------------------- */
   } /* --------------------------------------------------------------------- */
-  namespace FreeType                   // FREETYPE API FUNCTIONS
+  namespace LFt                        // FreeType API functions
   { /* --------------------------------------------------------------------- */
 #include <ft/ft2build.h>               // Build parameters header
 #include <ft/freetype.h>               // Base header
@@ -562,10 +563,10 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
 #include <ft/ftmodapi.h>               // Modification header
   } /* --------------------------------------------------------------------- */
 } /* -- Rapidjson has to be defined here because of C++23 changes ---------- */
-#define RAPIDJSON_NAMESPACE            Lib::RapidJson
+#define RAPIDJSON_NAMESPACE            E::LJson
 #define RAPIDJSON_HAS_STDSTRING      1 // Have std::String
 #define RAPIDJSON_NOEXCEPT             // Have 'noexcept'
-#define RAPIDJSON_NAMESPACE_BEGIN      namespace Lib { namespace RapidJson {
+#define RAPIDJSON_NAMESPACE_BEGIN      namespace E { namespace LJson {
 #define RAPIDJSON_NAMESPACE_END        } }
 #define RAPIDJSON_ASSERT(x)          if(!(x)) throw ::std::runtime_error{(#x)};
 #define RAPIDJSON_HAS_CXX11_RVALUE_REFS 1 // So sorting works
@@ -581,11 +582,6 @@ namespace Lib                          // LIBRARY OF EXTERNAL API FUNCTIONS
 #undef RAPIDJSON_NAMESPACE_BEGIN       // Done with this define
 #undef RAPIDJSON_NOEXCEPT              // Done with this define
 #undef RAPIDJSON_HAS_STDSTRING         // Done with this define
-/* -- End of system inclusions --------------------------------------------- */
-#if defined(DISABLED_ALL_WARNINGS)     // We disabled all warnings?
-# pragma GCC diagnostic pop            // Restore original compiler warnings
-# undef DISABLED_ALL_WARNINGS          // Done with this define
-#endif                                 // Disabled all warnings?
 /* == Main() configuration. So engine.cpp's main() declaration is tidy ===== */
 #if defined(WINDOWS)                   // Targeting Windows?
 using ssize_t = ptrdiff_t;             // Because Windows doesn't have this.
@@ -604,4 +600,30 @@ using ArgType = char;                  // Set main argument type
 #  define ENTRYFUNC int main(int __argc, ArgType**__wargv, ArgType**_wenviron)
 # endif                                // PMU/Engine check
 #endif                                 // Target check
+/* == End of system inclusions and setup warnings ========================== */
+#if defined(__GNUC__) || defined(__clang__)    // Using GCC or CLANG(-CL)?
+# pragma GCC diagnostic pop            // Restore original compiler warnings
+# if defined(MACOS)                    // Compiling on MacOS/XCode?
+#  pragma GCC diagnostic warning "-Weverything"
+#  pragma GCC diagnostic ignored "-Wc++98-compat"
+#  pragma GCC diagnostic ignored "-Wc++98-compat-pedantic"
+#  pragma GCC diagnostic ignored "-Wreserved-identifier"
+#  pragma GCC diagnostic ignored "-Wweak-vtables"
+#  pragma GCC diagnostic ignored "-Wcovered-switch-default"
+#  pragma GCC diagnostic ignored "-Wallocator-wrappers"
+#  pragma GCC diagnostic ignored "-Wglobal-constructors"
+#  pragma GCC diagnostic ignored "-Wgnu-zero-variadic-macro-arguments"
+#  pragma GCC diagnostic ignored "-Wexit-time-destructors"
+# else                                 // Windows or Linux?
+#  pragma GCC diagnostic warning "-Wall"
+#  if defined(LINUX)                   // Linux?
+#   pragma GCC diagnostic ignored "-Wc++11-compat"
+#  endif
+# endif                                // OS check
+# pragma GCC diagnostic ignored "-Wpadded"
+# pragma GCC diagnostic ignored "-Wswitch-enum"
+#else                                  // Using Microsoft compiler?
+# pragma warning(pop)                  // Restore all warnings
+# pragma warning(push, 4)              // Enable all warnings
+#endif                                 // Compiler check
 /* == EoF =========================================================== EoF == */

@@ -8,15 +8,20 @@
 #pragma once                           // Only one incursion allowed
 /* ------------------------------------------------------------------------- */
 namespace ICommon {                    // Start of private module namespace
+/* -- Dependencies --------------------------------------------------------- */
+using namespace IGCHelper::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* ------------------------------------------------------------------------- */
 static const char caBlank[] = "";      // Blank C-String on the stack
-/* -- Common class with common objects ------------------------------------- */
+/* -- Class prototype and global ------------------------------------------- */
 class Common;                          // Prototype
 static Common *cCommon = nullptr;      // Global access to class
-class Common                           // Common variables class
-{/* -- Common strings ------------------------------------------------------ */
+/* -- Class body ----------------------------------------------------------- */
+class Common :                         // Common variables class
+  /* -- Base classes ------------------------------------------------------- */
+  GCHelper<Common>                     // Global pointer helper
+{ /* -- Common strings ----------------------------------------------------- */
   const StdString strBlank;
   /* -- Common string views ------------------------------------------------ */
   const StdStringView ssv2Period, ssvAsterisk, ssvBlank, ssvColon, ssvCr,
@@ -25,6 +30,9 @@ class Common                           // Common variables class
     ssvInvalid, ssvLf, ssvLfCr, ssvLuaName, ssvN, ssvNil, ssvNull, ssvOne,
     ssvPeriod, ssvPipe, ssvQuote, ssvSpace, ssvTimeout, ssvTrue, ssvUnknown,
     ssvUnresolved, ssvUnspec, ssvY, ssvZero;
+  /* -- Cvar sources ------------------------------------------------------- */
+  const StdStringView ssvByConsole, ssvByLua, ssvFromCmdLine, ssvFromDatabase,
+    ssvFromManifest, ssvRegistered, ssvSet;
   /* -- StringStream manager class ----------------------------------------- */
   template<class StringStreamType>     // It sets up a permanent StringStream
     class StringStream                 // object for optimum speed.
@@ -32,15 +40,28 @@ class Common                           // Common variables class
     StdLocale       &lLocaleCurrent;   // Current locale
     StringStreamType sstSd,            // Blank string stream to copy defaults
                      sstSdi;           // " imbued
+    /* --------------------------------------------------------------------- */
+    // These next two functions store two ostringstream objects on each thread.
+    // One unimbued and one imbued with the current locale. We do this so we
+    // can reuse the classes without the overhead of recreating the class every
+    // time we use it. Unfortunately, it creates a exit time desturctor warning
+    // but we can safely ignore it. Just don't invoke these recursively or
+    // weird things will happen.
+    /* --------------------------------------------------------------------- */
+#if defined(__clang__)                      // Using GCC or CLANG(-CL)?
+# pragma GCC diagnostic push                // Save the warning settings
+# pragma GCC diagnostic ignored "-Wexit-time-destructors" // Disable warning
+#endif                                      // GCC or CLANG(-CL) check
     /* -- Get a thread localised string stream ----------------------------- */
-    // Note that although using thread_local still has an overhead, it's still
-    // faster to use this then having to recreate stringstreams. Just remember
-    // not to mix the calls with manual use of OStringStream << usage.
     static StringStreamType &Stream()
-      { thread_local StringStreamType sstS; return sstS; }
+      { static thread_local StringStreamType sstS; return sstS; }
     /* -- Get a thread localised imbued string stream ---------------------- */
     static StringStreamType &StreamImbued()
-      { thread_local StringStreamType sstSi; return sstSi; }
+      { static thread_local StringStreamType sstSi; return sstSi; }
+    /* --------------------------------------------------------------------- */
+#if defined(__clang__)                      // Using GCC or CLANG(-CL)?
+# pragma GCC diagnostic pop                 // Restore warnings
+#endif                                      // GCC or CLANG(-CL) check
     /* -- Partial init ----------------------------------------------------- */
     static StringStreamType &StreamPartialReInit(StringStreamType &sstDst,
       StringStreamType &sstDef)
@@ -110,6 +131,14 @@ class Common                           // Common variables class
   const StdStringView &CommonUnspec() const { return ssvUnspec; }
   const StdStringView &CommonYes() const { return ssvY; }
   const StdStringView &CommonZero() const { return ssvZero; }
+  /* -- Return CVar set strings -------------------------------------------- */
+  const StdStringView &CommonFromCmdLine() const { return ssvFromCmdLine; }
+  const StdStringView &CommonFromDatabase() const { return ssvFromDatabase; }
+  const StdStringView &CommonFromManifest() const { return ssvFromManifest; }
+  const StdStringView &CommonByConsole() const { return ssvByConsole; }
+  const StdStringView &CommonByLua() const { return ssvByLua; }
+  const StdStringView &CommonRegistered() const { return ssvRegistered; }
+  const StdStringView &CommonSet() const { return ssvSet; }
   /* -- Return string functions -------------------------------------------- */
   const StdString &CommonBlankStr() const { return strBlank; }
   /* -- Set a new locale --------------------------------------------------- */
@@ -122,6 +151,8 @@ class Common                           // Common variables class
   }
   /* -- Default constructor ------------------------------------- */ protected:
   Common() :
+    /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cCommon },        // Initialise global pointer
     /* -- String view initialisers ----------------------------------------- */
     ssv2Period{ ".." },                ssvAsterisk{ "*" },
     ssvBlank{ caBlank },               ssvColon{ ":" },
@@ -142,12 +173,17 @@ class Common                           // Common variables class
     ssvTrue{ "true" },                 ssvUnknown{ "Unknown" },
     ssvUnresolved{ "<Unresolved>" },   ssvUnspec{ "<Unspecified>" },
     ssvY{ "Y" },                       ssvZero{ "0" },
+    /* -- Initialise cvar set strings -------------------------------------- */
+    ssvByConsole{ " by console" },       ssvByLua{ " by LUA" },
+    ssvFromCmdLine{ " from cmdline" },   ssvFromDatabase{ " from database" },
+    ssvFromManifest{ " from manifest" }, ssvRegistered{ "registered" },
+    ssvSet{ "set" },
     /* -- Locale and string stream initialisers ---------------------------- */
     lLocaleCurrent{ strBlank },        // Initialise locale
     i{ lLocaleCurrent },               // Initialise input string stream
     o{ lLocaleCurrent }                // Initialise output string stream
-    /* -- Set global pointer to static class and init imbued stream -------- */
-    { cCommon = this; }
+    /* -- No code ---------------------------------------------------------- */
+    {}
 };/* ----------------------------------------------------------------------- */
 }                                      // End of public module namespace
 /* ------------------------------------------------------------------------- */

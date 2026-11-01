@@ -9,18 +9,19 @@
 ** ========================================================================= */
 #pragma once                           // Only one incursion allowed
 /* ------------------------------------------------------------------------- */
-namespace ICVar {                      // Start of private module namespace
+namespace ICVars {                     // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IAsset::P;             using namespace ICodec::P;
 using namespace ICommon::P;            using namespace ICVarDef::P;
 using namespace ICVarLib::P;           using namespace IDir::P;
 using namespace IError::P;             using namespace IFillCon::P;
-using namespace IHelper::P;            using namespace IJson::P;
-using namespace ILog::P;               using namespace IMetadata::P;
-using namespace IMutex::P;             using namespace IPSplit::P;
-using namespace ISql::P;               using namespace IStd::P;
-using namespace IString::P;            using namespace ISysUtil::P;
-using namespace IUtil::P;              using namespace Lib::Sqlite;
+using namespace IGCHelper::P;          using namespace IHelper::P;
+using namespace IJson::P;              using namespace ILog::P;
+using namespace IMetadata::P;          using namespace IMutex::P;
+using namespace IPSplit::P;            using namespace ISql::P;
+using namespace IStd::P;               using namespace IString::P;
+using namespace ISysUtil::P;           using namespace IUtil::P;
+using namespace LJson;                 using namespace LSql;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public namespace
 /* ------------------------------------------------------------------------- */
@@ -32,10 +33,13 @@ enum CVarDefaults : unsigned           // Flags when loaded from DB
   DC_OVERWRITE,                        // Overwrite core variables only
   DC_REFRESH                           // Wipe database completely
 }; /* ---------------------------------------------------------------------- */
+/* -- Class prototype and global ------------------------------------------- */
 struct CVars;                          // Class prototype
 static CVars *cCVars = nullptr;        // Pointer to global class
-struct CVars :                         // Start of vars class
+/* -- Class body ----------------------------------------------------------- */
+struct CVars :                         // Members initially public
   /* -- Base classes ------------------------------------------------------- */
+  GCHelper<CVars>,                     // Global pointer helper
   private InitHelper                   // Initialisation helper
 { /* -- Settings ----------------------------------------------------------- */
   constexpr static const size_t        // Some internal settings
@@ -55,174 +59,175 @@ struct CVars :                         // Start of vars class
   ArrayVars        avInternal;         // Quick lookup to internal vars
   StdString        strCBError;         // Callback error message
   /* ----------------------------------------------------------------------- */
-  struct CVarMapNameStruct             // Join initial with cvars
+  struct CVarsMapNameStruct            // Join initial with cvars
   { /* --------------------------------------------------------------------- */
     CVarMap       &cvmMap;             // Reference to variable list
     const StdStringView strName;       // Name of list
     /* --------------------------------------------------------------------- */
-    CVarMapNameStruct(CVarMap &cvmNMap, const StdStringView &strNName) :
-      cvmMap(cvmNMap), strName{strNName} {}
-  };/* --------------------------------------------------------------------- */
-  using CVarMapNameStructArray = StdArray<const CVarMapNameStruct, 2>;
-  using CVarMapNameStructArrayIt = CVarMapNameStructArray::iterator;
-  const CVarMapNameStructArray cvmnsaList; // Holds pending and active lists
+    CVarsMapNameStruct(CVarMap &cvmNMap, const StdStringView &strNName) :
+      cvmMap(cvmNMap), strName{ strNName } {}
+  };/* -- Holds pending and active lists ----------------------------------- */
+  using CVarsMapNameStructArray = StdArray<const CVarsMapNameStruct, 2>;
+  using CVarsMapNameStructArrayIt = CVarsMapNameStructArray::iterator;
+  const CVarsMapNameStructArray cvmnsaList;
+  /* -- Reference to default cvars ----------------------------------------- */
+  const CVarItemStaticList &cvislList;
   /* ----------------------------------------------------------------------- */
-  const CVarItemStaticList &cvislList; // Reference to default cvars
-  /* --------------------------------------------------------------- */ public:
-  bool InitialVarExists(const StdString &strVar) const
-    { return cvmPending.contains(strVar); }
-  /* ----------------------------------------------------------------------- */
-  CVarMapConstIt FindVariableConst(const StdString &strVar) const
-    { return cvmActive.find(strVar); }
-  /* ----------------------------------------------------------------------- */
-  CVarMapIt FindVariable(const StdStringView &ssvVar)
-    { return cvmActive.find(ssvVar); }
-  /* ----------------------------------------------------------------------- */
-  CVarSetEnums Set(const CVarMapIt &cvmiIt, const StdStringView &ssvValue,
-    const CVarFlagsConst cvfcFlags = PCONSOLE,
-    const CVarConditionFlagsConst cvcfcFlags = CCF_THROWONERROR)
-  { return cvmiIt->second.CheckAndSetValue(StdString{ ssvValue }, cvfcFlags,
-      cvcfcFlags, strCBError); }
-  /* ----------------------------------------------------------------------- */
-  CVarSetEnums Set(const StdStringView &ssvVar,
-    const StdStringView &ssvValue, const CVarFlagsConst cvfcFlags = PCONSOLE,
-    const CVarConditionFlagsConst cvcfcFlags = CCF_THROWONERROR)
-  { // Find item and if variable is found? Goto the next step
-    const CVarMapIt cvmiIt{ FindVariable(ssvVar) };
-    if(cvmiIt != cvmActive.end())
-      return Set(cvmiIt, ssvValue, cvfcFlags, cvcfcFlags);
-    // Just return if missing else throw an error
-    if(cvcfcFlags.FlagIsSet(CCF_IGNOREIFMISSING)) return CVS_NOTFOUND;
-    XC("CVar not found!", "Variable", ssvVar, "Value", ssvValue);
-  }
-  /* -- Check that the variable name is valid ------------------------------ */
-  bool IsValidVariableName(const StdStringView &ssvVar) const
-  { // Return failure if length is under minimum allowed or length is over
-    // maximum allowed or first character is not valid.
-    if(ssvVar.size() < stCVarMinLength ||
-      ssvVar.size() > stCVarMaxLength ||
-      StdIsNotAlpha(ssvVar.front())) return false;
-    // Find an invalid character in the string
-    const StringViewConstIt sciPos{
-      StdFindIf(par, StdNext(ssvVar.cbegin()), ssvVar.cend(),
-        [](const char cC) { return StdIsNotAlnum(cC) && cC != '_'; }) };
-    // Success if at end of string
-    if(sciPos == ssvVar.cend()) return true;
-    // Failure if not an underscore
-    if(*sciPos != '_') return false;
-    // Search rest of string but underscore is no longer allowed
-    return StdFindIf(par_unseq, StdNext(sciPos), ssvVar.cend(),
-      [](const char cC) { return StdIsNotAlnum(cC); }) == ssvVar.cend();
-  }
-  /* -- Return the cvar id's value as a string ----------------------------- */
-  const StdString &GetStrInternal(const CVarEnums cveId) const
-  { // Get internal iterator and return value or empty string if invalid
-    const CVarMapConstIt cvmciIt{ GetInternalListConst()[cveId] };
-    return cvmciIt != cvmActive.cend() ? cvmciIt->second.GetValue() :
-      cCommon->CommonBlankStr();
-  }
-  /* -- Return the cvar id's value as a string ----------------------------- */
-  const char *GetCStrInternal(const CVarEnums cveId)
-    { return GetStrInternal(cveId).data(); }
-  /* ----------------------------------------------------------------------- */
-  template<typename IntType>
-    const IntType CVarsGetInternal(const CVarEnums cveId)
-  { return StrToNum<IntType>(GetStrInternal(cveId)); }
-  /* ----------------------------------------------------------------------- */
-  bool SetInitialVar(CVarItem &cviRef, const StdStringView &ssvVal,
+  bool CVarsSetInitialVar(CVarItem &cviRef, const StdStringView &ssvVal,
     const CVarFlagsConst cvfcFlags)
   { // If same value as before?
-    if(cviRef.GetValue() == ssvVal)
+    if(cviRef.CVarGetValue() == ssvVal)
     { // Flags are the same too?
       if(cviRef.FlagIsSet(cvfcFlags))
       { // Log that we're not overriding
         cLog->LogWarningExSafe("CVars initial var '$' already set to '$'!",
-          cviRef.GetVar(), ssvVal, StdIOSHex, cvfcFlags.FlagGet());
+          cviRef.CVarGetVar(), ssvVal, StdIOSHex, cvfcFlags.FlagGet());
         return false;
       } // Flags are not the same so merge the flags and log what we did
       const CVarFlagsConst cvfcOldFlags{ cviRef.FlagGet() };
       cviRef.FlagSet(cvfcFlags);
       cLog->LogDebugExSafe("CVars initial var '$' already set to '$' "
         "with new flags from $$ to $ with $.",
-        cviRef.GetVar(), ssvVal, cvfcOldFlags.FlagGet(), StdIOSHex,
+        cviRef.CVarGetVar(), ssvVal, cvfcOldFlags.FlagGet(), StdIOSHex,
         cvfcOldFlags.FlagGet(), cviRef.FlagGet(), cvfcFlags.FlagGet());
     } // Value is different?
     else
     { // Log that we're overriding the specified variable
       cLog->LogDebugExSafe(
         "CVars initial variable '$' value overridden to '$'.",
-        cviRef.GetVar(), ssvVal);
+        cviRef.CVarGetVar(), ssvVal);
       // Now override
-      cviRef.SetValue(ssvVal);
+      cviRef.CVarSetValue(ssvVal);
       cviRef.FlagSet(cvfcFlags);
     } // Success
     return true;
   }
-  /* ----------------------------------------------------------------------- */
-  CVarSetEnums Reset(const CVarMapIt &cvmiIt,
-    const CVarFlagsConst cvfcFlags=PCONSOLE,
-    const CVarConditionFlagsConst cvcfcFlags = CCF_THROWONERROR)
-      { return cvmiIt->second.ResetValue(cvfcFlags, cvcfcFlags, strCBError); }
-  /* ----------------------------------------------------------------------- */
-  CVarSetEnums Reset(const CVarEnums cveId,
-    const CVarFlagsConst cvfcFlags=PCONSOLE,
-    const CVarConditionFlagsConst cvcfcFlags = CCF_THROWONERROR)
+  /* -- Finds a variable and returns it as read only --------------- */ public:
+  template<class StrType>
+    requires StdIsString<StrType>
+  CVarMapConstIt CVarsFindVarConst(const StrType &strVar) const
+    { return cvmActive.find(strVar); }
+  /* -- Finds a variable and returns it as writable ------------------------ */
+  template<class StrType>
+    requires StdIsString<StrType>
+  CVarMapIt CVarsFindVar(const StrType &strVar)
+    { return cvmActive.find(strVar); }
+  /* -- Returns if the specified standby variable exists ------------------- */
+  template<class StrType>
+    requires StdIsString<StrType>
+  bool CVarsIsInitialVarExist(const StrType &strVar) const
+    { return cvmPending.contains(strVar); }
+  /* -- Returns if the specified variable exists --------------------------- */
+  template<class StrType>
+    requires StdIsString<StrType>
+  bool CVarsIsVarExist(const StrType &strVar) const
+    { return cvmActive.contains(strVar); }
+  /* -- Set value of the specified iterator -------------------------------- */
+  template<class StrType>
+    requires StdIsString<StrType>
+  CVarSetEnums CVarsSetIt(const CVarMapIt &cvmiIt, const StrType &strValue,
+    const CVarFlagsConst cvfcFlags,
+    const CVarCondFlagsConst cvcfcFlags = CCF_THROWONERROR)
+  { return cvmiIt->second.CVarCheckAndSetValue(StdString{ strValue },
+      cvfcFlags, cvcfcFlags, strCBError); }
+  /* -- Set value of the specified variable name --------------------------- */
+  template<class StrTypeVar, class StrTypeVal>
+    requires StdIsString<StrTypeVar> && StdIsString<StrTypeVal>
+  CVarSetEnums CVarsSet(const StrTypeVar &strVar, const StrTypeVal &strValue,
+    const CVarFlagsConst cvfcFlags,
+    const CVarCondFlagsConst cvcfcFlags = CCF_THROWONERROR)
+  { // Find item and if variable is found? Goto the next step
+    const CVarMapIt cvmiIt{ CVarsFindVar(strVar) };
+    if(cvmiIt != cvmActive.end())
+      return CVarsSetIt(cvmiIt, strValue, cvfcFlags, cvcfcFlags);
+    // Just return if missing else throw an error
+    if(cvcfcFlags.FlagIsSet(CCF_IGNOREMISSING)) return CVS_NOTFOUND;
+    XC("CVar not found!", "Variable", strVar, "Value", strValue);
+  }
+  /* -- Check that the variable name is valid ------------------------------ */
+  template<class StrType>
+    requires StdIsString<StrType>
+  bool CVarsIsValidVarName(const StrType &strVar) const
+  { // Return failure if length is under minimum allowed or length is over
+    // maximum allowed or first character is not valid.
+    if(strVar.size() < stCVarMinLength ||
+       strVar.size() > stCVarMaxLength ||
+       StdIsNotAlpha(strVar.front())) return false;
+    // Find an invalid character in the string
+    const typename StrType::const_iterator sciPos{
+      StdFindIf(par, StdNext(strVar.cbegin()), strVar.cend(),
+        [](const char cC) { return StdIsNotAlnum(cC) && cC != '_'; }) };
+    // Success if at end of string
+    if(sciPos == strVar.cend()) return true;
+    // Failure if not an underscore
+    if(*sciPos != '_') return false;
+    // Search rest of string but underscore is no longer allowed
+    return StdFindIf(par_unseq, StdNext(sciPos), strVar.cend(),
+      [](const char cC) { return StdIsNotAlnum(cC); }) == strVar.cend();
+  }
+  /* -- Return the cvar id's value as a string ----------------------------- */
+  const StdString &CVarsGetStrInternal(const CVarEnums cveId) const
   { // Get internal iterator and return value or empty string if invalid
-    const CVarMapIt cvmiIt{ GetInternalListConst()[cveId] };
-    return cvmiIt != cvmActive.cend() ? Reset(cvmiIt, cvfcFlags, cvcfcFlags) :
-      CVS_NOTFOUND;
+    const CVarMapConstIt cvmciIt{ CVarsGetInternalList()[cveId] };
+    return cvmciIt != cvmActive.cend() ? cvmciIt->second.CVarGetValue() :
+      cCommon->CommonBlankStr();
+  }
+  /* -- Return the cvar id's value as a C-string --------------------------- */
+  const char *CVarsGetCStrInternal(const CVarEnums cveId)
+    { return CVarsGetStrInternal(cveId).data(); }
+  /* ----------------------------------------------------------------------- */
+  template<typename IntType>
+    const IntType CVarsGetInternal(const CVarEnums cveId)
+  { return StrToNum<IntType>(CVarsGetStrInternal(cveId)); }
+  /* ----------------------------------------------------------------------- */
+  CVarSetEnums CVarsResetIt(const CVarMapIt &cvmiIt,
+    const CVarFlagsConst cvfcFlags = PCONSOLE,
+    const CVarCondFlagsConst cvcfcFlags = CCF_THROWONERROR)
+  { return cvmiIt->second.CvarCheckAndResetValue(cvfcFlags,
+      cvcfcFlags, strCBError); }
+  /* ----------------------------------------------------------------------- */
+  CVarSetEnums CVarsReset(const CVarEnums cveId,
+    const CVarFlagsConst cvfcFlags = PCONSOLE,
+    const CVarCondFlagsConst cvcfcFlags = CCF_THROWONERROR)
+  { // Get internal iterator and return value or empty string if invalid
+    const CVarMapIt cvmiIt{ CVarsGetInternalList()[cveId] };
+    return cvmiIt != cvmActive.cend() ?
+      CVarsResetIt(cvmiIt, cvfcFlags, cvcfcFlags) : CVS_NOTFOUND;
   }
   /* ----------------------------------------------------------------------- */
-  CVarSetEnums SetInternal(const CVarEnums cveId, const StdString &strValue,
-    const CVarFlagsConst cvfcFlags=PCONSOLE,
-    const CVarConditionFlagsConst cvcfcFlags=CCF_THROWONERROR)
+  CVarSetEnums CVarsSetInternal(const CVarEnums cveId,
+    const StdString &strValue, const CVarFlagsConst cvfcFlags = PCONSOLE,
+    const CVarCondFlagsConst cvcfcFlags = CCF_THROWONERROR)
   { // Get iterator and set the value if valid except return invalid
-    const CVarMapIt cvmiIt{ GetInternalListConst()[cveId] };
+    const CVarMapIt cvmiIt{ CVarsGetInternalList()[cveId] };
     return cvmiIt != cvmActive.cend() ?
-      cvmiIt->second.CheckAndSetValue(strValue,
+      cvmiIt->second.CVarCheckAndSetValue(strValue,
         cvfcFlags, cvcfcFlags, strCBError) : CVS_NOTFOUND;
   }
   /* ----------------------------------------------------------------------- */
   template<typename AnyType>
-    CVarSetEnums SetInternal(const CVarEnums cveId, const AnyType atV)
-      { return SetInternal(cveId, StrFromNum(atV)); }
-  /* ----------------------------------------------------------------------- */
-  void RefreshSettings()
-  { // Completely clear SQL cvars table.
-    cLog->LogDebugSafe("CVars erasing saved engine settings...");
-    cSql->SqlCVarDropTable();
-    cSql->SqlCVarCreateTable();
-    cLog->LogWarningSafe("CVars finished erasing saved engine settings.");
-  }
-  /* ----------------------------------------------------------------------- */
-  void OverwriteExistingSettings()
-  { // Overwrite engine variables with defaults
-    cLog->LogDebugSafe("CVars forcing default engine settings...");
-    cSql->SqlBegin();
-    for(const CVarMapIt &cvmiIt : GetInternalListConst())
-      if(cvmiIt != cvmActive.end()) cSql->SqlCVarPurge(cvmiIt->first);
-    cSql->SqlEnd();
-    cLog->LogWarningSafe("CVars finished setting defaults.");
-  }
+    CVarSetEnums CVarsSetInternalNum(const CVarEnums cveId, const AnyType atV)
+  { return CVarsSetInternal(cveId, StrFromNum(atV)); }
   /* -- -------------------------------------------------------------------- */
-  const ArrayVars &GetInternalListConst() const { return avInternal; }
-  /* ----------------------------------------------------------------------- */
-  bool VarExists(const StdStringView &ssvVar) const
-    { return cvmActive.contains(ssvVar); }
+  const ArrayVars &CVarsGetInternalList() const { return avInternal; }
+  /* -- -------------------------------------------------------------------- */
+  size_t CVarsGetInternalListSize() const
+    { return CVarsGetInternalList().size(); }
   /* -- Return the cvar name's value as a string --------------------------- */
-  static const StdString &GetStr(const CVarMapConstIt &cvmciIt)
-    { return cvmciIt->second.GetValue(); }
+  static const StdString &CVarsGetStrIt(const CVarMapConstIt &cvmciIt)
+    { return cvmciIt->second.CVarGetValue(); }
   /* -- Return the cvar name's default value as a string ------------------- */
-  static const StdString &GetDefStr(const CVarMapConstIt &cvmciIt)
-    { return cvmciIt->second.GetDefValue(); }
+  static const StdString &CVarsGetDefStrIt(const CVarMapConstIt &cvmciIt)
+    { return cvmciIt->second.CVarGetDefValue(); }
   /* -- Unregister variable by iterator ------------------------------------ */
-  void UnregisterVar(const CVarMapIt &cvmiIt)
+  void CVarsUnregister(const CVarMapIt &cvmiIt)
   { // Get cvar data and throw exception if variable has been locked
     const CVarItem &cviRef = cvmiIt->second;
     if(cviRef.FlagIsSet(LOCKED))
-      XC("CVar cannot unregister in callback!", "Variable", cviRef.GetVar());
+      XC("CVar cannot unregister in callback!",
+        "Variable", cviRef.CVarGetVar());
     // Grab the variable for logging
-    const StdString strVar{ cviRef.GetVar() };
+    const StdString strVar{ cviRef.CVarGetVar() };
     // If this cvar is marked as commit, force save or loaded from database?
     // Move back into the initial list so it can be saved.
     if(cviRef.FlagIsAnyOfSet(COMMIT|LOADED))
@@ -233,29 +238,40 @@ struct CVars :                         // Start of vars class
     cLog->LogDebugExSafe("CVars unregistered variable '$'.",  strVar);
   }
   /* -- Do register a new variable without any checks ---------------------- */
-  CVarMapIt RegisterVar(const StdStringView &ssvVar,
+  CVarMapIt CVarsRegister(const StdStringView &ssvVar,
     const StdStringView &ssvValue, CbFunc cbTrigger,
     const CVarFlagsConst cvfcFlags,
-    const CVarConditionFlagsConst cvcfcFlags = CCF_NOTHING)
-  { // Find initial cvar in initial pending list and if not found?
+    const CVarCondFlagsConst cvcfcFlags = CCF_NOTHING)
+  { // Calculate set permission based on source
+    auto SourceToPermission = [](const CVarFlagsConst cvfcS)->CVarFlagsConst
+    { // Convert the S* flag to a P* flag and return it (order is important)
+      return CVarFlagsConst{
+        cvfcS.FlagIsClear(SANY)   ? PANY     :
+        ((cvfcS.FlagIsSet(SCMDLINE) ? PCMDLINE : NONE) |
+         (cvfcS.FlagIsSet(SAPPCFG)  ? PAPPCFG  : NONE) |
+         (cvfcS.FlagIsSet(SUDB)     ? PUDB     : NONE) |
+         (cvfcS.FlagIsSet(SCONSOLE) ? PCONSOLE : NONE) |
+         (cvfcS.FlagIsSet(SLUA)     ? PLUA     : NONE)) };
+    }; // Find initial cvar in initial pending list and if not found?
     const CVarMapIt cvmiPendIt{ cvmPending.find(ssvVar) };
     if(cvmiPendIt == cvmPending.cend())
     { // Register cvar into cvar list and get iterator to it. Although putting
       // the default value in here does not matter since we are about to set it
       // anyway, the decryptfailquiet flag will need it if the decrypt fails.
       const CVarMapIt cvmiIt{ cvmActive.insert({ StdString{ ssvVar },
-        CVarItem{ StdString{ ssvVar }, StdString{ ssvValue }, cbTrigger,
-        cvfcFlags } }).first };
+        CVarItem{ ssvVar, ssvValue, cbTrigger, cvfcFlags } }).first };
       // Capture exceptions as we need to remove the variable if the value
       // failed to set for a multitude of reasons.
       try
-      { // Merge throw on error and new cvar flag to supplied flags
-        const CVarConditionFlagsConst cvcfcSetFlags{
-          cvcfcFlags|CCF_THROWONERROR|CCF_NEWCVAR };
-        // Use the default value. Although we already set the default value
+      { // Use the default value. Although we already set the default value
         // when we inserted it, we need to check if it is valid too.
-        cvmiIt->second.CheckAndSetValue(StdString{ ssvValue }, PANY,
-          cvcfcSetFlags, strCBError);
+        cvmiIt->second.CVarCheckAndSetValue(StdString{ ssvValue },
+          // Permission required to set the value
+          SourceToPermission(cvfcFlags),
+          // Merge throw on error and new cvar flag to supplied flags
+          CVarCondFlagsConst{cvcfcFlags|CCF_THROWONERROR|CCF_NEWCVAR},
+          // Storage for error callback
+          strCBError);
       } // Exception occured?
       catch(const StdException &)
       { // Unregister the variable that was created to not cause problems when
@@ -275,27 +291,23 @@ struct CVars :                         // Start of vars class
       CVarItem &cviRef = cvmiIt->second;
       // If it wasn't initialised from app manifest, set requested value as
       // the default value, otherwise the default value was overridden.
-      if(cviRef.FlagIsClear(SAPPCFG)) cviRef.SetDefValue(ssvValue);
+      if(cviRef.FlagIsClear(SAPPCFG)) cviRef.CVarSetDefValue(ssvValue);
       // Update the function callback
-      cviRef.SetTrigger(cbTrigger);
+      cviRef.CVarSetTrigger(cbTrigger);
       // Strip flags from pending cvar and XOR them with requested flags and
       // a flag to say the flag was moved from the pending list (LOADED).
       cviRef.FlagReset(cvfcFlags | LOADED | (cviRef & CVREGMASK));
-      // Do not use the saved value if the cvar isn't from the command-line,
-      // the application manifest or loaded from the database
-      const StdString &strNewValue =
-        cviRef.FlagIsAnyOfSet(CSAVEABLE|SAPPCFG|SCMDLINE) ?
-          cviRef.GetValue() : StdString{ ssvValue };
-      // Calculate permissions to use based on where the initial var came from
-      const CVarFlagsConst cvfcPermissions{
-        cviRef.FlagIsSet(SCMDLINE) ? PCMDLINE :
-       (cviRef.FlagIsSet(SAPPCFG) ? PAPPCFG :
-       (cviRef.FlagIsSet(SUDB) ? PUDB : PANY)) };
-      // Merge throw on error and new cvar flag to supplied flags
-      const CVarConditionFlagsConst cvcfcSetFlags{
-        cvcfcFlags|CCF_THROWONERROR|CCF_NEWCVAR };
       // Update value and send appropriate perm based on where it came from
-      cviRef.CheckAndSetValue(strNewValue, cvfcPermissions, cvcfcSetFlags,
+      cviRef.CVarCheckAndSetValue(
+        // Do not use the saved value if the cvar isn't from the command-line,
+        // the application manifest or loaded from the database
+        cviRef.FlagIsAnyOfSet(CSAVEABLE|SAPPCFG|SCMDLINE) ?
+          cviRef.CVarGetValue() : StdString{ ssvValue },
+        // Permission required to set the value
+        SourceToPermission(cviRef),
+        // Merge throw on error and new cvar flag to supplied flags
+        CVarCondFlagsConst{ cvcfcFlags|CCF_THROWONERROR|CCF_NEWCVAR },
+        // Error call back destination string
         strCBError);
       // Return iterator
       return cvmiIt;
@@ -305,9 +317,10 @@ struct CVars :                         // Start of vars class
   /* -- Try to set the variable even if it doesnt exist and return result -- */
   bool CVarsSetVarOrInitial(const StdStringView &ssvVar,
     const StdStringView &ssvVal, const CVarFlagsConst cvfcFlags,
-    const CVarConditionFlagsConst cvcfcFlags)
+    const CVarCondFlagsConst cvcfcFlags)
   { // Try to set the variable and grab the result
-    switch(Set(ssvVar, ssvVal, cvfcFlags, cvcfcFlags|CCF_IGNOREIFMISSING))
+    switch(CVarsSet(ssvVar, ssvVal, cvfcFlags,
+      CVarCondFlagsConst{ cvcfcFlags|CCF_IGNOREMISSING }))
     { // Not found? We need to add it to a standby list
       case CVS_NOTFOUND: break;
       // No error or not changed? return success!
@@ -315,7 +328,7 @@ struct CVars :                         // Start of vars class
       // Failed status code
       default: return false;
     } // Check that the variable name is valid.
-    if(!IsValidVariableName(ssvVar))
+    if(!CVarsIsValidVarName(ssvVar))
     { // Throw if theres an error and return failure instead
       if(cvcfcFlags.FlagIsSet(CCF_THROWONERROR))
         XC("CVar name is not valid! Only alphanumeric characters "
@@ -331,11 +344,11 @@ struct CVars :                         // Start of vars class
       // Ignore if lesser priority source then what is allowed. For example,
       // we won't override command-line supplied variables ever with udb loaded
       // variables or application manifest variables.
-      if(cviRef.IsLowerPriority(cvfcFlags))
+      if(cviRef.CVarIsLowerPriority(cvfcFlags))
       { // Was sourced from application manifest?
         if(cvfcFlags.FlagIsSet(SAPPCFG))
         { // Update the default value and flags.
-          cviRef.SetDefValue(ssvVal);
+          cviRef.CVarSetDefValue(ssvVal);
           cviRef.FlagSet(cvfcFlags);
           // Log that this action was taken and return success
           cLog->LogDebugExSafe("CVars overriding default of '$' with '$'!",
@@ -346,7 +359,7 @@ struct CVars :                         // Start of vars class
           ssvVar, ssvVal);
         return false;
       } // Else do the set and return success
-      return SetInitialVar(cviRef, ssvVal, cvfcFlags);
+      return CVarsSetInitialVar(cviRef, ssvVal, cvfcFlags);
     }
     // Check that we can create another variable
     if(cvmPending.size() >= stMaxInactiveCount)
@@ -361,48 +374,44 @@ struct CVars :                         // Start of vars class
       return false;
     } // Check ok so insert
     cvmPending.insert({ StdString{ ssvVar },
-      CVarItem{ StdString{ ssvVar }, StdString{ ssvVal }, NoOp,
-        cvfcFlags } });
+      CVarItem{ ssvVar, ssvVal, NoOp, cvfcFlags } });
     // Success
     return true;
   }
-  /* ----------------------------------------------------------------------- */
-  CVarMap &GetVarList() { return cvmActive; }
-  CVarMapIt GetVarListEnd() { return cvmActive.end(); }
-  size_t GetVarCount() const { return cvmActive.size(); }
-  const CVarMap &GetInitialVarList() const { return cvmPending; }
-  /* ----------------------------------------------------------------------- */
-  bool SetExistingInitialVar(const StdString &strVar, const StdString &strVal,
-    const CVarFlagsConst cvfcFlags = PCONSOLE)
+  /* -- Get a writable version of the variables list ----------------------- */
+  CVarMap &CVarsGetVarList() { return cvmActive; }
+  /* -- Get end of variable list ------------------------------------------- */
+  CVarMapIt CVarsGetVarListEnd() { return cvmActive.end(); }
+  /* -- Get number of registered variables (lua.hpp) ----------------------- */
+  size_t CVarsGetVarCount() const { return cvmActive.size(); }
+  /* -- Get a read-only version of the initial var list (conlib.hpp) ------- */
+  const CVarMap &CVarsGetInitialVarList() const { return cvmPending; }
+  /* -- Set an initial variable that already exists (console.hpp) ---------- */
+  bool CVarsSetExistingInitialVar(const StdString &strVar,
+    const StdString &strVal, const CVarFlagsConst cvfcFlags = PCONSOLE)
   { // Find initial item and return failure if it doesn't exist
     const CVarMapIt cvmiIt{ cvmPending.find(strVar) };
     if(cvmiIt == cvmPending.end()) return false;
     // Set the value and return success
-    return SetInitialVar(cvmiIt->second, strVal, cvfcFlags);
+    return CVarsSetInitialVar(cvmiIt->second, strVal, cvfcFlags);
   }
   /* -- Return last error from callback (also moves it) -------------------- */
-  StdString GetCBError() { return StdMove(strCBError); }
+  StdString CVarsGetCBError() { return StdMove(strCBError); }
+  /* -- Return human readable value of the specified iterator -------------- */
+  static StdString CVarsGetReadableValue(const CVarMapConstIt &cvmciIt)
+    { return cvmciIt->second.CVarGetValueSafe(); }
   /* ----------------------------------------------------------------------- */
-  static const StdString GetValueSafe(const CVarMapConstIt &cvmciIt)
-    { return cvmciIt->second.GetValueSafe(); }
-  /* ----------------------------------------------------------------------- */
-  StdString GetValueSafe(const StdString &strVar) const
-  { // Find item and return invalid if not found
-    const CVarMapConstIt cvmciIt{ FindVariableConst(strVar) };
-    return cvmciIt == cvmActive.cend() ?
-      StdString{ cCommon->CommonInvalid() } : GetValueSafe(cvmciIt);
-  }
-  /* ----------------------------------------------------------------------- */
-  size_t MarkAllEncodedVarsAsCommit()
+  size_t CvarsMarkAllEncodedVarsAsCommit()
   { // Total number of commits
     AtomicSizeT astCommitted{0};
     // Enumerate the initial list and cvar list asyncronously
     StdForEach(par_unseq, cvmnsaList.cbegin(), cvmnsaList.cend(),
-      [&astCommitted](const CVarMapNameStruct &cvmmRef)
+      [&astCommitted](const CVarsMapNameStruct &cvmmRef)
       { // Enumerate the cvars in each list asynchronously
         StdForEach(par_unseq, cvmmRef.cvmMap.begin(), cvmmRef.cvmMap.end(),
           [&astCommitted](CVarMapPair &cvmpRef)
-            { if(cvmpRef.second.MarkEncodedVarAsCommit()) ++astCommitted; });
+            { if(cvmpRef.second.CVarMarkEncodedVarAsCommit())
+                ++astCommitted; });
       });
     // Return commit count
     return astCommitted;
@@ -425,7 +434,7 @@ struct CVars :                         // Start of vars class
     AtomicSizeT astCommitTotal{0}, astPurgeTotal{0};
     // Enumerate the lists asynchronously
     StdForEach(par_unseq, cvmnsaList.cbegin(), cvmnsaList.cend(),
-      [&astCommitTotal, &astPurgeTotal](const CVarMapNameStruct &cvmpIt)
+      [&astCommitTotal, &astPurgeTotal](const CVarsMapNameStruct &cvmpIt)
     { // Total number of commits attempted which may need to be read and
       // written by multiple threads.
       AtomicSizeT astCommit{0}, astPurge{0};
@@ -433,7 +442,7 @@ struct CVars :                         // Start of vars class
       // as well try to do this as quick as possible
       StdForEach(par_unseq, cvmpIt.cvmMap.begin(), cvmpIt.cvmMap.end(),
         [&astCommit, &astPurge](CVarMapPair &cvmpRef)
-          { cvmpRef.second.Save(astCommit, astPurge); });
+          { cvmpRef.second.CVarSave(astCommit, astPurge); });
       // Log variables written
       if(astCommit || astPurge)
         cLog->LogInfoExSafe("CVars committed $ and purged $ from $ pool.",
@@ -457,10 +466,10 @@ struct CVars :                         // Start of vars class
   { // Find var and return empty string or the var
     const CVarMapConstIt cvmciIt{ cvmPending.find(strKey) };
     return cvmciIt != cvmPending.cend() ?
-      cvmciIt->second.GetValue() : cCommon->CommonBlankStr();
+      cvmciIt->second.CVarGetValue() : cCommon->CommonBlankStr();
   }
   /* ----------------------------------------------------------------------- */
-  size_t Clean()
+  size_t CVarsClean()
   { // Get all key names in cvars, no values
     if(!cSql->SqlCVarReadKeys()) return 0;
     // Get vars list
@@ -490,7 +499,7 @@ struct CVars :                         // Start of vars class
         continue;
       } // Get string and find cvar name in live cvar list, ignore if it exists
       const StdString strKey{ sdRef.MemToStringSafe() };
-      if(VarExists(strKey)) continue;
+      if(CVarsIsVarExist(strKey)) continue;
       // Find item in initial/standby cvar list, delete it if found
       const CVarMapConstIt cvmciIt{ cvmPending.find(strKey) };
       if(cvmciIt != cvmPending.end()) cvmPending.erase(cvmciIt);
@@ -509,7 +518,7 @@ struct CVars :                         // Start of vars class
     return astCommit;
   }
   /* ----------------------------------------------------------------------- */
-  size_t LoadFromDatabase()
+  size_t CVarsLoadFromDatabase()
   { // Return if table is not already created or not available
     switch(cSql->SqlCVarCreateTable())
     { // Table already exists?
@@ -561,8 +570,9 @@ struct CVars :                         // Start of vars class
         if(srmciFlagsIt == srmRef.cend()) return;
         const SqlData &sdFlagsRef = srmciFlagsIt->second;
         if(sdFlagsRef.iType != SQLITE_INTEGER) return;
-        const SqlCVarDataFlagsConst
-          scfFlags{ sdFlagsRef.MemReadInt<sqlite_int64>() };
+        const SqlCVarDataFlagsConst scfFlags{
+          static_cast<SqlCVarDataFlagsType>(
+            sdFlagsRef.MemReadInt<sqlite_int64>()) };
         // Get value and goto next record if not found, else set the value
         const SqlRecordsMapConstIt
           srmciValueIt{ srmRef.find(cSqls->strCVValueColumn) };
@@ -577,14 +587,12 @@ struct CVars :                         // Start of vars class
               "and not type $ for '$'!",
               SQLITE_TEXT, sdValueRef.iType, strVar);
             return;
-          }
-          // Store value directly with synchronisation
+          } // Store value directly with synchronisation
           maMutex.MutexCall([this, &strVar, &sdValueRef, &astLoaded](){
             if(CVarsSetVarOrInitial(strVar, sdValueRef.MemToStringSafe(),
-              PUDB|SUDB, CCF_NOTDECRYPTED))
+              CVarFlagsConst{ PUDB|SUDB }, CCF_NOTDECRYPTED))
                 ++astLoaded;
-          });
-          // Go to next item
+          }); // Go to next item
           return;
         } // New decrypted value to write into
         StdString strNewValue;
@@ -607,8 +615,8 @@ struct CVars :                         // Start of vars class
         // is not easy to change a sql database manually if we change the
         // rules on a cvar.
         maMutex.MutexCall([this, &strVar, &strNewValue, &astLoaded](){
-          if(CVarsSetVarOrInitial(strVar, strNewValue, PUDB|SUDB,
-               CCF_DECRYPTED))
+          if(CVarsSetVarOrInitial(strVar, strNewValue,
+               CVarFlagsConst{ PUDB|SUDB }, CCF_DECRYPTED))
             ++astLoaded;
         });
       });
@@ -636,26 +644,26 @@ struct CVars :                         // Start of vars class
     CVarsSaveToDatabase();
     // Log result then dereg core variables, they don't need testing
     cLog->LogDebugExSafe("CVars unregistering core variables...",
-      GetInternalListConst().size());
+      CVarsGetInternalListSize());
     // Enumerate all the internal variables in reverse order
     size_t stVars = 0;
-    for(size_t stIndex = GetInternalListConst().size() - 1;
+    for(size_t stIndex = CVarsGetInternalListSize() - 1;
                stIndex != StdMaxSizeT;
              --stIndex)
     { // Get iterator and unregister it if it is registered
-      const CVarMapIt cvmiIt{ GetInternalListConst()[stIndex] };
+      const CVarMapIt cvmiIt{ CVarsGetInternalList()[stIndex] };
       if(cvmiIt == cvmActive.end()) continue;
       avInternal[stIndex] = cvmActive.end();
-      UnregisterVar(cvmiIt);
+      CVarsUnregister(cvmiIt);
       ++stVars;
     } // This should be 100% impossible but we'll deal with it just incase
     if(!cvmActive.empty())
     { // Something lingers which should be impossible but just incase
       cLog->LogWarningExSafe("CVars unregistered $ engine variables "
         "with $ lingering core engine variables!",
-          GetInternalListConst().size(), cvmActive.size());
+          CVarsGetInternalListSize(), cvmActive.size());
       // Repeat unregistering each remaining variable...
-      do { UnregisterVar(cvmActive.rbegin().base()); }
+      do { CVarsUnregister(cvmActive.rbegin().base()); }
       // ...until the vars list is empty
       while(!cvmActive.empty());
       // Log warning that we finished
@@ -674,7 +682,7 @@ struct CVars :                         // Start of vars class
       const CVarItemStatic &cvisRef = cvislList[stIndex];
       avInternal[stIndex] =
         cMetadata->MetadataIsCoreFlagsHave(cvisRef.cfcRequired) ?
-          RegisterVar(cvisRef.ssvVar, cvisRef.ssvValue, cvisRef.cbTrigger,
+          CVarsRegister(cvisRef.ssvVar, cvisRef.ssvValue, cvisRef.cbTrigger,
             cvisRef.cFlags, CCF_NOTHING) : cvmActive.end();
     } // Finished
     cLog->LogInfoExSafe(
@@ -686,6 +694,7 @@ struct CVars :                         // Start of vars class
   /* -- Default constructor ------------------------------------- */ protected:
   explicit CVars(const CVarItemStaticList &cvislDef) :
     /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cCVars },         // Initialise global pointer
     InitHelper{ __FUNCTION__ },        // Set function name for init helper
     stMaxInactiveCount(CVAR_MAX),      // Initially set to max cvar count
     sstReqActiveSet(-2),               // Initalised by cvar later
@@ -695,27 +704,43 @@ struct CVars :                         // Start of vars class
       { cvmPending, "unregistered" },  // Inactive cvars list
       { cvmActive,  "registered" } }}, // Active cvars list
     cvislList{ cvislDef }              // Default engine cvars list
-    /* -- Set global pointer to static class ------------------------------- */
-    { cCVars = this; }
+    /* -- No code ---------------------------------------------------------- */
+    {}
   /* -- Destructor ---------------------------------------------- */ protected:
   DTORHELPER(~CVars, CVarsDeInit())
   /* --------------------------------------------------------------- */ public:
-  CVarReturn SetDefaults(const CVarDefaults cvdVal)
+  CVarReturn CVarsSetDefaults(const CVarDefaults cvdVal)
   { // Compare defaults setting
     switch(cvdVal)
     { // Use current configuration
       case DC_NONE: break;
       // Set defaults only? Overwrite engine variables with defaults
-      case DC_OVERWRITE: OverwriteExistingSettings(); break;
+      case DC_OVERWRITE:
+        // Overwrite engine variables with defaults
+        cLog->LogDebugSafe("CVars forcing default engine settings...");
+        cSql->SqlBegin();
+        for(const CVarMapIt &cvmiIt : CVarsGetInternalList())
+          if(cvmiIt != cvmActive.end()) cSql->SqlCVarPurge(cvmiIt->first);
+        cSql->SqlEnd();
+        cLog->LogWarningSafe("CVars finished setting defaults.");
+        // Done
+        break;
       // Completely clear SQL cvars table.
-      case DC_REFRESH: RefreshSettings(); break;
+      case DC_REFRESH:
+        // Completely clear SQL cvars table.
+        cLog->LogDebugSafe("CVars erasing saved engine settings...");
+        cSql->SqlCVarDropTable();
+        cSql->SqlCVarCreateTable();
+        cLog->LogWarningSafe("CVars finished erasing saved engine settings.");
+        // Done
+        break;
       // Invalid value
       default: return DENY;
     } // Ok
     return ACCEPT;
   }
   /* ----------------------------------------------------------------------- */
-  CVarReturn SetDisplayFlags(const CVarShowFlagsType cvsftFlags)
+  CVarReturn CVarsSetDisplayFlags(const CVarShowFlagsType cvsftFlags)
   { // Failed if flags are not valid
     if(cvsftFlags != CSF_NONE && (cvsftFlags & ~CSF_MASK)) return DENY;
     // Set the new flags
@@ -723,22 +748,18 @@ struct CVars :                         // Start of vars class
     // Done
     return ACCEPT;
   }
-  /* ----------------------------------------------------------------------- */
-  CVarReturn LoadSettings(const bool bDoLoad)
-  { // Load settings if needed
-    if(bDoLoad) LoadFromDatabase();
-    // Same
-    return ACCEPT;
-  }
+  /* -- Load settings if needed -------------------------------------------- */
+  CVarReturn CVarsLoadSettings(const bool bDoLoad)
+    { if(bDoLoad) CVarsLoadFromDatabase(); return ACCEPT; }
   /* -- Set maximum offline cvar count ------------------------------------- */
-  CVarReturn MaxICountModified(const size_t stCount)
+  CVarReturn CVarsMaxICountModified(const size_t stCount)
     { return CVarSimpleSetInt(stMaxInactiveCount, stCount); }
   /* -- Set active configuration set --------------------------------------- */
-  CVarReturn SetConfigActiveSet(const ssize_t sstId)
+  CVarReturn CVarsSetConfigActiveSet(const ssize_t sstId)
     { return CVarSimpleSetIntNLG(sstReqActiveSet, sstId,
         static_cast<ssize_t>(-2), StdLimits<ssize_t>::max()); }
   /* -- Set and execute default app configuration file --------------------- */
-  CVarReturn ExecuteAppConfig(const StdString &strFile, StdString &strVal)
+  CVarReturn CVarsExecAppConfig(const StdString &strFile, StdString &strVal)
   { // Convert whole file data to a string
     const Json jsManifest{ StrAppend(strFile, "." JSON_EXTENSION) };
     // Check version is correct
@@ -749,7 +770,7 @@ struct CVars :                         // Start of vars class
         "Manfiest", jsManifest.NameGet(), "Required", uVersionRequired,
         "Actual",   uVersion);
     // Look for constants and throw if there are none then report them in log
-    using Lib::RapidJson::Value;
+    using LJson::Value;
     const Value &rjvConstants = jsManifest.GetValue("Constants");
     if(!rjvConstants.IsObject())
       XC("Constants array not valid!", "Manfiest", jsManifest.NameGet());
@@ -757,8 +778,8 @@ struct CVars :                         // Start of vars class
     size_t stGood = 0, stBad = 0;
     // Precompute compulsory flags
     const CVarFlagsConst cvfcFlags{ PAPPCFG|SAPPCFG };
-    const CVarConditionFlagsConst cvcfcFlags{
-      CCF_IGNOREIFMISSING|CCF_THROWONERROR|CCF_NOMARKCOMMIT };
+    const CVarCondFlagsConst cvcfcFlags{
+      CCF_IGNOREMISSING|CCF_THROWONERROR|CCF_NOMARKCOMMIT };
     // Add the characters the manifest file cares about
     StdForEach(par_unseq, rjvConstants.MemberBegin(), rjvConstants.MemberEnd(),
       [this, &stGood, &stBad, cvfcFlags, cvcfcFlags]
@@ -767,7 +788,7 @@ struct CVars :                         // Start of vars class
       const Value &rjvKey = rjvItem.name, &rjvValue = rjvItem.value;
       switch(rjvValue.GetType())
       { // Json entry is a number type?
-        case Lib::RapidJson::kNumberType:
+        case LJson::kNumberType:
           if(CVarsSetVarOrInitial(rjvKey.GetString(),
              (rjvValue.IsUint() ? StrFromNum(rjvValue.GetUint()) :
              (rjvValue.IsInt() ? StrFromNum(rjvValue.GetInt()) :
@@ -775,18 +796,18 @@ struct CVars :                         // Start of vars class
             ++stGood; else ++stBad;
           break;
         // Json entry is a string type?
-        case Lib::RapidJson::kStringType:
+        case LJson::kStringType:
           if(CVarsSetVarOrInitial(rjvKey.GetString(), rjvValue.GetString(),
              cvfcFlags, cvcfcFlags))
             ++stGood; else ++stBad;
           break;
         // Json entry is a boolean type?
-        case Lib::RapidJson::kTrueType:
+        case LJson::kTrueType:
           if(CVarsSetVarOrInitial(rjvKey.GetString(),
              cCommon->CommonOne(), cvfcFlags, cvcfcFlags))
             ++stGood; else ++stBad;
           break;
-        case Lib::RapidJson::kFalseType:
+        case LJson::kFalseType:
           if(CVarsSetVarOrInitial(rjvKey.GetString(),
              cCommon->CommonZero(), cvfcFlags, cvcfcFlags))
             ++stGood; else ++stBad;
@@ -800,8 +821,8 @@ struct CVars :                         // Start of vars class
       }
     }); // Compare requested active set
     if(sstReqActiveSet == -2)
-    { // Optionally look for a active set value and if it exists. This useful so
-      // developers can switch between different configurations easier.
+    { // Optionally look for a active set value and if it exists. This useful
+      // so developers can switch between different configurations easier.
       const Value::ConstMemberIterator
         vcmiIt{ jsManifest.FindMember("ActiveSet") };
       if(vcmiIt != jsManifest.MemberEnd())
@@ -836,7 +857,7 @@ struct CVars :                         // Start of vars class
           "Name",    jsManifest.NameGet(), "Set", stIndex,
           "Maximum", rjvActiveSetArray.Size());
       // Throw an exception if the specified value is not an object
-      using Lib::RapidJson::SizeType;
+      using LJson::SizeType;
       const Value &rjvObject =
         rjvActiveSetArray[static_cast<SizeType>(stIndex)];
       if(!rjvObject.IsObject())
@@ -851,7 +872,7 @@ struct CVars :                         // Start of vars class
         const Value &rjvKey = rjvItem.name, &rjvValue = rjvItem.value;
         switch(rjvValue.GetType())
         { // Json entry is a number type?
-          case Lib::RapidJson::kNumberType:
+          case LJson::kNumberType:
             if(CVarsSetVarOrInitial(rjvKey.GetString(),
                  (rjvValue.IsUint() ? StrFromNum(rjvValue.GetUint()) :
                  (rjvValue.IsInt() ? StrFromNum(rjvValue.GetInt()) :
@@ -859,18 +880,18 @@ struct CVars :                         // Start of vars class
               ++stGood; else ++stBad;
             break;
           // Json entry is a string type?
-          case Lib::RapidJson::kStringType:
+          case LJson::kStringType:
             if(CVarsSetVarOrInitial(rjvKey.GetString(), rjvValue.GetString(),
                  cvfcFlags, cvcfcFlags))
               ++stGood; else ++stBad;
             break;
           // Json entry is a boolean type?
-          case Lib::RapidJson::kTrueType:
+          case LJson::kTrueType:
             if(CVarsSetVarOrInitial(rjvKey.GetString(),
                cCommon->CommonOne(), cvfcFlags, cvcfcFlags))
               ++stGood; else ++stBad;
             break;
-          case Lib::RapidJson::kFalseType:
+          case LJson::kFalseType:
             if(CVarsSetVarOrInitial(rjvKey.GetString(),
                cCommon->CommonZero(), cvfcFlags, cvcfcFlags))
               ++stGood; else ++stBad;

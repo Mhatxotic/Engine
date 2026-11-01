@@ -63,8 +63,6 @@ cConsole->ConsoleAddLineA("Audio subsystem reset ",
 /* ------------------------------------------------------------------------- */
 { "assets", 1, 1, CFL_BASIC, [](const Args &){
 /* ------------------------------------------------------------------------- */
-// Get reference to arrays collector class and lock it so it's not changed
-const LockGuard lgAssetsSync{ cAssets->MutexGet() };
 // Size of all blocks
 size_t stTotal = 0;
 // Number of bytes to show
@@ -142,7 +140,7 @@ cConsole->ConsoleAddLineF(
    "Library: OpenAL $; Flags: $ (0x$$$).\n"
    "Playback: $.\n"
    "Sources: $ allocated (Max $ Stereo; $ Mono).",
-  cOal->GetVersion(),
+  cOal->OalGetVersion(),
   StrFromEvalTokens({
     { cOal->FlagIsSet(AFL_INITCONTEXT),     'C' },
     { cOal->FlagIsSet(AFL_INITDEVICE),      'D' },
@@ -154,8 +152,9 @@ cConsole->ConsoleAddLineF(
     { cOal->FlagIsSet(AFL_INITIALISED),     'I' },
   }),
   StdIOSHex, cOal->FlagGet(), StdIOSDec,
-  cOal->GetPlaybackDevice(),
-  cSources->size(), cOal->GetMaxStereoSources(), cOal->GetMaxMonoSources());
+  cOal->OalGetPlaybackDevice(),
+  cSources->size(), cOal->OalGetMaxStereoSources(),
+    cOal->OalGetMaxMonoSources());
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'audio' function
 /* ========================================================================= */
@@ -192,8 +191,8 @@ for(const Bin*const bPtr : *cBins)
 { // Get reference to class and write its data to the table
   const Bin &bRef = *bPtr;
   sTable.DataN(bRef.Serial()).DataN(bRef.DimGetWidth())
-        .DataN(bRef.DimGetHeight()).DataN(bRef.Occupancy(), 7)
-        .DataN(bRef.Total()).DataN(bRef.Used()).DataN(bRef.Free());
+        .DataN(bRef.DimGetHeight()).DataN(bRef.BinOccupancy(), 7)
+        .DataN(bRef.BinTotal()).DataN(bRef.BinUsed()).DataN(bRef.BinFree());
 } // Log counts
 cConsole->ConsoleAddLineA(sTable.Finish(),
   StrPluraliseNum(cBins->size(), "bin.", "bins."));
@@ -213,7 +212,7 @@ Statistic sTable;
 sTable.Header("X").Header().Header("FILE", false).Header("C", false)
       .Header("CN", false).Reserve(cSockets->GetCertListSize());
 // Get current time
-StdTimeT stTime = cmSys.GetTimeS();
+StdTimeT stTime = cmSys.ClockGetTimeSeconds();
 // Walk shader list
 for(const Certs::X509Pair &xPair : cSockets->GetCertList())
 { // Get if certificate expired
@@ -443,7 +442,7 @@ cConsole->ConsoleAddLineA("Redraw of terminal window requested!");
 /* ========================================================================= */
 { "cvars", 1, 2, CFL_BASIC, [](const Args &aArgs){
 /* ------------------------------------------------------------------------- */
-cConsole->ConsoleAddLine(VariablesMakeList(cCVars->GetVarList(),
+cConsole->ConsoleAddLine(VariablesMakeList(cCVars->CVarsGetVarList(),
   aArgs.size() >= 2 ? aArgs[1] : cCommon->CommonBlankStr()));
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'cvars' function
@@ -453,7 +452,7 @@ cConsole->ConsoleAddLine(VariablesMakeList(cCVars->GetVarList(),
 /* ========================================================================= */
 { "cvclr", 1, 1, CFL_BASIC, [](const Args &){
 /* ------------------------------------------------------------------------- */
-cConsole->ConsoleAddLineA(StrPluraliseNum(cCVars->Clean(),
+cConsole->ConsoleAddLineA(StrPluraliseNum(cCVars->CVarsClean(),
   "cvar", "cvars"), " purged.");
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'cvclr' function
@@ -472,7 +471,7 @@ cConsole->SetVarInput(aArgs[1]);
 /* ========================================================================= */
 { "cvload", 1, 1, CFL_BASIC, [](const Args &){
 /* ------------------------------------------------------------------------- */
-cConsole->ConsoleAddLineA(StrPluraliseNum(cCVars->LoadFromDatabase(),
+cConsole->ConsoleAddLineA(StrPluraliseNum(cCVars->CVarsLoadFromDatabase(),
   "cvar", "cvars"), " reloaded.");
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'cvload' function
@@ -490,7 +489,7 @@ cConsole->ConsoleAddLineA(StrPluraliseNum(cCVars->LoadFromDatabase(),
 // Create the private key and if succeeded? Show the result
 if(cSql->SqlCreatePrivateKey())
   cConsole->ConsoleAddLineF("New private key set and $ variables re-encoded!",
-    cCVars->MarkAllEncodedVarsAsCommit());
+    cCVars->CvarsMarkAllEncodedVarsAsCommit());
 // Else failed so show the error
 else cConsole->ConsoleAddLine("Failed to create new private key!");
 /* ------------------------------------------------------------------------- */
@@ -503,7 +502,7 @@ else cConsole->ConsoleAddLine("Failed to create new private key!");
 /* ========================================================================= */
 { "cvpend", 1, 2, CFL_BASIC, [](const Args &aArgs){
 /* ------------------------------------------------------------------------- */
-cConsole->ConsoleAddLine(VariablesMakeList(cCVars->GetInitialVarList(),
+cConsole->ConsoleAddLine(VariablesMakeList(cCVars->CVarsGetInitialVarList(),
   aArgs.size() >= 2 ? aArgs[1] : cCommon->CommonBlankStr()));
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'cvpend' function
@@ -603,7 +602,7 @@ sTable.Header("#").Header().Header("SIZE").Header().Header("CA").Header("MA")
       .Reserve(silDirs.size() + silFiles.size());
 // For each directory we found
 size_t stIndex = 0;
-const StdTimeT ttTime = cmSys.GetTimeS();
+const StdTimeT ttTime = cmSys.ClockGetTimeSeconds();
 for(const StrItemPair &sipPair : silDirs)
 { // Get item data and add directory information
   const Item &itData = sipPair.second;
@@ -671,8 +670,10 @@ cConsole->ConsoleAddLineA(sTable.Finish(), StrPluraliseNum(ssmEnv.size(),
 /* ------------------------------------------------------------------------- */
 // Log event counts
 cConsole->ConsoleAddLineF("$ and $.",
-  StrPluraliseNum(cEvtMain->SizeSafe(), "engine event", "engine events"),
-  StrPluraliseNum(cEvtWin->SizeSafe(), "window event", "window events"));
+  StrPluraliseNum(cEvtMain->EvtCoreSizeSafe(),
+    "engine event", "engine events"),
+  StrPluraliseNum(cEvtWin->EvtCoreSizeSafe(),
+    "window event", "window events"));
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'events' function
 /* ========================================================================= */
@@ -696,10 +697,10 @@ const function ShowFboInfo{ [](const Fbo &fRef, Statistic &sTable,
                 { fRef.FboIsClearEnabled(),        'C' }})
         .DataN(fRef.FboGetFilter()).DataN(fRef.DimGetWidth())
         .DataN(fRef.DimGetHeight())
-        .DataN(fRef.FboGetStageConst().CoordsGetX1())
-        .DataN(fRef.FboGetStageConst().CoordsGetY1())
-        .DataN(fRef.FboGetStageConst().CoordsGetX2())
-        .DataN(fRef.FboGetStageConst().CoordsGetY2())
+        .DataN(fRef.FboGetStage().CoordsGetX1())
+        .DataN(fRef.FboGetStage().CoordsGetY1())
+        .DataN(fRef.FboGetStage().CoordsGetX2())
+        .DataN(fRef.FboGetStage().CoordsGetY2())
         .DataN(fRef.FboGetTris())
         .DataN(fRef.FboGetCmds())
         .DataN(fRef.FboGetTrisReserved())
@@ -776,24 +777,26 @@ cConsole->FindText(StrImplode(aArgs, cCommon->CommonSpace(), 1));
 { "fonts", 1, 1, CFL_VIDEO, [](const Args &){
 /* ------------------------------------------------------------------------- */
 const function ShowFontInfo{ [](Statistic &sTable, const Font &fRef)
-  { sTable.DataN(fRef.Serial())
+  { sTable.DataN(fRef.Atlas::Serial())
           .DataE({
             { fRef.LockIsSet(),                'L' },
-            { fRef.IsFontBitmap(),             'B' },
-            { fRef.IsFontFreeType(),           'T' },
+            { fRef.ImageDataIsFontBitmap(),    'B' },
+            { fRef.ImageDataIsFontFreeType(),  'T' },
             { fRef.FlagIsSet(FF_USEGLYPHSIZE), 'S' },
             { fRef.FlagIsSet(FF_STROKETYPE2),  'A' },
             { fRef.FlagIsSet(FF_FLOORADVANCE), 'F' },
             { fRef.FlagIsSet(FF_CEILADVANCE),  'C' },
             { fRef.FlagIsSet(FF_ROUNDADVANCE), 'R' }
           })
-          .DataN(fRef.GetCharScale(), 6)
-          .DataN(fRef.GetTexOccupancy(), 6)
-          .DataN(fRef.GetCharCount()).Data(fRef.NameGet()); }
+          .DataN(fRef.ftflExtras.size())
+          .DataN(fRef.FontGetCharScale(), 6)
+          .DataN(fRef.AtlasOccupancy(), 6)
+          .DataN(fRef.FontGetCharCount()).Data(fRef.NameGet()); }
 }; // Text table class to help us write neat output
 Statistic sTable;
-sTable.Header("ID").Header("FLAG").Header("SCALE").Header("TEXOCPCY")
-      .Header("CC").Header("NAME", false).Reserve(1 + cFonts->size());
+sTable.Header("ID").Header("FLAG").Header("SUB").Header("SCALE")
+      .Header("TEXOCPCY").Header("CC").Header("NAME", false)
+      .Reserve(1 + cFonts->size());
 // Include console font
 ShowFontInfo(sTable, cConGfx->ConGfxGetFontRef());
 // Walk through font classes
@@ -810,21 +813,24 @@ cConsole->ConsoleAddLineA(sTable.Finish(),
 /* ========================================================================= */
 { "ftfs", 1, 1, CFL_BASIC, [](const Args &){
 /* ------------------------------------------------------------------------- */
-// Get reference to fonts collector class and lock it so it's not changed
-const LockGuard lgFtfsSync{ cFtfs->MutexGet() };
 // Text table class to help us write neat output
 Statistic sTable;
-sTable.Header("ID").Header("GLYPH").Header("FW").Header("FH").Header("DW")
-      .Header("DH").Header("STYLE", false).Header("FAMILY", false)
+sTable.Header("ID").Header("FLAG").Header("GLYPH").Header("FW").Header("FH")
+      .Header("DW").Header("DH").Header("STYLE", false).Header("FAMILY", false)
       .Header("FILENAME", false).Reserve(cFtfs->size());
 // Walk through ftf classes
 for(const Ftf*const fPtr : *cFtfs)
 { // Get reference to class and write its data to the table
   const Ftf &fRef = *fPtr;
-  sTable.DataN(fRef.Serial()).DataN(fRef.GetGlyphCount())
+  sTable.DataN(fRef.Serial())
+        .DataE({
+          { fRef.FtfIsLoaded(),  'I' }, { fRef.LockIsSet(),          'L' },
+          { fRef.FtfIsOutline(), 'O' }, { fRef.FtfIsStrokerLoaded(), 'S' },
+        })
+        .DataN(fRef.FtfGetGlyphCount())
         .DataN(fRef.DimGetWidth(),0).DataN(fRef.DimGetHeight(),0)
         .DataN(fRef.duDPI.DimGetWidth()).DataN(fRef.duDPI.DimGetHeight())
-        .Data(fRef.GetStyle()).Data(fRef.GetFamily())
+        .Data(fRef.FtfGetStyle()).Data(fRef.FtfGetFamily())
         .Data(fRef.NameGet());
 } // Log counts
 cConsole->ConsoleAddLineA(sTable.Finish(),
@@ -848,11 +854,11 @@ cConsole->ConsoleAddLineF(
   "- Stage: $,$,$,$; Fbo: $x$; OFlags: 0x$$.\n"
   "- Triangles: $$/$; Commands: $/$.\n"
   "FPS: $$/s ($/s); Eff: $%; Limit: $.",
-  cOgl->GetRenderer(), cDisplay->DisplayGetMonitorName(),
-  cOgl->GetVersion(), cOgl->GetVendor(),
+  cOgl->OglGetRenderer(), cDisplay->DisplayGetMonitorName(),
+  cOgl->OglGetVersion(), cOgl->OglGetVendor(),
   cOgl->FlagIsSet(GFL_HAVEMEM) ?
     StrFormat("Memory: $ mBytes ($ mBytes available).\n",
-      cOgl->GetVRAMTotal() / 1048576, cOgl->GetVRAMFree() / 1048576) :
+      cOgl->OglGetVRAMTotal() / 1048576, cOgl->OglGetVRAMFree() / 1048576) :
     cCommon->CommonBlankStr(),
   cInput->DimGetWidth(), cInput->DimGetHeight(),
     StrFromRatio(cInput->DimGetWidth(), cInput->DimGetHeight()),
@@ -861,7 +867,7 @@ cConsole->ConsoleAddLineF(
     StdIOSHex, cDisplay->FlagGet(),
   StdIOSDec, cDisplay->DisplayGetFSType(),
     cDisplay->DisplayGetFSTypeString(),
-  cOgl->MaxTexSize(), cFboCore->DimGetWidth(), cFboCore->DimGetHeight(),
+  cOgl->OglMaxTexSize(), cFboCore->DimGetWidth(), cFboCore->DimGetHeight(),
     StrFromRatio(cFboCore->DimGetWidth(), cFboCore->DimGetHeight()),
     cFboCore->FboCoreGetMatrixWidth(), cFboCore->FboCoreGetMatrixHeight(),
     StrFromRatio(cFboCore->FboCoreGetMatrixWidth(),
@@ -884,7 +890,7 @@ cConsole->ConsoleAddLineF(
   StdIOSFixed, cFboCore->FboCoreGetFPS(), cDisplay->DisplayGetRefreshRate(),
   UtilMakePercentage(cFboCore->FboCoreGetFPS(),
     cDisplay->DisplayGetRefreshRate()),
-  cOgl->GetLimit());
+  cOgl->OglGetLimit());
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'gpu' function
 /* ========================================================================= */
@@ -893,7 +899,7 @@ cConsole->ConsoleAddLineF(
 /* ========================================================================= */
 { "greset", 1, 1, CFL_VIDEO, [](const Args &){
 /* ------------------------------------------------------------------------- */
-cEvtMain->RequestGLReInit();
+cEvtMain->EvtMainRequestGLReInit();
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'gpu' function
 /* ========================================================================= */
@@ -903,8 +909,6 @@ cEvtMain->RequestGLReInit();
 /* ========================================================================= */
 { "images", 1, 2, CFL_BASIC, [](const Args &aArgs){
 /* ------------------------------------------------------------------------- */
-// Get reference to images collector class and lock it so it's not changed
-const LockGuard lgImagesSync{ cImages->MutexGet() };
 // If we have more than one parameter?
 if(aArgs.size() == 2)
 { // Get slot data and return if it is a bad slot
@@ -913,20 +917,21 @@ if(aArgs.size() == 2)
     return cConsole->ConsoleAddLine("Invalid image id!");
   const Image &iRef = **StdNext(cImages->cbegin(), static_cast<ssize_t>(stId));
   // If image is dynamic to save memory then there will be no slots
-  if(!iRef.GetSlotCount())
+  if(!iRef.ImageDataGetSlotCount())
     return cConsole->ConsoleAddLineF("Image ($) at $ is not dynamic!",
       iRef.NameGet(), stId);
   // Text table class to help us write neat output
   Statistic sTable;
   sTable.Header("SIZX").Header("SIZY").Header("SIZE")
-        .Reserve(iRef.GetSlotCount());
+        .Reserve(iRef.ImageDataGetSlotCount());
   // For each slot
-  for(const ImageSlot &imdD : iRef.GetSlotsConst())
+  for(const ImageSlot &imdD : iRef.ImageDataGetSlots())
     sTable.DataN(imdD.DimGetWidth()).DataN(imdD.DimGetHeight())
           .DataN(imdD.MemSize());
   // Log texture counts
   return cConsole->ConsoleAddLineF("$$ in $.", sTable.Finish(),
-    StrPluraliseNum(iRef.GetSlotCount(), "slot", "slots"), iRef.NameGet());
+    StrPluraliseNum(iRef.ImageDataGetSlotCount(), "slot", "slots"),
+      iRef.NameGet());
 } // Text table class to help us write neat output
 Statistic sTable;
 sTable.Header("#").Header("ID").Header("FLAG", false).Header("SIZW")
@@ -938,25 +943,41 @@ for(const Image*const iPtr : *cImages)
 { // Get reference to class and write its data to the table
   const Image &iRef = *iPtr;
   sTable.DataN(stIndex++).DataN(iRef.Serial()).DataE({
-    { iRef.LockIsSet(),         'L' }, { iRef.IsDynamic(),         'D' },
-    { iRef.IsPurposeFont(),     'F' }, { iRef.IsPurposeImage(),    'I' },
-    { iRef.IsPurposeTexture(),  'T' }, { iRef.IsLoadAsPNG(),       '0' },
-    { iRef.IsLoadAsJPEG(),      '1' }, { iRef.IsLoadAsGIF(),       '2' },
-    { iRef.IsLoadAsDDS(),       '3' }, { iRef.IsLoadAsWEBP(),      '4' },
-    { iRef.IsConvertAtlas(),    'a' }, { iRef.IsActiveAtlas(),     'A' },
-    { iRef.IsConvertReverse(),  's' }, { iRef.IsActiveReverse(),   'S' },
-    { iRef.IsConvertRGB(),      'u' }, { iRef.IsActiveRGB(),       'U' },
-    { iRef.IsConvertRGBA(),     'x' }, { iRef.IsActiveRGBA(),      'X' },
-    { iRef.IsConvertBGROrder(), 'y' }, { iRef.IsActiveBGROrder(),  'Y' },
-    { iRef.IsConvertBinary(),   'b' }, { iRef.IsActiveBinary(),    'B' },
-    { iRef.IsConvertRGBOrder(), 'z' }, { iRef.IsActiveRGBOrder(),  'Z' },
-    { iRef.IsConvertGPUCompat(),'g' }, { iRef.IsActiveGPUCompat(), 'G' },
-    { iRef.IsCompressed(),      'C' }, { iRef.IsPalette(),         'P' },
-    { iRef.IsMipmaps(),         'M' }, { iRef.IsReversed(),        'R' },
+    { iRef.LockIsSet(),                  'L' },
+    { iRef.ImageDataIsDynamic(),         'D' },
+    { iRef.ImageDataIsPurposeFont(),     'F' },
+    { iRef.ImageDataIsPurposeImage(),    'I' },
+    { iRef.ImageDataIsPurposeTexture(),  'T' },
+    { iRef.ImageDataIsLoadAsPNG(),       '0' },
+    { iRef.ImageDataIsLoadAsJPEG(),      '1' },
+    { iRef.ImageDataIsLoadAsGIF(),       '2' },
+    { iRef.ImageDataIsLoadAsDDS(),       '3' },
+    { iRef.ImageDataIsLoadAsWEBP(),      '4' },
+    { iRef.ImageDataIsConvertAtlas(),    'a' },
+    { iRef.ImageDataIsActiveAtlas(),     'A' },
+    { iRef.ImageDataIsConvertReverse(),  's' },
+    { iRef.ImageDataIsActiveReverse(),   'S' },
+    { iRef.ImageDataIsConvertRGB(),      'u' },
+    { iRef.ImageDataIsActiveRGB(),       'U' },
+    { iRef.ImageDataIsConvertRGBA(),     'x' },
+    { iRef.ImageDataIsActiveRGBA(),      'X' },
+    { iRef.ImageDataIsConvertBGROrder(), 'y' },
+    { iRef.ImageDataIsActiveBGROrder(),  'Y' },
+    { iRef.ImageDataIsConvertBinary(),   'b' },
+    { iRef.ImageDataIsActiveBinary(),    'B' },
+    { iRef.ImageDataIsConvertRGBOrder(), 'z' },
+    { iRef.ImageDataIsActiveRGBOrder(),  'Z' },
+    { iRef.ImageDataIsConvertGPUCompat(),'g' },
+    { iRef.ImageDataIsActiveGPUCompat(), 'G' },
+    { iRef.ImageDataIsCompressed(),      'C' },
+    { iRef.ImageDataIsPalette(),         'P' },
+    { iRef.ImageDataIsMipmaps(),         'M' },
+    { iRef.ImageDataIsReversed(),        'R' },
   }).DataN(iRef.DimGetWidth()).DataN(iRef.DimGetHeight())
-    .DataN(iRef.GetBitsPerPixel()).DataN(iRef.GetBytesPerPixel())
-    .DataN(iRef.GetSlotCount()).DataN(iRef.GetAlloc())
-    .Data(ImageGetPixelFormat(iRef.GetPixelType()))
+    .DataN(iRef.ImageDataGetBitsPerPixel())
+    .DataN(iRef.ImageDataGetBytesPerPixel())
+    .DataN(iRef.ImageDataGetSlotCount()).DataN(iRef.ImageDataGetAlloc())
+    .Data(ImageLibGetPixelFormat(iRef.ImageDataGetPixelType()))
     .Data(iRef.NameGet());
 } // Log texture counts
 cConsole->ConsoleAddLineA(sTable.Finish(),
@@ -1001,7 +1022,7 @@ if(aArgs.size() > 1)
   if(stArg >= cInput->JoyGetCount())
     return cConsole->ConsoleAddLine("Joystick index argument invalid!");
   // Get joystick information and return if not connected
-  const JoyInfo &jiRef = cInput->JoyGetConst(stArg);
+  const JoyInfo &jiRef = cInput->JoyGet(stArg);
   if(jiRef.JoyIsDisconnected())
     return cConsole->ConsoleAddLine("Joystick is not being polled right now!");
   // Build axis state data
@@ -1049,7 +1070,7 @@ sTable.Header("ID").Header("FL").Header("AX").Header("BT")
       .Header("GUID", false).Header("NAME", false)
       .Header("IDENT", false).Reserve(cInput->JoyGetCount());
 // For each joystick
-const JoyList &jlList = cInput->JoyListGetConst();
+const JoyList &jlList = cInput->JoyListGet();
 for(const JoyInfo &jiRef : jlList)
 { // If joystick is disconnected and joystick name was empty then ignore it.
   if(jiRef.JoyIsDisconnected() && jiRef.NameIsNotSet()) continue;
@@ -1085,8 +1106,6 @@ cConsole->ConsoleAddLineF("$$ connected ($ supported).\n"
 /* ========================================================================= */
 { "jsons", 1, 1, CFL_BASIC, [](const Args &){
 /* ------------------------------------------------------------------------- */
-// Get reference to jsons collector class and lock it so it's not changed
-const LockGuard lgJsonsSync{ cJsons->MutexGet() };
 // Print totals
 cConsole->ConsoleAddLineA(StrPluraliseNum(cJsons->size(), "json.", "jsons."));
 /* ------------------------------------------------------------------------- */
@@ -1153,8 +1172,6 @@ cConsole->ConsoleAddLine(cLua->LuaCompileStringAndReturnResult(
 /* ========================================================================= */
 { "lfuncs", 1, 1, CFL_BASIC, [](const Args &){
 /* ------------------------------------------------------------------------- */
-// Get reference to luarefs collector class and lock it so it's not changed
-const LockGuard lgLuaRefsSync(cLuaFuncs->MutexGet());
 // Make a table to automatically format our data neatly
 Statistic sTable;
 sTable.Header("ID").Header("FLAG").Header("DATA", false).Header("MID")
@@ -1360,7 +1377,7 @@ cConsole->ConsoleAddLine(cLua->LuaTryEventOrForce(EMC_LUA_REINIT) ?
 /* ========================================================================= */
 { "lresume", 1, 1, CFL_BASIC, [](const Args &){
 /* ------------------------------------------------------------------------- */
-cEvtMain->Add(EMC_LUA_RESUME);
+cEvtMain->EvtCoreAdd(EMC_LUA_RESUME);
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'lresume' function
 /* ========================================================================= */
@@ -1424,8 +1441,8 @@ for(const Mask*const mPtr : *cMasks)
 { // Get reference to class and write its data to the table
   const Mask &mRef = *mPtr;
   sTable.DataN(mRef.Serial()).DataN(mRef.DimGetWidth())
-        .DataN(mRef.DimGetHeight()).DataN(mRef.size()).DataN(mRef.GetAlloc())
-        .Data(mRef.NameGet());
+        .DataN(mRef.DimGetHeight()).DataN(mRef.size())
+        .DataN(mRef.MaskGetAlloc()).Data(mRef.NameGet());
 } // Output data
 cConsole->ConsoleAddLineA(sTable.Finish(),
   StrPluraliseNum(cMasks->size(), "mask.", "masks."));
@@ -1473,8 +1490,8 @@ sTable.Header("BYTES", true).Header()
 // If have video memory reporting?
 if(cOgl->FlagIsSet(GFL_HAVEMEM))
 { // Get VRAM info
-  const uint64_t ullAvail = cOgl->GetVRAMFree(),
-                 ullTotal = cOgl->GetVRAMTotal(),
+  const uint64_t ullAvail = cOgl->OglGetVRAMFree(),
+                 ullTotal = cOgl->OglGetVRAMTotal(),
                  ullUsed = ullTotal - ullAvail;
   // Report system memory info
   sTable.DataN(ullAvail).DataB(ullAvail).Data("Renderer free")
@@ -1559,7 +1576,7 @@ using MemoryUsageItems = StdList<MemoryUsageItem>;
 #define MSSX(s,c) { c->NameGet(), \
                     c->CollectorCount(), \
                     c->CollectorCount() * sizeof(s) }
-#define MSS(x) MSSX(x, c ## x ## s)
+#define MSS(x) MSSX(x, c##x##s)
 // Build memory usage items database
 const MemoryUsageItems muiList{ {
   MSS(Archive),  MSS(Asset),   MSSX(Atlas, cAtlases),      MSS(Bin),
@@ -1663,8 +1680,6 @@ cConsole->ConsoleAddLineA(sTable.Finish(),
 /* ------------------------------------------------------------------------- */
 // Required pcm definition namespace
 using namespace IPcmDef::P;
-// Get reference to pcms collector class and lock it so it's not changed
-const LockGuard lgPcmsSync{ cPcms->MutexGet() };
 // Text table class to help us write neat output
 Statistic sTable;
 sTable.Header("ID").Header("FLAG").Header("RATE")
@@ -1741,14 +1756,15 @@ cConsole->ConsoleAddLine(aArgs.size() == 2 ?
 /* ------------------------------------------------------------------------- */
 // Make a table to automatically format our data neatly
 Statistic sTable;
-sTable.Header("ID").Header("BID").Header("PFMT").Header("SFMT")
+sTable.Header("ID").Header("LBI").Header("RBI").Header("PFMT").Header("SFMT")
       .Header("NAME", false).Reserve(cSamples->size());
 // Walk sample object list
 for(const Sample*const sPtr : *cSamples)
 { // Get reference to class and write its data to the table
   const Sample &sRef = *sPtr;
-  sTable.DataN(sRef.Serial()).DataN(sRef.aluvNames.front())
-        .DataH(sRef.GetFormat(),4).DataH(sRef.GetSFormat(),4)
+  sTable.DataN(sRef.Serial()).DataN(sRef.SampleLeftName())
+        .DataN(sRef.SampleNameCount() >= 2 ? sRef.SampleRightName() : 0)
+        .DataH(sRef.SampleGetFormat(),4).DataH(sRef.SampleGetSFormat(),4)
         .Data(sRef.NameGet());
 } // Number of items in buffer
 cConsole->ConsoleAddLineA(sTable.Finish(),
@@ -1847,11 +1863,12 @@ if(aArgs.size() == 2)
       uId, sRef.NameGet(),
       ssvStatus, StdIOSHex, sfcFlags.FlagGet(), StdIOSDec, sRef.GetError(),
         sRef.GetFD(), StdIOSHex, sRef.GetFD(),
-      sRef.GetAddress(), StdIOSDec, sRef.GetPort(), sRef.GetIPAddress(),
+      sRef.SocketGetAddress(), StdIOSDec, sRef.SocketGetPort(),
+        sRef.SocketGetIPAddress(),
       sRef.FlagIsSet(SS_VHOST) ?
-        StrFormat("\n- Real host: $.", sRef.GetRealHost()) :
+        StrFormat("\n- Real host: $.", sRef.SocketGetRealHost()) :
         cCommon->CommonBlankStr(),
-      sRef.IsSecure() ?
+      sRef.SocketIsSecure() ?
         StrFormat("\n- Encryption: $.",
           StrIsBlank(sRef.GetCipher(), cCommon->CommonUnresolved())) :
         cCommon->CommonBlankStr()) };
@@ -1860,31 +1877,31 @@ if(aArgs.size() == 2)
     return cConsole->ConsoleAddLine(strOutput);
    // Use disconnect time or connect time
   const double dConnect = sfcFlags.FlagIsSet(SS_STANDBY) ?
-    ClockTimePointRangeToClampedDouble(sRef.GetTDisconnected(),
-      sRef.GetTConnected()) :
-    cmHiRes.TimePointToClampedDouble(sRef.GetTConnected()),
+    ClockTimePointRangeToClampedDouble(sRef.SocketGetTDisconnected(),
+      sRef.SocketGetTConnected()) :
+    cmHiRes.ClockTimePointToClampedDouble(sRef.SocketGetTConnected()),
   // Set connected to connection time
-  dInitial = ClockTimePointRangeToClampedDouble(sRef.GetTConnected(),
-    sRef.GetTConnect()),
+  dInitial = ClockTimePointRangeToClampedDouble(sRef.SocketGetTConnected(),
+    sRef.SocketGetTConnect()),
   // Get last read and write time
-  dRead = cmHiRes.TimePointToClampedDouble(sRef.GetTRead()),
-  dWrite = cmHiRes.TimePointToClampedDouble(sRef.GetTWrite());
+  dRead = cmHiRes.ClockTimePointToClampedDouble(sRef.SocketGetTRead()),
+  dWrite = cmHiRes.ClockTimePointToClampedDouble(sRef.SocketGetTWrite());
   // Write connected information
   return cConsole->ConsoleAddLineF("$\n"
     "- RX Queue: $; Packets: $; Bytes: $ ($); Last: $ ago.\n"
     "- TX Queue: $; Packets: $; Bytes: $ ($); Last: $ ago.\n"
     "- Connected: $; Initial: $; Latency: $.",
     strOutput,
-    sRef.GetRXQCount(), sRef.GetRXpkt(), sRef.GetRX(),
-      StrToBytes(sRef.GetRX()), TimeToShortDuration(dRead),
-    sRef.GetTXQCount(), sRef.GetTXpkt(), sRef.GetTX(),
-      StrToBytes(sRef.GetTX()), TimeToShortDuration(dWrite),
+    sRef.SocketGetRXQCount(), sRef.SocketGetRXpkt(), sRef.SocketGetRX(),
+      StrToBytes(sRef.SocketGetRX()), TimeToShortDuration(dRead),
+    sRef.SocketGetTXQCount(), sRef.SocketGetTXpkt(), sRef.SocketGetTX(),
+      StrToBytes(sRef.SocketGetTX()), TimeToShortDuration(dWrite),
       TimeToShortDuration(dConnect), TimeToShortDuration(dInitial),
       TimeToShortDuration(UtilMaximum(dRead - dWrite, dWrite - dRead)));
 } // Make neatly formatted table
 Statistic sTable;
-sTable.Header("#").Header("FLAG").Header("IP")
-      .Header("PORT").Header("ADDRESS", false).Header("IDENTIFIER", false)
+sTable.Header("#").Header("FLAG").Header("IP").Header("PORT")
+      .Header("ADDRESS", false).Header("IDENTIFIER", false)
       .Reserve(cSockets->size());
 // Walk through sockets
 for(const Socket*const sPtr : *cSockets)
@@ -1906,8 +1923,8 @@ for(const Socket*const sPtr : *cSockets)
     { sRef.GetError() != 0,                  'E' },
     { sfcFlags.FlagIsSet(SS_CLOSEDBYSERVER), 'S' },
     { sfcFlags.FlagIsSet(SS_CLOSEDBYCLIENT), 'C' }
-  }).Data(sRef.GetIPAddress()).DataN(sRef.GetPort()).Data(sRef.GetAddress())
-    .Data(sRef.NameGet());
+  }).Data(sRef.SocketGetIPAddress()).DataN(sRef.SocketGetPort())
+    .Data(sRef.SocketGetAddress()).Data(sRef.NameGet());
 } // Show result
 cConsole->ConsoleAddLineF("$$ ($ connected).\n"
   "Total RX Packets: $; Bytes: $ ($).\n"
@@ -1939,45 +1956,77 @@ const SocketsItConst sicIt{ SocketFind(uId) };
 if(sicIt == cSockets->cend())
   cConsole->ConsoleAddLine("The specified socket id was not matched!");
 else cConsole->ConsoleAddLineF("Connection $ $ closed.",
-  uId, ((*sicIt)->SendDisconnect() ? "has been" : "is already"));
+  uId, ((*sicIt)->SocketSendDisconnect() ? "has been" : "is already"));
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'sockreset' function
 /* ========================================================================= */
 // ! sources
 // ? Shows all created audio 'Source' object classes created by LUA.
 /* ========================================================================= */
-{ "sources", 1, 1, CFL_AUDIO, [](const Args &){
+{ "sources", 1, 2, CFL_AUDIO, [](const Args &aArgs){
 /* ------------------------------------------------------------------------- */
 // Get reference to sources collector class and lock it so it's not changed
 const LockGuard lgSourcesSync{ cSources->MutexGet() };
-// Text table class to help us write neat output
+// If we have more than one parameter?
+if(aArgs.size() == 2)
+{ // Get slot data and return if it is a bad slot
+  const size_t stId = StrToNum<size_t>(aArgs[1]);
+  if(stId >= cSources->size())
+    return cConsole->ConsoleAddLine("Invalid source id!");
+  const Source &soRef =
+    **StdNext(cSources->cbegin(), static_cast<ssize_t>(stId));
+  // Log texture counts
+  return cConsole->ConsoleAddLineF("Source $ (#$) detail...\n"
+    "- Position: $, $, $.\n"           "- Velocity: $, $, $.\n"
+    "- Direction: $, $, $.\n"          "- Rolloff distance: $.\n"
+    "- Reference distance: $.\n"       "- Maximum distance: $.\n"
+    "- Gain: $.\n"                     "- Minimum gain: $.\n"
+    "- Maximum gain: $.\n"             "- Pitch: $.",
+    soRef.Serial(), stId, soRef.SourceGetPositionX(),
+    soRef.SourceGetPositionY(), soRef.SourceGetPositionZ(),
+    soRef.SourceGetVelocityX(), soRef.SourceGetVelocityY(),
+    soRef.SourceGetVelocityZ(), soRef.SourceGetDirectionX(),
+    soRef.SourceGetDirectionY(), soRef.SourceGetDirectionZ(),
+    soRef.SourceGetRollOff(), soRef.SourceGetRefDist(),
+    soRef.SourceGetMaxDist(), soRef.SourceGetGain(), soRef.SourceGetMinGain(),
+    soRef.SourceGetMaxGain(), soRef.SourceGetPitch());
+} // Text table class to help us write neat output
 Statistic sTable;
-sTable.Header("ID").Header("SID").Header("FLAG").Header("S")
-      .Header("T").Header("BQ").Header("BP").Header("BI").Header("GAIN")
-      .Header("GAINMIN").Header("GAINMAX").Header("PITCH").Header("REFDIST")
-      .Header("MAXDIST", false).Reserve(cSources->size());
+sTable.Header("#").Header("ID").Header("SID").Header("FLAG").Header("BQ")
+      .Header("BP").Header("BI").Header("GAIN").Header("PITCH")
+      .Header("TIME").Header("SAMPLE").Header("BYTE")
+      .Reserve(cSources->size());
+// Id number
+size_t stId = 0;
 // Walk through sources
-for(const Source*const sPtr : *cSources)
+for(const Source*const soPtr : *cSources)
 { // Get reference to class
-  const Source &sRef = *sPtr;
+  const Source &soRef = *soPtr;
   // Get source play state and type
-  const ALenum alState = sRef.GetState();
-  const ALuint uType = sRef.GetType();
+  const ALenum alState = soRef.SourceGetState();
+  const ALuint uType = soRef.SourceGetType();
   // Add data to text table
-  sTable.DataN(sRef.Serial()).DataN(sRef.GetSource())
-        .DataE({{ sRef.GetClass(),    'C' }, { sRef.LockIsSet(),   'L' },
-                { sRef.GetLooping(),  'O' }, { sRef.GetRelative(), 'R' },
-                { sRef.GetExternal(), 'X' }})
-        .DataC(alState == AL_INITIAL ? 'I' : (alState == AL_PLAYING ? 'P' :
-              (alState == AL_PAUSED  ? 'H' : (alState == AL_STOPPED ? 'S' :
-                                       '?'))))
-        .DataC(uType == AL_UNDETERMINED ? 'U' : (uType == AL_STATIC ? 'T' :
-              (uType == AL_STREAMING    ? 'S' : '?')))
-        .DataN(sRef.GetBuffersQueued()).DataN(sRef.GetBuffersProcessed())
-        .DataN(sRef.GetBuffer())       .DataN(sRef.GetGain(), 6)
-        .DataN(sRef.GetMinGain(), 6)   .DataN(sRef.GetMaxGain(), 6)
-        .DataN(sRef.GetPitch(), 6)     .DataN(sRef.GetRefDist(), 6)
-        .DataN(sRef.GetMaxDist(), 6);
+  sTable.DataN(stId++).DataN(soRef.Serial()).DataN(soRef.SourceGet())
+        .DataE({{ soRef.SourceIsClass(),     'C' },
+                { soRef.LockIsSet(),         'L' },
+                { soRef.SourceGetLooping(),  'O' },
+                { soRef.SourceGetRelative(), 'R' },
+                { soRef.SourceGetExternal(), 'X' },
+                { true, alState == AL_INITIAL ? 'I' :
+                       (alState == AL_PLAYING ? 'P' :
+                       (alState == AL_PAUSED  ? 'H' :
+                       (alState == AL_STOPPED ? 'S' : '?'))) },
+                { true, uType == AL_UNDETERMINED ? 'U' :
+                       (uType == AL_STATIC       ? 'T' :
+                       (uType == AL_STREAMING    ? 'R' : '?')) }})
+        .DataN(soRef.SourceGetBuffersQueued())
+        .DataN(soRef.SourceGetBuffersProcessed())
+        .DataN(soRef.SourceGetBuffer())
+        .DataN(soRef.SourceGetGain(),6)
+        .DataN(soRef.SourceGetPitch(),6)
+        .DataN(soRef.SourceGetElapsed(),6)
+        .DataN(soRef.SourceGetSample())
+        .DataN(soRef.SourceGetByte());
 } // Show total
 cConsole->ConsoleAddLineA(sTable.Finish(),
   StrPluraliseNum(cSources->size(), "source.", "sources."));
@@ -2029,10 +2078,10 @@ cConsole->ConsoleAddLine(llChange ?
   StrFormat("UDB changed $B ($; $$$%) to $B ($) from $B ($) in $.",
     llChange, StrToBytes(-llChange,0), StdIOSSetPrecision(2), StdIOSFixed, dPC,
     ullAfter, StrToBytes(ullAfter, 0), ullBefore, StrToBytes(ullBefore, 0),
-    TimeToShortDuration(dT)) :
+    durShort.Parse(dT)) :
   // Udb did not change so show the result
   StrFormat("UDB unchanged at $B ($) in $.",
-    ullAfter, StrToBytes(ullAfter, 0), TimeToShortDuration(dT)));
+    ullAfter, StrToBytes(ullAfter, 0), durShort.Parse(dT)));
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'sqldefrag' function
 /* ========================================================================= */
@@ -2253,16 +2302,17 @@ for(Stream*const sPtr : *cStreams)
 { // Get reference to class and write its data to the table
   Stream &sRef = *sPtr;
   sTable.DataN(sRef.Serial()).DataE({
-    { sRef.LuaRefIsSet(), 'E' },       { sRef.LockIsSet(),   'L' },
-    { sRef.IsPlaying(),   'P' }
-  }).Data(sRef.GetLoop() == -1 ? "INF" : StrFromNum(sRef.GetLoop()))
-    .DataN(sRef.GetOggBytes()).DataN(sRef.GetElapsedSafe(), 1)
-    .DataN(sRef.GetDurationSafe(), 1).DataN(sRef.GetPositionSafe())
-    .DataN(sRef.GetSamplesSafe()).DataN(sRef.GetVolume(), 2)
-    .DataN(sRef.GetChannels()).DataN(sRef.GetRate())
-    .Data(sRef.GetFormatName()).DataN(sRef.GetBitRateUpper())
-    .DataN(sRef.GetBitRateNominal()).DataN(sRef.GetBitRateLower())
-    .DataN(sRef.GetBitRateWindow()).Data(sRef.NameGet());
+    { sRef.LuaRefIsSet(),     'E' }, { sRef.LockIsSet(),   'L' },
+    { sRef.StreamIsPlaying(), 'P' }
+  }).Data(sRef.StreamGetLoop() == -1 ?
+       "INF" : StrFromNum(sRef.StreamGetLoop()))
+    .DataN(sRef.StreamGetOggBytes()).DataN(sRef.StreamGetElapsedSafe(), 1)
+    .DataN(sRef.StreamGetDurationSafe(), 1).DataN(sRef.StreamGetPositionSafe())
+    .DataN(sRef.StreamGetSamplesSafe()).DataN(sRef.StreamGetVolume(), 2)
+    .DataN(sRef.StreamGetChannels()).DataN(sRef.StreamGetRate())
+    .Data(sRef.StreamGetFormatName()).DataN(sRef.StreamGetBitRateUpper())
+    .DataN(sRef.StreamGetBitRateNominal()).DataN(sRef.StreamGetBitRateLower())
+    .DataN(sRef.StreamGetBitRateWindow()).Data(sRef.NameGet());
 } // Show stream classes count
 cConsole->ConsoleAddLineA(sTable.Finish(),
   StrPluraliseNum(cStreams->size(), "stream.", "streams."));
@@ -2346,11 +2396,11 @@ const function ShowTextureInfo{
                 { tRef.FlagIsSet(TF_DELETE),  'D' },
                 { tRef.FlagIsSet(IP_FONT),    'F' },
                 { tRef.FlagIsSet(IP_TEXTURE), 'T' }})
-        .DataN(tRef.GetSubCount()).DataN(tRef.GetMipmaps())
-        .DataN(tRef.GetTexFilter()).DataN(tRef.GetTileCount())
-        .DataN(tRef.GetTileWidth()).DataN(tRef.GetTileHeight())
-        .DataN(tRef.GetPaddingWidth(), 0).DataN(tRef.GetPaddingHeight(), 0)
-        .Data(tRef.NameGet());
+        .DataN(tRef.TextureGetSubCount()).DataN(tRef.TextureGetMipmaps())
+        .DataN(tRef.TextureGetFilter()).DataN(tRef.TextureTileGetCount())
+        .DataN(tRef.TextureTileGetWidth()).DataN(tRef.TextureTileGetHeight())
+        .DataN(tRef.TextureGetPaddingWidth(), 0)
+        .DataN(tRef.TextureGetPaddingHeight(), 0).Data(tRef.NameGet());
 } };
 // Text table class to help us write neat output
 Statistic sTable;
@@ -2379,26 +2429,31 @@ cConsole->ConsoleAddLineA(sTable.Finish(),
 /* ========================================================================= */
 { "threads", 1, 1, CFL_BASIC, [](const Args &){
 /* ------------------------------------------------------------------------- */
+// Get reference to threads collector class and lock it so it's not changed
+const LockGuard lgThreadsSync{ cThreads->MutexGet() };
 // Make a table to automatically format our data neatly
 Statistic sTable;
-sTable.Header("ID").Header("FLAG").Header("P").Header("STATUS", false)
-      .Header("STTIME").Header("ENTIME").Header("UPTIME")
-      .Header("IDENTIFIER", false).Reserve(cThreads->size());
+sTable.Header("ID").Header("FLAG").Header("P").Header("STTIME")
+      .Header("ENTIME").Header("UPTIME").Header("IDENTIFIER", false)
+      .Reserve(cThreads->size());
 // For each thread pointer
 for(const Thread*const tPtr : *cThreads)
 { // Get reference to class and write its data to the table
   const Thread &tRef = *tPtr;
   sTable.DataN(tRef.Serial()).DataE({
-    { tRef.ThreadHaveCallback(), 'C' }, { tRef.ThreadIsParamSet(),   'P' },
-    { tRef.ThreadShouldExit(),   'T' }, { tRef.ThreadIsException(),  'E' },
-    { tRef.ThreadIsJoinable(),   'J' }, { tRef.ThreadIsExited(),     'X' },
-  }).DataN(tRef.ThreadGetPerf()).Data(tRef.ThreadGetExitCodeString())
+    { tRef.ThreadIsStandBy(),   'S' }, { tRef.ThreadHaveCallback(),   'C' },
+    { tRef.ThreadIsParamSet(),  'P' }, { tRef.ThreadIsInitialising(), 'I' },
+    { tRef.ThreadIsRunning(),   'R' }, { tRef.ThreadShouldExit(),     'A' },
+    { tRef.ThreadIsJoinable(),  'J' }, { tRef.ThreadIsExitRetry(),    'Y' },
+    { tRef.ThreadIsExitOk(),    'O' }, { tRef.ThreadIsExitError(),    'E' },
+    { tRef.ThreadIsExitExc(),   'X' }, { tRef.ThreadIsExited(),       'F' },
+  }).DataN(tRef.ThreadGetPerf())
     .Data(TimeToShortDuration(cLog->
       CCDeltaToClampedDouble(tRef.ThreadGetStartTime())))
     .Data(TimeToShortDuration(cLog->
       CCDeltaToClampedDouble(tRef.ThreadGetEndTime())))
-    .Data(TimeToShortDuration(tRef.ThreadIsJoinable()
-       ? cmHiRes.TimePointToClampedDouble(tRef.ThreadGetStartTime())
+    .Data(TimeToShortDuration(tRef.ThreadIsRunning()
+       ? cmHiRes.ClockTimePointToClampedDouble(tRef.ThreadGetStartTime())
        : ClockTimePointRangeToClampedDouble(tRef.ThreadGetEndTime(),
            tRef.ThreadGetStartTime())))
     .Data(tRef.NameGet());
@@ -2417,7 +2472,7 @@ cConsole->ConsoleAddLineA(sTable.Finish(),
 // Timestamp to use
 const char*const cpFmt = "%a %b %d %H:%M:%S %Y %z";
 // Get current time
-const StdTimeT tTime = cmSys.GetTimeS();
+const StdTimeT tTime = cmSys.ClockGetTimeSeconds();
 // Check if timezone's are different, if they are the same? Show local time
 if(TimeLocalTTtoStr(tTime, "%z") == TimeUTCTTtoStr(tTime, "%z"))
   cConsole->ConsoleAddLineF("Local and universal time is $.",
@@ -2468,21 +2523,26 @@ for(const Video*const vPtr : *cVideos)
   const Video &vRef = *vPtr;
   sTable.DataN(vRef.Serial())
     .DataE({
-      { vRef.Get709(),            '7' }, { vRef.IsSourceAvailable(), 'A' },
-      { vRef.FlagIsSet(FL_FILTER),'F' }, { vRef.GetKeyed(),          'K' },
-      { vRef.LuaRefIsSet(),       'L' }, { vRef.FlagIsSet(FL_PLAY),  'P' },
-      { vRef.GetFDR(),            'R' }, { vRef.FlagIsSet(FL_STOP),  'S' },
-      { vRef.FlagIsSet(FL_THEORA),'T' }, { vRef.FlagIsSet(FL_VORBIS),'V' },
+      { vRef.VideoGet709(),            '7' },
+      { vRef.VideoIsSourceAvailable(), 'A' },
+      { vRef.FlagIsSet(FL_FILTER),     'F' },
+      { vRef.VideoGetKeyed(),          'K' },
+      { vRef.LuaRefIsSet(),            'L' },
+      { vRef.FlagIsSet(FL_PLAY),       'P' },
+      { vRef.VideoGetFDR(),            'R' },
+      { vRef.FlagIsSet(FL_STOP),       'S' },
+      { vRef.FlagIsSet(FL_THEORA),     'T' },
+      { vRef.FlagIsSet(FL_VORBIS),     'V' },
     })
-    .Data(vRef.GetFormatAsIdentifier()).DataH(vRef.GetPixelFormat(),4)
-    .DataN(vRef.GetColourSpace())      .DataN(vRef.GetFrameWidth())
-    .DataN(vRef.GetFrameHeight())      .DataN(vRef.GetWidth())
-    .DataN(vRef.GetHeight())           .DataN(vRef.GetOriginX())
-    .DataN(vRef.GetOriginY())          .DataN(vRef.GetFPS(), 2)
-    .DataN(vRef.GetVideoTime(), 3)     .DataN(vRef.GetFrame())
-    .DataN(vRef.GetFrames())           .DataN(vRef.GetFramesSkipped())
-    .DataN(vRef.GetDrift(), 2)         .DataN(vRef.GetLength())
-    .Data(vRef.NameGet());
+    .Data(vRef.VideoGetFormatAsIdentifier())
+    .DataH(vRef.VideoGetPixelFormat(),4).DataN(vRef.VideoGetColourSpace())
+    .DataN(vRef.VideoGetFrameWidth()).DataN(vRef.VideoGetFrameHeight())
+    .DataN(vRef.VideoGetWidth()).DataN(vRef.VideoGetHeight())
+    .DataN(vRef.VideoGetOriginX()).DataN(vRef.VideoGetOriginY())
+    .DataN(vRef.VideoGetFPS(), 2).DataN(vRef.VideoGetTime(), 3)
+    .DataN(vRef.VideoGetFrame()).DataN(vRef.VideoGetFrames())
+    .DataN(vRef.VideoGetFramesSkipped()).DataN(vRef.VideoGetDrift(), 2)
+    .DataN(vRef.VideoGetLength()).Data(vRef.NameGet());
 } // Log counts
 cConsole->ConsoleAddLineA(sTable.Finish(),
   StrPluraliseNum(cVideos->size(), "video.", "videos."));
@@ -2537,7 +2597,7 @@ cConsole->ConsoleAddLineF("$$ supported on monitor #$ ($).", sTable.Finish(),
 /* ========================================================================= */
 { "vreset", 1, 1, CFL_VIDEO, [](const Args &){
 /* ------------------------------------------------------------------------- */
-cEvtMain->RequestQuitThread();
+cEvtMain->EvtMainRequestQuitThread();
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'vreset' function
 /* ========================================================================= */

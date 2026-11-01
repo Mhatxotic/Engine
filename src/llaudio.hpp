@@ -23,7 +23,7 @@ using namespace IStream::P;            using namespace IVideo::P;
 using namespace Common;
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Audio.* namespace functions                                         ## **
+** ## Audio.* non-member functions                                        ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Audio.GetGlobalVolume
@@ -51,8 +51,14 @@ LLFUNC(GetSampleVolume, 1, LuaUtilPushVar(lS, cMixer->MixerGetSampleVolume()))
 LLFUNC(GetVideoVolume, 1, LuaUtilPushVar(lS, cMixer->MixerGetVideoVolume()))
 /* ========================================================================= */
 // $ Audio.OnUpdate
-// > Func:function=The callback function to use
-// ? Fires when the audio device updates.
+// > Func:function=The callback function to use.
+// ? Fires when the audio device updates. This is an essential event if you
+// ? play looping samples or make use of the 'Source' class as when an audio
+// ? hardware device changes, all the sources and all the buffers have to be
+// ? reinitialised so you should run 'Spawn()' and overwrite your old 'Source'
+// ? classes as they are invalidated and will no longer work, and also 'Play()'
+// ? on all your 'Sample' classes again as the engine will not do this for
+// ? you. However, both 'Stream' and 'Video' classes will resume as normal.
 /* ------------------------------------------------------------------------- */
 LLFUNC(OnUpdate, 0, cLua->LuaSetRef(lS, cAudio->AudioGetUpdateFunc()))
 /* ========================================================================= */
@@ -125,7 +131,8 @@ LLFUNC(SetVelocity, 0,
 // < Name:string=The name of the active audio playback device.
 // ? Returns the name of the currently active playback audio device.
 /* ------------------------------------------------------------------------- */
-LLFUNC(GetPBActiveDeviceName, 1, LuaUtilPushVar(lS, cOal->GetPlaybackDevice()))
+LLFUNC(GetPBActiveDeviceName, 1,
+  LuaUtilPushVar(lS, cOal->OalGetPlaybackDevice()))
 /* ========================================================================= */
 // $ Audio.GetPBDeviceName
 // > Id:integer=The playback audio device id.
@@ -150,10 +157,10 @@ LLFUNC(GetNumPBDevices, 1, LuaUtilPushVar(lS, cAudio->AudioGetNumPbkDevices()))
 LLFUNC(Reset, 1, LuaUtilPushVar(lS, cAudio->AudioReInit()))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Audio.* namespace functions structure                               ## **
+** ## Audio.* non-member functions structure                              ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSBEGIN                              // Audio.* namespace functions begin
+LLRSBEGIN                              // Audio.* non-member functions begin
   LLRSFUNC(GetGlobalVolume),           LLRSFUNC(GetNumPBDevices),
   LLRSFUNC(GetPBActiveDeviceName),     LLRSFUNC(GetPBDeviceName),
   LLRSFUNC(GetSampleVolume),           LLRSFUNC(GetStreamVolume),
@@ -162,7 +169,7 @@ LLRSBEGIN                              // Audio.* namespace functions begin
   LLRSFUNC(SetOrientation),            LLRSFUNC(SetPosition),
   LLRSFUNC(SetSampleVolume),           LLRSFUNC(SetVelocity),
   LLRSFUNC(SetStreamVolume),           LLRSFUNC(SetVideoVolume),
-LLRSEND                                // Audio.* namespace functions end
+LLRSEND                                // Audio.* non-member functions end
 /* ========================================================================= */
 }                                      // End of Audio namespace
 /* == EoF =========================================================== EoF == */

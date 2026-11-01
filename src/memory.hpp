@@ -14,13 +14,12 @@ namespace IMemory {                    // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IBit::P;               using namespace IEndian::P;
 using namespace IError::P;             using namespace IName::P;
-using namespace IStd::P;               using namespace IUtf::P;
-using namespace IUtil::P;
+using namespace IStd::P;               using namespace IUtil::P;
+/* -- Typedefs ------------------------------------------------------------- */
+using SpanByte   = StdSpan<uint8_t>;   // The type we're using
+using SpanByteIt = SpanByte::iterator; // Iterator type
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
-/* ------------------------------------------------------------------------- */
-using SpanByte        = StdSpan<uint8_t>;   // The type we're using
-using SpanByteIt      = SpanByte::iterator; // Iterator type
 /* == Read only data class ================================================= */
 class MemConst                         // Start of const MemBase Block Class
 { /* -- Private variables --------------------------------------- */ protected:
@@ -190,21 +189,19 @@ class MemConst                         // Start of const MemBase Block Class
     requires StdIsIntegral<IntType>
   bool MemIsSizeOverflow() const
     { return UtilIntWillOverflow<IntType>(MemSize()); }
-  /* -- Init from string (does not copy) ----------------------------------- */
+  /* -- Init from string (does not allocate and copy) ---------------------- */
   explicit MemConst(const StdString &strRef) :
     /* -- Initialisers ----------------------------------------------------- */
     MemConst{ strRef.size(),           // Copy string size and pointer over
       strRef.data() }                  // from specified string
     /* -- Copy pointer and size over from string --------------------------- */
     {}
-  /* -- Assignment constructor (rvalue) ------------------------------------ */
+  /* -- Move constructor --------------------------------------------------- */
   explicit MemConst(MemConst &&mbOther) :
     /* -- Initialisers ----------------------------------------------------- */
     sbData{ StdMove(mbOther.sbData) }    // Copy pointer and size
     /* -- Code to clear other MemConst ------------------------------------ */
     { mbOther.MemReset(); }
-  /* -- Uninitialised constructor -- pointer ------------------------------- */
-  MemConst() = default;
   /* -- Inherit an already allocated pointer ------------------------------- */
   MemConst(const size_t stBytes, uint8_t*const ubpNPtr) :
     /* -- Initialisers ----------------------------------------------------- */
@@ -222,12 +219,14 @@ class MemConst                         // Start of const MemBase Block Class
   /* -- Cast const void pointer to const char ------------------------------ */
   MemConst(const size_t stBytes, const void*const vpSrc) :
     MemConst(stBytes, const_cast<void*>(vpSrc)) {}
+  /* -- Default constructor ------------------------------------------------ */
+  MemConst() = default;
 };/* ----------------------------------------------------------------------- */
-/* == Read and write data class ============================================ */
-class MemBase :
+/* == Read, write and allocation data class ================================ */
+class Memory :
   /* -- Base classes ------------------------------------------------------- */
   public MemConst                      // Start of MemBase Block Class
-{ /* -- Copy memory --------------------------------------------- */ protected:
+{ /* -- Copy memory -------------------------------------------------------- */
   void MemDoWrite(const size_t stPos,  // cppcheck-suppress functionStatic
                   const void*const vpSrc,
                   const size_t stBytes)
@@ -257,6 +256,16 @@ class MemBase :
           sbData[stIndex] = aPattern[stIndex % aPattern.size()];
         });
     }
+  }
+  /* -- Resize and preserve allocated memory ------------------------------- */
+  void MemDoResize(const size_t stBytes)
+  { // Realloc new amount of memory and if succeeded? Set new block and size
+    if(uint8_t*const ubpNPtr =
+      StdReAlloc(MemPtr<uint8_t>(),
+        UtilMaximum(stBytes, static_cast<size_t>(1))))
+          MemSetPtrSize(ubpNPtr, stBytes);
+    // Failed so throw error
+    else XC("Re-alloc failed!", "OldSize", MemSize(), "NewSize", stBytes);
   }
   /* -- Fill with specified character at specifed position --------- */ public:
   template<typename IntType = uint8_t>
@@ -403,45 +412,7 @@ class MemBase :
     // Do the invert
     *reinterpret_cast<IntType*const>(MemDoRead(stPos)) ^= itFlags;
   }
-  /* -- Assignment constructor (rvalue) ------------------------------------ */
-  MemBase(MemBase &&mbOther) :
-    /* -- Initialisers ----------------------------------------------------- */
-    MemConst{ StdMove(mbOther) }          // Move other data object
-    /* -- No code ---------------------------------------------------------- */
-    {}
-  /* -- Take ownership of pointer (rvalue) --------------------------------- */
-  explicit MemBase(MemConst &&mcRef) :
-    /* -- Initialisers ----------------------------------------------------- */
-    MemConst{ StdMove(mcRef) }         // Move other data const object
-    /* -- No code ---------------------------------------------------------- */
-    {}
-  /* -- Inherit an already allocated pointer ------------------------------- */
-  MemBase(const size_t stBytes, char*const ubpNPtr) :
-    MemConst{ stBytes, ubpNPtr } {}
-  MemBase(const size_t stBytes, void*const vpSrc) :
-    MemConst{ stBytes, vpSrc } {}
-  MemBase(const size_t stBytes, const char*const ubpNPtr) :
-    MemConst{ stBytes, ubpNPtr } {}
-  MemBase(const size_t stBytes, const void*const vpSrc) :
-    MemConst{ stBytes, vpSrc } {}
-  /* -- Uninitialised constructor -- pointer ------------------------------- */
-  MemBase() = default;
-};/* ----------------------------------------------------------------------- */
-/* == Read, write and allocation data class ================================ */
-class Memory :
-  /* -- Base classes ------------------------------------------------------- */
-  public MemBase                       // Start of Memory Block Class
-{ /* -- Resize and preserve allocated memory ---------------------- */ private:
-  void MemDoResize(const size_t stBytes)
-  { // Realloc new amount of memory and if succeeded? Set new block and size
-    if(uint8_t*const ubpNPtr =
-      StdReAlloc(MemPtr<uint8_t>(),
-        UtilMaximum(stBytes, static_cast<size_t>(1))))
-          MemSetPtrSize(ubpNPtr, stBytes);
-    // Failed so throw error
-    else XC("Re-alloc failed!", "OldSize", MemSize(), "NewSize", stBytes);
-  }
-  /* -- Swap memory with another memory block ---------------------- */ public:
+  /* -- Swap memory with another memory block ------------------------------ */
   void MemSwap(Memory &mOther) { MemConstSwap(mOther); }
   /* -- This one help with one liners (temporary variables) ---------------- */
   void MemSwap(Memory &&mOther) { MemConstSwap(mOther); }
@@ -604,26 +575,6 @@ class Memory :
     { MemInitData(mcRef.MemSize(), mcRef.MemPtr()); }
   /* -- Allocate and zero memory ------------------------------------------- */
   void MemInitSafe(const size_t stBytes) { MemInitBlank(stBytes); MemFill(); }
-  /* -- Assignment operator (rvalue) ------------------------------------ -- */
-  Memory &operator=(Memory &&mOther) { MemSwap(mOther); return *this; }
-  /* -- Assignment constructor (rvalue) ------------------------------------ */
-  Memory(Memory &&mOther) :
-    /* -- Initialisers ----------------------------------------------------- */
-    MemBase{ StdMove(mOther) }         // Move other memory object
-    /* -- No code ---------------------------------------------------------- */
-    {}
-  /* -- Take ownership of pointer (must originally be malloc'd) ------------ */
-  explicit Memory(MemBase &&mbOther) :
-    /* -- Initialisers ----------------------------------------------------- */
-    MemBase{ StdMove(mbOther) }        // Move other data object
-    /* -- No code ---------------------------------------------------------- */
-    {}
-  /* -- Take ownership of pointer (must originally be malloc'd) ------------ */
-  explicit Memory(MemConst &&mcOther) :
-    /* -- Initialisers ----------------------------------------------------- */
-    MemBase{ StdMove(mcOther) }        // Move other read only memory object
-    /* -- No code ---------------------------------------------------------- */
-    {}
   /* -- Init from string --------------------------------------------------- */
   explicit Memory(const StdString &strRef) :
     /* -- Initialisers ----------------------------------------------------- */
@@ -634,13 +585,13 @@ class Memory :
   /* -- Inherit an already allocated pointer ------------------------------- */
   Memory(const size_t stBytes, const void*const vpSrc, const bool) :
     /* -- Initialisers ----------------------------------------------------- */
-    MemBase{ stBytes, vpSrc }          // Take ownership of pointer
+    MemConst{ stBytes, vpSrc }         // Take ownership of pointer
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Alloc uninitialised ------------------------------------------------ */
   explicit Memory(const size_t stBytes) :
     /* -- Initialisers ----------------------------------------------------- */
-    MemBase{ stBytes,                  // Initialise data base class
+    MemConst{ stBytes,                 // Initialise data base class
       StdAlloc<void>                   // Allocate memory (checked by CTOR)
         (UtilMaximum(stBytes,          // Allocate requested size
            static_cast<size_t>(1))) }  // Allocate even if zero so we get addr
@@ -652,13 +603,37 @@ class Memory :
     Memory{ stBytes }                  // Allocate memory
     /* -- Full memory with zeros if there is data -------------------------- */
     { if(MemIsNotEmpty()) MemFill(); }
-  /* -- Alloc with copy ---------------------------------------------------- */
+  /* -- Constructor that duplicates an existing buffer --------------------- */
   Memory(const size_t stBytes, const void*const vpSrc) :
     /* -- Initialisers ----------------------------------------------------- */
     Memory{ stBytes }                  // Allocate size of pointer
     /* -- Code to initialise pointer --------------------------------------- */
     { if(vpSrc) MemDoWrite(0, vpSrc, stBytes); }
-  /* -- Standby constructor ------------------------------------------------ */
+  /* -- Copy assignment operator ------------------------------------------- */
+  Memory &operator=(const Memory &mOther)
+    { MemInitCopy(mOther); return *this; }
+  /* -- Copy constructor --------------------------------------------------- */
+  Memory(const Memory &mOther) :
+    /* -- Initialisers ----------------------------------------------------- */
+    Memory{ mOther.MemSize(),          // Copy other memory object...
+            mOther.MemPtr() }          // ...including contents
+    /* -- No code ---------------------------------------------------------- */
+    {}
+  /* -- Move assignment operator ------------------------------------------- */
+  Memory &operator=(Memory &&mOther) { MemSwap(mOther); return *this; }
+  /* -- Move constructor from another Memory class ------------------------- */
+  Memory(Memory &&mOther) :
+    /* -- Initialisers ----------------------------------------------------- */
+    MemConst{ StdMove(mOther) }        // Move other memory object
+    /* -- No code ---------------------------------------------------------- */
+    {}
+  /* -- Move constructor from another MemConst class ----------------------- */
+  explicit Memory(MemConst &&mcOther) :
+    /* -- Initialisers ----------------------------------------------------- */
+    MemConst{ StdMove(mcOther) }       // Move other data object
+    /* -- No code ---------------------------------------------------------- */
+    {}
+  /* -- Default constructor ------------------------------------------------ */
   Memory() = default;
   /* -- Destructor (just a free() needed) ---------------------------------- */
   ~Memory() { MemFreePtrIfSet(); }

@@ -6,7 +6,7 @@
 ** ## helps build and maintain the components of the Mhatxotic engine. Of ## **
 ** ## course, you need to use the 'scripts/build-*' scripts to compile it ## **
 ** ## from scratch or if a problem occurs recompiling it with 'build S'.  ## **
-** ## This utility originally existed becuase of the miniscule amount of  ## **
+** ## This utility originally existed because of the miniscule amount of  ## **
 ** ## CLI support from Windows XP in 2006 but is still used to manage the ## **
 ** ## engine on all of Windows, Linux and MacOS because it's the only     ## **
 ** ## clean way to support all platforms.                                 ## **
@@ -20,10 +20,13 @@
 /* ------------------------------------------------------------------------- */
 #include "setup.hpp"                   // Environment configuration
 /* -- Disable unreferenced function warning -------------------------------- */
-#if defined(WINDOWS)                   // Compiling on Windows?
-# pragma warning(disable: 4505)
+#if defined(MSVC_VANILLA)              // Compiling on Windows?
+# pragma warning(disable: 4505)        // No dead code warnings
 #else                                  // Compiling on MacOS or Linux?
 # pragma GCC diagnostic ignored "-Wunused-function"
+# if defined(MACOS)
+#  pragma GCC diagnostic ignored "-Wunused-template"
+# endif
 #endif                                 // Operating system check
 /* ------------------------------------------------------------------------- */
 using std::cout;                       // Using this to print text
@@ -32,16 +35,20 @@ namespace E {                          // Put everything in engine namespace
 /* ------------------------------------------------------------------------- */
 #include "engine.hpp"                  // Engine version information header
 #include "stddef.hpp"                  // Engine STL type aliases header
+#include "gchelper.hpp"                // Global class pointer header
 #include "common.hpp"                  // Common constant variables header
 #include "endian.hpp"                  // Endian functions utility header
 #include "std.hpp"                     // Pre UTF standard functions
-#include "utf.hpp"                     // UTF strings utility header
+#include "utfcp.hpp"                   // UTF codepoint class header
+#include "utfenc.hpp"                  // UTF encoder class header
+#include "utfdec.hpp"                  // UTF decoder class header
 #include "stdlib.hpp"                  // Post UTF standard functions
 #include "flags.hpp"                   // Flags helper utility header
 #include "string.hpp"                  // String utilities header
 #include "error.hpp"                   // Error handling utility header
 #include "token.hpp"                   // String tokenisation utility header
 #include "parser.hpp"                  // String parsing utility header
+#include "path.hpp"                    // Path parts class header
 #include "psplit.hpp"                  // Path handling utilities header
 #include "name.hpp"                    // Identifier utility header
 #include "cvardef.hpp"                 // CVar definitions header
@@ -51,6 +58,7 @@ namespace E {                          // Put everything in engine namespace
 #include "util.hpp"                    // Miscellenious utilities header
 #include "sysutil.hpp"                 // System utilities header
 #include "time.hpp"                    // Time utilities header
+#include "duration.hpp"                // Duration class header
 #include "clock.hpp"                   // Clock base header
 #include "chrono.hpp"                  // Clock chronometer header
 #include "interval.hpp"                // Clock interval header
@@ -65,8 +73,8 @@ namespace E {                          // Put everything in engine namespace
 #include "log.hpp"                     // Logging helper class header
 #include "ifillcon.hpp"                // Init filled contianers header
 #include "luadef.hpp"                  // Lua definitions header
+#include "lockable.hpp"                // Lockable class header
 #include "collect.hpp"                 // Class collector utility header
-#include "lockable.hpp"                // Lockable collector utility header
 #include "luaident.hpp"                // Lua ident helper class header
 #include "stat.hpp"                    // Statistic utility class header
 #include "lukmap.hpp"                  // Lookup map class header
@@ -104,24 +112,27 @@ namespace E {                          // Put everything in engine namespace
 using namespace IClock::P;             using namespace IChrono::P;
 using namespace ICmdLine::P;           using namespace ICommon::P;
 using namespace ICrypt::P;             using namespace ICodec::P;
-using namespace IDir::P;               using namespace IError::P;
-using namespace IFStream::P;           using namespace IHelper::P;
-using namespace IJson::P;              using namespace ILockable::P;
-using namespace ILog::P;               using namespace ILuaIdent::P;
-using namespace ILuaLib::P;            using namespace IMemory::P;
-using namespace IParser::P;            using namespace IPSplit::P;
-using namespace IStd::P;               using namespace IStdLib::P;
-using namespace IString::P;            using namespace ISystem::P;
-using namespace ISysMod::P;            using namespace ISysInfo::P;
-using namespace ISysPipe::P;           using namespace ISysCon::P;
-using namespace ISysUtil::P;           using namespace ITime::P;
-using namespace IToken::P;             using namespace IUtf::P;
+using namespace IDir::P;               using namespace IDuration::P;
+using namespace IError::P;             using namespace IFStream::P;
+using namespace IHelper::P;            using namespace IJson::P;
+using namespace ILockable::P;          using namespace ILog::P;
+using namespace ILuaIdent::P;          using namespace ILuaLib::P;
+using namespace IMemory::P;            using namespace IParser::P;
+using namespace IPSplit::P;            using namespace IStd::P;
+using namespace IStdLib::P;            using namespace IString::P;
+using namespace ISystem::P;            using namespace ISysMod::P;
+using namespace ISysInfo::P;           using namespace ISysPipe::P;
+using namespace ISysCon::P;            using namespace ISysUtil::P;
+using namespace ITime::P;              using namespace IToken::P;
+using namespace IUtfCodepoint::P;      using namespace IUtfDecoder::P;
 using namespace IUtil::P;              using namespace IUuId::P;
 /* ========================================================================= */
-#define WINVER32   0x0501              // Windows version minimum (X86)
-#define WINVER32S  STR(WINVER32)       // ...as a string
-#define WINVER64   0x0502              // Windows version minimum (X86-64)
-#define WINVER64S  STR(WINVER64)       // ...as a string
+#if defined(WINDOWS)
+# define WINVER32   0x0501             // Windows version minimum (X86)
+# define WINVER32S  STR(WINVER32)      // ...as a string
+# define WINVER64   0x0502             // Windows version minimum (X86-64)
+# define WINVER64S  STR(WINVER64)      // ...as a string
+#endif
 #define MACOS32    "10.15"             // MacOS version minimum (X86-64)
 #define MACOS64    "11.0"              // MacOS version minimum (ARM64)
 #define STANDARD   "c++20"             // Current compilation standard used
@@ -146,20 +157,21 @@ using namespace IUtil::P;              using namespace IUuId::P;
 /* ------------------------------------------------------------------------- */
 static struct Environment              // Preconfigured environment settings
 { /* ----------------------------------------------------*/ const StdStringView
-   cpPerl,  cpCMake,  cpCppCheck, cpCppChkM, cpCppChk32, cpCppChk64,
-   cpDBG,   cp7z,     cpAC4,      cpAC8,     cpACM,      cpACA,
-   cpACB,   cpCCX,    cpCCM,      cpCCMX,    cpCCLIB,    cpCCIncDBG,
-   cpCCASM, cpCCAnal, cpCCAA,     cpCCAB,    cpCCAR,     cpCCPP,
-   cpCC4,   cpCC8,    cpCPPSTD,   cpCCOBJ,   cpCCRES,    cpRCX,
-   cpRCM,   cpRCAA,   cpRCAB,     cpRCAR,    cpRC4,      cpRC8,
-   cpLDX4,  cpLDX8,   cpLDM,      cpLDAA,    cpLDAB,     cpLDAR,
-   cpLDE,   cpLDB,    cpLD4,      cpLD8,     cpLDL,      cpLDMAP,
-   cpLIB,   cpOBJ,    cpASM,      cpPDB,     cpLDEXE,    cpMAP,
-   cpEXE,   cpDBGSUF, cpAR,       cpAR4,     cpAR8,      cpARM,
-   cpARO,   cpARLIB;
+   cpUnzip,    cpPerl,  cpCMake,  cpCppCheck, cpCppChkM, cpCppChk32,
+   cpCppChk64, cpDBG,   cp7z,     cpAC4,      cpAC8,     cpACM,
+   cpACA,      cpACB,   cpCCX,    cpCCM,      cpCCMX,    cpCCLIB,
+   cpCCIncDBG, cpCCASM, cpCCAnal, cpCCAA,     cpCCAB,    cpCCAR,
+   cpCCPP,     cpCC4,   cpCC8,    cpCPPSTD,   cpCCOBJ,   cpCCRES,
+   cpRCX,      cpRCM,   cpRCAA,   cpRCAB,     cpRCAR,    cpRC4,
+   cpRC8,      cpLDX4,  cpLDX8,   cpLDM,      cpLDAA,    cpLDAB,
+   cpLDAR,     cpLDE,   cpLDB,    cpLD4,      cpLD8,     cpLDL,
+   cpLDMAP,    cpLIB,   cpOBJ,    cpASM,      cpPDB,     cpLDEXE,
+   cpMAP,      cpEXE,   cpDBGSUF, cpAR,       cpAR4,     cpAR8,
+   cpARM,      cpARO,   cpARLIB;
 } /* ----------------------------------------------------------------------- */
 envWindowsMSVC =                       // Microsoft Visual C++ environment
 { /* ----------------------------------------------------------------------- */
+  /* UNZIP      */ UTLDIR "/7Z.EXE x -y -aoa \"$\" -o\"$\"",
   /* PERL       */ "D:\\Apps\\Perl\\bin\\PERL.EXE",
   /* CMAKE      */ "D:\\Apps\\CMake\\bin\\CMAKE.EXE",
   /* CPPCHECK   */ "D:\\Apps\\CppCheck\\CPPCHECK.EXE",
@@ -176,7 +188,7 @@ envWindowsMSVC =                       // Microsoft Visual C++ environment
   /* ACB        */ "",
   /* CCX        */ "CL.EXE",
   /* CCM        */ "-nologo -c -MP4 -GA -Gy -GF -bigobj",
-  /* CCMX       */ "-utf-8 -W4 -I$ -I$/ft",
+  /* CCMX       */ "-utf-8 -I$ -I$/ft",
   /* CCLIB      */ "-DUNICODE -D_UNICODE -Zl",
   /* CCINCDBG   */ "-showIncludes",
   /* CCASM      */ "-Fa -WX",
@@ -229,6 +241,7 @@ envWindowsMSVC =                       // Microsoft Visual C++ environment
 },/* ----------------------------------------------------------------------- */
 envWindowsLLVMcompat =                 // LLVM (MSVC compat) on Windows
 { /* ----------------------------------------------------------------------- */
+  /* UNZIP      */ envWindowsMSVC.cpUnzip,
   /* PERL       */ envWindowsMSVC.cpPerl,
   /* CMAKE      */ envWindowsMSVC.cpCMake,
   /* CPPCHECK   */ envWindowsMSVC.cpCppCheck,
@@ -248,14 +261,7 @@ envWindowsLLVMcompat =                 // LLVM (MSVC compat) on Windows
   /* CCLIB      */ envWindowsMSVC.cpCCLIB,
   /* CCINCDBG   */ envWindowsMSVC.cpCCIncDBG,
   /* CCASM      */ envWindowsMSVC.cpCCASM,
-  /* CCANAL     */ "-Weverything -Werror=all -Wno-c++98-compat "
-                   "-Wno-c++98-compat-pedantic -Wno-c++20-compat "
-                   "-Wno-documentation -Wno-documentation-unknown-command "
-                   "-Wno-gnu-zero-variadic-macro-arguments -Wno-weak-vtables "
-                   "-Wno-covered-switch-default -Wno-switch-enum "
-                   "-Wno-poison-system-directories -Wno-global-constructors "
-                   "-Wno-padded -Wno-reserved-identifier "
-                   "-Wno-allocator-wrappers",
+  /* CCANAL     */ "",
   /* CCAA       */ envWindowsMSVC.cpCCAA,
   /* CCAB       */ "-DBETA -MT -Z7 -O2 -GS- -Gw",
   /* CCAR       */ "-DRELEASE -MT -Ox -GS- -Gw",
@@ -301,6 +307,7 @@ envWindowsLLVMcompat =                 // LLVM (MSVC compat) on Windows
 },/* ----------------------------------------------------------------------- */
 envWindowsLLVM =                       // LLVM on Windows
 { /* ----------------------------------------------------------------------- */
+  /* UNZIP      */ envWindowsMSVC.cpUnzip,
   /* PERL       */ envWindowsMSVC.cpPerl,
   /* CMAKE      */ envWindowsMSVC.cpCMake,
   /* CPPCHECK   */ envWindowsMSVC.cpCppCheck,
@@ -315,7 +322,7 @@ envWindowsLLVM =                       // LLVM on Windows
   /* ACA        */ envWindowsMSVC.cpACA,
   /* ACB        */ envWindowsMSVC.cpACB,
   /* CCX        */ "CLANG++.EXE",      // -ftime-report
-  /* CCM        */ "-c -Wextra -static -Xclang -flto-visibility-public-std",
+  /* CCM        */ "-c -static -Xclang -flto-visibility-public-std",
   /* CCMX       */ "-I$ -I$/ft",
   /* CCLIB      */ "-DUNICODE -D_UNICODE -nodefaultlibs",
   /* CCINCDBG   */ "",
@@ -369,9 +376,7 @@ envWindowsLLVM =                       // LLVM on Windows
 },/* ----------------------------------------------------------------------- */
 envMacOSLLVM =                         // XCode/LLVM on MacOS
 { /* ----------------------------------------------------------------------- */
-#define MACOS_BASE "/Applications/Xcode.app/Contents/Developer/Platforms/" \
-                     "MacOSX.platform/Developer/SDKs/MacOSX.sdk"
-  /* ----------------------------------------------------------------------- */
+  /* UNZIP      */ "/usr/bin/unzip -o \"$\" -d \"$\"",
   /* PERL       */ "/usr/bin/perl",
   /* CMAKE      */ "/opt/homebrew/bin/cmake",
   /* CPPCHECK   */ "cppcheck",
@@ -393,7 +398,7 @@ envMacOSLLVM =                         // XCode/LLVM on MacOS
   /* ACB        */ envWindowsMSVC.cpACB,
   /* CCX        */ "gcc",
   /* CCM        */ "-c -ffast-math",
-  /* CCMX       */ "-Wextra -Wall -I$ -I" SRCDIR " -I$/curses -I$/ft",
+  /* CCMX       */ "-I$ -I" SRCDIR " -I$/curses -I$/ft",
   /* CCLIB      */ "-nodefaultlibs",
   /* CCINCDBG   */ "",
   /* CCASM      */ "-S -D__ASMFILE__=",
@@ -449,8 +454,6 @@ envMacOSLLVM =                         // XCode/LLVM on MacOS
   /* ARM        */ "rcs",
   /* ARO        */ "\"$/$$\"",
   /* ARLIB      */ ".a",
-  /* ----------------------------------------------------------------------- */
-#undef MACOS_BASE
 },/* ----------------------------------------------------------------------- */
 envLinuxGCC =                          // GCC on Linux
 { /* ----------------------------------------------------------------------- */
@@ -461,6 +464,7 @@ envLinuxGCC =                          // GCC on Linux
 #define LINUX_GCCLEDIR32 "/usr/libexec/gcc/" LINUX_ARCH32 "/" STR(__GNUC__) "/"
 #define LINUX_GCCLEDIR64 "/usr/libexec/gcc/" LINUX_ARCH64 "/" STR(__GNUC__) "/"
   /* ----------------------------------------------------------------------- */
+  /* UNZIP      */ envMacOSLLVM.cpUnzip,
   /* PERL       */ "/usr/bin/perl",
   /* CMAKE      */ "/usr/bin/cmake",
   /* CPPCHECK   */ "cppcheck",
@@ -481,7 +485,7 @@ envLinuxGCC =                          // GCC on Linux
   /* CCX        */ "gcc",
   /* CCM        */ "-c -shared-libgcc -mtune=generic -fmax-errors=1 "
                    "-funwind-tables",
-  /* CCMX       */ "-Wextra -Wno-inaccessible-base -I$ -I$/ft",
+  /* CCMX       */ "-I$ -I$/ft",
   /* CCLIB      */ "-nodefaultlibs",
   /* CCINCDBG   */ "",
   /* CCASM      */ "-Fa",
@@ -535,7 +539,7 @@ envLinuxGCC =                          // GCC on Linux
                    LINUX_GCCDIR64 "crtendS.o "
                    LINUX_GCCDIR64 "../../../" LINUX_ARCH64 "/crtn.o",
   /* LDL        */ "-lsqlite3 -lz -lvorbis -lvorbisfile -logg -ltheora "
-                   "-ltheoradec -lfreetype -lpng -lcrypt -lssl "
+                   "-ltheoradec -lfreetype -lpng -lcrypt -lssl -lturbojpeg "
                    "-lopenal -lrt -ldl -lX11 -lncursesw -lpthread -lstdc++ "
                    "-lm -lgcc_s -lgcc -lc -lgcc_s -lgcc",
   /* LDMAP      */ "-Wl",
@@ -561,44 +565,44 @@ envLinuxGCC =                          // GCC on Linux
 #undef LINUX_ARCH64
 #undef LINUX_ARCH32
 };/* -- Configuration flags ------------------------------------------------ */
-#define PF_NONE     0x0000000000000000 // No flags
-#define PF_ALPHA    0x0000000000000001 // Alpha (Debug) compilation
-#define PF_BETA     0x0000000000000002 // Beta compilation
-#define PF_FINAL    0x0000000000000004 // Release (Final) compilation
-#define PF_X86      0x0000000000000008 // 32-bit compilation
-#define PF_X64      0x0000000000000010 // 64-bit compilation
-#define PF_NOMERGE  0x0000000000000020 // Don't merge output lines
-#define PF_EXEC     0x0000000000000040 // Perform execute after compilation
-#define PF_EXTLIB   0x0000000000000080 // Compile external library
-#define PF_USAGE    0x0000000000000100 // Show usage
-#define PF_ASSETS   0x0000000000000200 // Update assets
-#define PF_FASSETS  0x0000000000000400 // Complete rebuild of assets
-#define PF_DISTRO   0x0000000000000800 // Build distributable package
-#define PF_CHPROJ   0x0000000000001000 // Change project
-#define PF_CERT     0x0000000000002000 // Rebuild certificate
-#define PF_ANALYSE  0x0000000000004000 // Use -ANALYZE option (32-bit only)
-#define PF_CAGEN    0x0000000000008000 // Generate root certificate store
-#define PF_DOC      0x0000000000010000 // Generate documentation
-#define PF_MORE     0x0000000000020000 // Show more compiler log lines
-#define PF_ASM      0x0000000000040000 // Produce assembler output
-#define PF_CCINCS   0x0000000000080000 // Show include files
-#define PF_CPSELF   0x0000000000100000 // Rebuild self
-#define PF_MAP      0x0000000000200000 // Build map of executable
-#define PF_NPROJ    0x0000000000400000 // Setup a new project
-#define PF_CPPCHK   0x0000000000800000 // Perform CppCheck
-#define PF_RVER     0x0000000001000000 // Read version information
-#define PF_RPROJ    0x0000000002000000 // Read project information
-#define PF_SYSOUT   0x0000000004000000 // Show stdout output to system calls
-#define PF_SYSNOERR 0x0000000008000000 // Hide syserr output
-#define PF_CHECKSRC 0x0000000010000000 // Check source files
-#define PF_ENVWMSVC 0x0000000020000000 // Use MSVC environment
-#define PF_ENVWLLVM 0x0000000040000000 // Use LLVM environment
-#define PF_ENVWCLCP 0x0000000080000000 // Use LLVM environment
-#define PF_ENVXCODE 0x0000000100000000 // Use XCode environment
-#define PF_ENVGCC   0x0000000200000000 // Use GCC environment
-#define PF_VERSION  0x0000000400000000 // Show version information
-#define PF_BLICS    0x0000000800000000 // Build licenses
-#define PF_PREPROC  0x0000001000000000 // Preprocess
+#define PF_NONE     0x0000000000000000ULL // No flags
+#define PF_ALPHA    0x0000000000000001ULL // Alpha (Debug) compilation
+#define PF_BETA     0x0000000000000002ULL // Beta compilation
+#define PF_FINAL    0x0000000000000004ULL // Release (Final) compilation
+#define PF_X86      0x0000000000000008ULL // 32-bit compilation
+#define PF_X64      0x0000000000000010ULL // 64-bit compilation
+#define PF_NOMERGE  0x0000000000000020ULL // Don't merge output lines
+#define PF_EXEC     0x0000000000000040ULL // Perform execute after compilation
+#define PF_EXTLIB   0x0000000000000080ULL // Compile external library
+#define PF_USAGE    0x0000000000000100ULL // Show usage
+#define PF_ASSETS   0x0000000000000200ULL // Update assets
+#define PF_FASSETS  0x0000000000000400ULL // Complete rebuild of assets
+#define PF_DISTRO   0x0000000000000800ULL // Build distributable package
+#define PF_CHPROJ   0x0000000000001000ULL // Change project
+#define PF_CERT     0x0000000000002000ULL // Rebuild certificate
+#define PF_ANALYSE  0x0000000000004000ULL // Use -ANALYZE option (32-bit only)
+#define PF_CAGEN    0x0000000000008000ULL // Generate root certificate store
+#define PF_DOC      0x0000000000010000ULL // Generate documentation
+#define PF_MORE     0x0000000000020000ULL // Show more compiler log lines
+#define PF_ASM      0x0000000000040000ULL // Produce assembler output
+#define PF_CCINCS   0x0000000000080000ULL // Show include files
+#define PF_CPSELF   0x0000000000100000ULL // Rebuild self
+#define PF_MAP      0x0000000000200000ULL // Build map of executable
+#define PF_NPROJ    0x0000000000400000ULL // Setup a new project
+#define PF_CPPCHK   0x0000000000800000ULL // Perform CppCheck
+#define PF_RVER     0x0000000001000000ULL // Read version information
+#define PF_RPROJ    0x0000000002000000ULL // Read project information
+#define PF_SYSOUT   0x0000000004000000ULL // Show stdout output to system calls
+#define PF_SYSNOERR 0x0000000008000000ULL // Hide syserr output
+#define PF_CHECKSRC 0x0000000010000000ULL // Check source files
+#define PF_ENVWMSVC 0x0000000020000000ULL // Use MSVC environment
+#define PF_ENVWLLVM 0x0000000040000000ULL // Use LLVM environment
+#define PF_ENVWCLCP 0x0000000080000000ULL // Use LLVM environment
+#define PF_ENVXCODE 0x0000000100000000ULL // Use XCode environment
+#define PF_ENVGCC   0x0000000200000000ULL // Use GCC environment
+#define PF_VERSION  0x0000000400000000ULL // Show version information
+#define PF_BLICS    0x0000000800000000ULL // Build licenses
+#define PF_PREPROC  0x0000001000000000ULL // Preprocess
 /* -- All compiling related flags ------------------------------------------ */
 #define PF_COMPILE (PF_X86|PF_X64|PF_ANALYSE|PF_BETA|PF_ALPHA|PF_FINAL|\
                     PF_CCINCS|PF_MORE|PF_ASM|PF_ENVWMSVC|PF_ENVWLLVM|\
@@ -622,8 +626,7 @@ static Environment envActive{envMacOSLLVM};   // Using LLVM environment
 static Environment envActive{envLinuxGCC};    // Using GCC environment
 #endif                                 // Setup environment
 static StdArray<unsigned,4> uVer{     // Version of engine (y.m.d.b)
-  static_cast<unsigned>(-1), static_cast<unsigned>(-1),
-  static_cast<unsigned>(-1), static_cast<unsigned>(-1) };
+  StdUIntN1, StdUIntN1, StdUIntN1, StdUIntN1 };
 static StdString strName, strArch, strVer, strTitle, strAuthor;
 static const StdString strEName{ VER_NAME }, strEAuthor{ VER_AUTHOR };
 static const StdString strVerFile{ "build." JSON_EXTENSION };
@@ -631,7 +634,7 @@ static const StdString strVerFile{ "build." JSON_EXTENSION };
 static const StrVUSet svusIgnore{ ARCDIR, BINDIR, CRTDIR, DBGDIR, DOCDIR,
   DRDDIR, DISDIR, INCDIR, LIBDIR, LICDIR, SRCDIR, UTLDIR, WINDIR };
 /* -- Base directory ------------------------------------------------------- */
-StdString strBaseDir;
+static StdString strBaseDir;
 /* ------------------------------------------------------------------------- */
 static int CheckSources()
 { // Number of warnings
@@ -1019,7 +1022,9 @@ static int GenDoc()
             afCurrent.lDescription.push_back(strPart);
           } // Not enough characters so treat as line break
           else afCurrent.lDescription.push_back("<BR>");
-        } // Unknown
+        } // fall through to break
+        [[fallthrough]];
+        // Unknown
         default: break;
       }
     } // exception occured
@@ -1238,7 +1243,7 @@ static int GenDoc()
   FStream fSrc{ strFile, FM_W_T };
   if(!fSrc.FStreamOpened()) throw StdRunTimeError{ "failed!" };
   // Get date
-  const StdString strDate{ cmSys.FormatTime() };
+  const StdString strDate{ cmSys.ClockFormatTime() };
   // Write header
   fSrc.FStreamWriteStringEx(
     "<!DOCTYPE html>\n"
@@ -1384,10 +1389,10 @@ static int GenDoc()
       strEName, uVer[0], uVer[1], uVer[2], uVer[3],
       strDate,
       strEName, uVer[0], uVer[1], uVer[2], uVer[3],
-      cmSys.FormatTime("%Y"), strEAuthor,
+      cmSys.ClockFormatTime("%Y"), strEAuthor,
       strEName,
       strEAuthor,
-      cmSys.FormatTime("%Y"), strEAuthor,
+      cmSys.ClockFormatTime("%Y"), strEAuthor,
       strEName, uVer[0], uVer[1], uVer[2], uVer[3],
       strEName, uVer[0], uVer[1], uVer[2], uVer[3],
       strEName, uVer[0], uVer[1], uVer[2], uVer[3],
@@ -1701,7 +1706,7 @@ static int GenDoc()
       "\tThis document was generated at $</ADDRESS>\n"
       "</BODY>\n"
       "</HTML>\n",
-        cmSys.FormatTime("%Y"), strEAuthor, strDate));
+        cmSys.ClockFormatTime("%Y"), strEAuthor, strDate));
   // Close file
   cout << "Wrote " << fSrc.FStreamSize() << " bytes.\n";
   fSrc.FStreamClose();
@@ -1981,7 +1986,7 @@ static int SpecialExecute(const StdString strCmd, const size_t stML,
   // Write string tidily
   ConWrite(StrAppend("*** ", strCmd));
   // Record current time
-  const ClkTimePoint tpBegin{ cmHiRes.GetTime() };
+  const ClkTimePoint tpBegin{ cmHiRes.ClockGetTime() };
   // Execute process and capture output. throw StdRunTimeError if failed
   FILE*const fpPipe = POpen(StrAppend(strCmd,
     (ullFlags & PF_SYSNOERR) || bErrOverride ? " 2>&1" : caBlank));
@@ -2022,7 +2027,7 @@ static int SpecialExecute(const StdString strCmd, const size_t stML,
   if(iR) cout << "with status " << iR;
     else cout << "successfully";
   cout << " in " <<
-    TimeToShortDuration(cmHiRes.TimePointToDouble(tpBegin), 6) << " sec!\n";
+    durLong.Parse(cmHiRes.ClockTimePointToDouble(tpBegin), 6) << "!\n";
   // Return result
   return iR;
 }
@@ -2376,7 +2381,7 @@ static int BuildDistro()
       "\t</dict>\n"
       "</plist>\n",
       strName, ENGINENAME, strName, strTitle, strVer, uVer[3],
-      strAuthor, cmSys.FormatTime("%Y")))
+      strAuthor, cmSys.ClockFormatTime("%Y")))
         throw StdRunTimeError{ strPList.data() };
     // Convert icons
     const struct _iconlist { const int i; const char *s; } iconlist[] = {
@@ -2420,7 +2425,7 @@ static int BuildDistro()
 /* ------------------------------------------------------------------------- */
 static int CertGen()
 { // Need openssl library
-  using namespace Lib::OpenSSL;
+  using namespace LSsl;
   // Switch to resources directory. Create it if not exists
   MakeAndSetDirectory(CRTDIR);
   // Ready to download
@@ -2687,7 +2692,7 @@ static int BuildLicenses()
     BuildHPPHeader(LICHEADER, StrFormat(
       "This file was automatically generated by build at $ when the license "
       "files are rebuilt. Changes will be lost when this process repeats.",
-        cmSys.FormatTime()))
+        cmSys.ClockFormatTime()))
   };
   // Show counted files
   cout << "Found " << dLicenses.GetFilesSize() << " license files.\n";
@@ -2843,7 +2848,7 @@ static void MakeIncludeFromBin(const StdString &strIn,
                        "// * Destination file...: $.\n"
                        "\n"
                        "$[$] = { ",
-    cmSys.FormatTime(), strIn, strOut, strPrefix, mA.MemSize());
+    cmSys.ClockFormatTime(), strIn, strOut, strPrefix, mA.MemSize());
   for(uint8_t *ucPtr = mA.MemPtr<uint8_t>(),
         *const ucEnd = mA.MemPtrEnd<uint8_t>();
                ucPtr < ucEnd; ++ucPtr)
@@ -2942,13 +2947,23 @@ static void GenericExtLibBuildDuo(const StdString &strCL32Rel,
   FinishLibs(strTmp, strPrefix);
 }
 /* ------------------------------------------------------------------------- */
-static void SetupZipRepo(const StdString &strLibPath, const StdString &strTmp,
-  const StdString &strPSFile, bool bNoDir=false)
+static void Setup7ZipRepo(const StdString &strLibPath, const StdString &strTmp,
+  const StdString &strPSFile, bool bNoDir = false)
 { // Set destination temp directory
-  const StdString strDir{ StrAppend(strTmp, '/', strPSFile) },
-               strDirNo{ StrAppend(strDir, bNoDir ? "" : "/..") };
+  const StdString strDir{ StrAppend(strTmp, '/', strPSFile) };
   // Extract the .7z to the temporary directory
-  SystemF("$ x -y -aoa \"$\" -o\"$\"", envActive.cp7z, strLibPath, strDirNo);
+  SystemF("$ x -y -aoa \"$\" -o\"$\"",
+    envActive.cp7z, strLibPath, bNoDir ? strTmp : strDir);
+  // Set code directory
+  SetDirectory(strDir);
+}
+/* ------------------------------------------------------------------------- */
+static void SetupZipRepo(const StdString &strLibPath, const StdString &strTmp,
+  const StdString &strPSFile, bool bNoDir = false)
+{ // Set destination temp directory
+  const StdString strDir{ StrAppend(strTmp, '/', strPSFile) };
+  // Extract the .7z to the temporary directory
+  SystemF(envActive.cpUnzip, strLibPath, bNoDir ? strTmp : strDir);
   // Set code directory
   SetDirectory(strDir);
 }
@@ -3211,11 +3226,10 @@ static int ExtLibScript(const StdString &strOpt, const StdString &strOpt2)
     // We need to activate cmake once to build openal config and other things
     System("rm -rf CMakeFiles *.cmake CMakeCache.txt");
     // Cmake flags
-    const StdString strCMakeExtra{ "-DENABLE_SHARED=0 "
-                                   "-DWITH_TOOLS=0 "
-                                   "-DWITH_TESTS=0 "
-                                   "." };
-    // Windows?
+    const StdString strCMakeExtra{
+      "-DENABLE_SHARED=0 " "-DWITH_TOOLS=0 "
+      "-DWITH_TESTS=0 "    "."
+    }; // Windows?
 # if defined(WINDOWS)
     // One time only build
     SystemF("$ $", strCMakeBase, strCMakeExtra);
@@ -3228,6 +3242,18 @@ static int ExtLibScript(const StdString &strOpt, const StdString &strOpt2)
     });
     // Do the make
     System("ninja");
+    // Remove Z-lib because we already have it and it's complicated to remove
+    // without using CMake and theres no options for it right now.
+    const StdStringView
+      ssvDir{ "src\\spng\\CMakeFiles\\zlib-static.dir\\zlib\\" },
+      ssvExt{ ".c.obj" };
+    SystemF("$ turbojpeg-static.lib "
+      "/REMOVE:$adler32$ "  "/REMOVE:$compress$ "  "/REMOVE:$crc32$ "
+      "/REMOVE:$deflate$ "  "/REMOVE:$inffast$ "   "/REMOVE:$inflate$ "
+      "/REMOVE:$inftrees$ " "/REMOVE:$trees$ "     "/REMOVE:$zutil$",
+      envActive.cpAR, ssvDir, ssvExt, ssvDir, ssvExt, ssvDir, ssvExt, ssvDir,
+        ssvExt, ssvDir, ssvExt, ssvDir, ssvExt, ssvDir, ssvExt, ssvDir, ssvExt,
+        ssvDir, ssvExt);
     // Move the generated library into position
     RenameFileSafe("turbojpeg-static.lib",
       StrFormat("../jpeg64.lib", strPrefix));
@@ -3248,6 +3274,11 @@ static int ExtLibScript(const StdString &strOpt, const StdString &strOpt2)
         strCMakeExtra);
       // Do the make
       System("make");
+      // Remove Z-lib because we already have it and it's complicated to remove
+      // without using CMake and theres no options for it right now.
+      SystemF("$ -d libturbojpeg.a adler32.c.o compress.c.o crc32.c.o "
+                   "deflate.c.o inffast.c.o inflate.c.o inftrees.c.o "
+                   "trees.c.o zutil.c.o", envActive.cpAR);
       // Move the generated library into position
       RenameFileSafe("libturbojpeg.a",
         StrFormat("../$$.a", strPrefix, itProc.iBits));
@@ -3635,6 +3666,22 @@ static int ExtLibScript(const StdString &strOpt, const StdString &strOpt2)
     // Compile everything
     GenericExtLibBuildDuo(strRelFlags32, strRelFlags64, strL, strL64, strTmp,
       "nsgif", 32, 64);
+  } // = SIMPLEWEBP SCRIPT ====================================================
+  else if(strLib.size() >= 11 && strLib.substr(0, 11) == "simplewebp-")
+  { // Set destination temp directory
+    SetupZipRepo(strLibPath, strTmp, PSLib.strFile, true);
+    // Copy file to .c
+    const StdStringView ssvMod{ "simplewebp.c" };
+    SystemF("cp -f simplewebp.h $", ssvMod);
+    // Add sqlite specific flags
+    const StdString strSWPSpecific{ StrAppend(
+      "-DSIMPLEWEBP_DISABLE_STDIO "
+      "-DSIMPLEWEBP_IMPLEMENTATION ", ssvMod) };
+    strRelFlags32 += strSWPSpecific;
+    strRelFlags64 += strSWPSpecific;
+    // Compile
+    GenericExtLibBuildDuo(strRelFlags32, strRelFlags64, strL, strL64, strTmp,
+      "swp", 32, 64);
   } // = SQLITE SCRIPT ========================================================
   else if(strLib.size() >= 20 &&
           strLib.substr(0, 20) == "sqlite-amalgamation-")
@@ -3724,7 +3771,7 @@ static int ExtLibScript(const StdString &strOpt, const StdString &strOpt2)
   } // = LZMA SCRIPT ==========================================================
   else if(strLib.size() >= 4 && strLib.substr(0, 4) == "lzma")
   { // Set destination temp directory
-    SetupZipRepo(strLibPath, strTmp, PSLib.strFile, true);
+    Setup7ZipRepo(strLibPath, strTmp, PSLib.strFile, true);
     // Remove read only flags on directory (sigh!)
     System("chmod -R a+w *");
     // Setup initial compiler flags and source files
@@ -3986,7 +4033,7 @@ static void ReadVersion()
       "Manfiest", jsManifest.NameGet(), "Required", uVersionRequired,
       "Actual",   uVersion);
   // Look for version information and throw error if there is none
-  using Lib::RapidJson::Value;
+  using LJson::Value;
   const Value &rjvConstants = jsManifest.GetValue("Engine");
   if(!rjvConstants.IsArray())
     XC("Constants array not valid!", "Manfiest", jsManifest.NameGet());
@@ -4077,7 +4124,7 @@ static int Compile(const bool bSelf)
     strMap = StrAppend(strDbgDir, '/', cSystem->ENGFile(), envActive.cpMAP);
     strPdb = StrAppend(strDbgDir, '/', cSystem->ENGFile(), envActive.cpPDB);
     strObj = StrAppend(strDbgDir, '/', cSystem->ENGFile(),
-      ullFlags & PF_PREPROC ? ".cpp" : envActive.cpOBJ),
+      ullFlags & PF_PREPROC ? ".cpp" : envActive.cpOBJ);
     strAsm = StrAppend(strDbgDir, '/', cSystem->ENGFile(), envActive.cpASM);
     strRc = StrFormat("$/$.rc", WINDIR, ENGINENAME);
     strRes = StrFormat("$/$.res", strDbgDir, ENGINENAME);
@@ -4147,7 +4194,7 @@ static int Compile(const bool bSelf)
     else XC("No architecture specified!", "Flags", ullFlags);
     // Update version information
     { StdTMStruct tD;
-      const StdTimeT tDuration = cmSys.GetTimeS();
+      const StdTimeT tDuration = cmSys.ClockGetTimeSeconds();
       // Lets convert the duration as a time then it will be properly formated
       // in terms of leap years, proper days in a month etc.
       StdLocalTime(&tD, &tDuration);
@@ -4158,8 +4205,10 @@ static int Compile(const bool bSelf)
       if(uVer[0] != static_cast<unsigned>(tD.tm_year) ||
          uVer[1] != static_cast<unsigned>(tD.tm_mon) ||
          uVer[2] != static_cast<unsigned>(tD.tm_mday))
-      { uVer[0] = tD.tm_year; uVer[1] = tD.tm_mon;
-        uVer[2] = tD.tm_mday; uVer[3] = 1; }
+      { uVer[0] = static_cast<unsigned int>(tD.tm_year);
+        uVer[1] = static_cast<unsigned int>(tD.tm_mon);
+        uVer[2] = static_cast<unsigned int>(tD.tm_mday);
+        uVer[3] = 1U; }
       // Update revision
       else uVer[3]++;
     } // Update version information
@@ -4169,7 +4218,7 @@ static int Compile(const bool bSelf)
       strVersion{ StrFormat("$,$,$,$", uVer[0], uVer[1], uVer[2], uVer[3]) },
       strVersionStr{ StrFormat("\"$.$.$.$\"",
        uVer[0], uVer[1], uVer[2], uVer[3]) },
-      strDate{ StrFormat("\"$\"", cmSys.FormatTime()) },
+      strDate{ StrFormat("\"$\"", cmSys.ClockFormatTime()) },
       strFile{ StrAppend(SRCDIR, '/', VERHEADER) },
       strText{ StrFormat(
         "$\n/* $ */\n"
@@ -4201,10 +4250,13 @@ static int Compile(const bool bSelf)
   } // Check files are readable and writable
   CheckFiles({ strRc, strCpp },
              { strExe, strRes, strPdb, strObj, strAsm, strMap });
-  // Analyse flag specified? Add to compiler flags.
-  if((ullFlags & PF_ANALYSE) && !envActive.cpCCAnal.empty())
-    strCmdCC += StrAppend(envActive.cpCCAnal, ' ');
-  // Analyse includes flag specified? Add to compiler flags.
+  // Analyse flag specified?
+  if((ullFlags & PF_ANALYSE))
+  { // Add to compiler flags.
+    if(!envActive.cpCCAnal.empty())
+      strCmdCC += StrAppend(envActive.cpCCAnal, ' ');
+    strCmdCC += "-DPEDANTIC ";
+  } // Analyse includes flag specified? Add to compiler flags.
   if((ullFlags & PF_CCINCS) && !envActive.cpCCIncDBG.empty())
     strCmdCC += StrAppend(envActive.cpCCIncDBG, ' ');
   // Preprocess?
@@ -4275,7 +4327,7 @@ static int Compile(const bool bSelf)
     strCmdRC += StrAppend(envActive.cpCCRES, strRes, ' ', strRc);
     if(SpecialExecute(strCmdRC, 10)) return 1;
   } // Save executable size
-  const uint64_t ullOldSize = DirLocalFileExists(strExe) ?
+  const int64_t llOldSize = DirLocalFileExists(strExe) ?
     FStream{ strExe, FM_R_B }.FStreamSize() : 0;
   // Link sources and resources and if failed?
   if(SpecialExecute(strCmdLD, 10))
@@ -4286,19 +4338,19 @@ static int Compile(const bool bSelf)
   } // Clean up temporary files that MS likes leaving behind
   DoCleanCompilerTempFiles();
   // Show executable size
-  const uint64_t ullNewSize = FStream{ strExe, FM_R_B }.FStreamSize();
-  cout << "*** Executable size is " << ullNewSize << " bytes (" <<
-    StrToBytes(ullNewSize, 2) << ")." << StdIOSEndLine;
+  const int64_t llNewSize = FStream{ strExe, FM_R_B }.FStreamSize();
+  cout << "*** Executable size is " << llNewSize << " bytes (" <<
+    StrToBytes(llNewSize, 2) << ")." << StdIOSEndLine;
   // If the old executable had size?
-  if(ullOldSize && ullOldSize != ullNewSize)
+  if(llOldSize && llOldSize != llNewSize)
   { // Calculate and show changed size
-    const int64_t llChange = ullNewSize - ullOldSize;
+    const int64_t llChange = llNewSize - llOldSize;
     // Decreased?
     if(llChange < 0)
     { // Negate to positive
-      const uint64_t ullAdjChange = -llChange;
-      cout << "*** Executable size decreased " << ullAdjChange << " bytes (" <<
-        StrToBytes(ullAdjChange, 2) << ")." << StdIOSEndLine;
+      const int64_t llAdjChange = -llChange;
+      cout << "*** Executable size decreased " << llAdjChange << " bytes (" <<
+        StrToBytes(llAdjChange, 2) << ")." << StdIOSEndLine;
     } // Increqased?
     else cout << "*** Executable size increased " << llChange << " bytes (" <<
       StrToBytes(llChange, 2) << ")." << StdIOSEndLine;
@@ -4368,7 +4420,7 @@ static bool CheckCommandLine(StdString &strX1, StdString &strX2)
 #endif
   { "a", { 0, PF_PREPROC,         PF_OTHERS,
     "Pre-process to amalgamation."} },
-  { "A", { 0, PF_ANALYSE,         PF_OTHERS,
+  { "A", { 0, PF_ANALYSE|PF_MORE, PF_OTHERS,
     "Analyse code for issues."} },
   { "b", { 0, PF_BETA,            PF_OTHERS|PF_ALPHA|PF_FINAL,
     "Compile beta version."} },
@@ -4421,14 +4473,14 @@ static bool CheckCommandLine(StdString &strX1, StdString &strX2)
   /* ----------------------------------------------------------------------- */
   // Arguments needed
   unsigned uArgsRequired = 0;
-  unsigned char ucArgsNeededFor = '\0';
+  char cArgsNeededFor = '\0';
   // Iterate through the tokens we found in the string
-  for(const char ucP : strTokens)
+  for(const char cPtr : strTokens)
   { // Find the command and if we couldn't find it?
-    const FuncListMapConstIt flItem{ flData.find(StdString{ &ucP, 1 }) };
+    const FuncListMapConstIt flItem{ flData.find(StdString{ &cPtr, 1 }) };
     if(flItem == flData.end())
     { // Report invalid token and goto next token
-      cout << "Invalid token '" << ucP << "' ignored.\n";
+      cout << "Invalid token '" << cPtr << "' ignored.\n";
       continue;
     } // Get reference to flag data and if this token requires arguments?
     const FuncData &flD = flItem->second;
@@ -4436,20 +4488,20 @@ static bool CheckCommandLine(StdString &strX1, StdString &strX2)
     { // If the argument data has already been recorded? Throw error
       if(uArgsRequired)
         XC("Tokens incompatible!",
-           "Token1", ucArgsNeededFor,
-           "Token2", ucP,
+           "Token1", cArgsNeededFor,
+           "Token2", cPtr,
            "Args", cCmdLine->CmdLineGetArgList().size());
       // Not enough arguments specified? Throw Error
       if(cCmdLine->CmdLineGetArgList().size() <= 1)
         XC("Token requires extra argument!",
-           "Token", ucP, "Args", cCmdLine->CmdLineGetArgList().size());
+           "Token", cPtr, "Args", cCmdLine->CmdLineGetArgList().size());
       // Record the argument required
       strX1 = cCmdLine->CmdLineGetArgList()[1];
       // Record an optional argument if needed
       if(flD.uArg >= 2 && cCmdLine->CmdLineGetArgList().size() >= 3)
         strX2 = cCmdLine->CmdLineGetArgList()[2];
       // Update token data
-      ucArgsNeededFor = ucP;
+      cArgsNeededFor = cPtr;
       uArgsRequired = flD.uArg;
     } // We found it so set and remove flags as appropriate
     ullFlags = (ullFlags & ~flD.uRemove) | flD.uAdd;
@@ -4504,7 +4556,7 @@ static void ReadProject()
       "Manfiest", jsManifest.NameGet(), "Required", uVersionRequired,
       "Actual",   uVersion);
   // Look for constants and throw if there are none then report them in log
-  using Lib::RapidJson::Value;
+  using LJson::Value;
   const Value &rjvConstants = jsManifest.GetValue("Constants");
   if(!rjvConstants.IsObject())
     XC("Constants array not valid!", "Manfiest", jsManifest.NameGet());
@@ -4544,20 +4596,14 @@ static int Build(const int iArgC, ArgType**const saArgV,
   SysInitThread("main", STP_MAIN);
   // Dependencies required only in this scope
   using namespace IArchive::P;         using namespace IArgs::P;
-  using namespace IAsset::P;           using namespace ICmdLine::P;
-  using namespace IClock::P;           using namespace ICrypt::P;
-  using namespace IEvtMain::P;         using namespace IFile::P;
-  using namespace ILuaFunc::P;         using namespace IMemory::P;
-  using namespace IParser::P;          using namespace IStat::P;
-  using namespace IThread::P;          using namespace IUtil::P;
-  using namespace IUtf::P;
+  using namespace IAsset::P;           using namespace IEvtMain::P;
+  using namespace IFile::P;            using namespace ILuaFunc::P;
+  using namespace IStat::P;            using namespace IThread::P;
   // Initialise required subsystems
-  const struct Engine : private Common, private DirBase, private CmdLine,
-    private Log, private Stats, private Threads, private EvtMain,
-    private System, private LuaFuncs, private Archives, private Assets,
-    private Crypt, private Jsons
-  { Engine(const int iArgC, ArgType**const saArgV, ArgType**const saEnv) :
-      CmdLine{ iArgC, saArgV, saEnv } {}
+  const class Engine : Common, DirBase, CmdLine, Log, Stats, Threads,
+    EvtMain, System, LuaFuncs, Archives, Assets, Crypt, Jsons
+  { public : Engine(const int iArgC, ArgType**const saArgV,
+      ArgType**const saEnv) : CmdLine{ iArgC, saArgV, saEnv } {}
   } engEngine{ iArgC, saArgV, saEnv };
   // Set base directory
 #if defined(WINDOWS) // Exe dir will be where link is
@@ -4573,7 +4619,7 @@ static int Build(const int iArgC, ArgType**const saArgV,
   cout << strEName << "™, Project Management Utility, "
        << cSystem->ENGCompiled()
        << ".\nCopyright © " << strEAuthor << ", 2006-"
-       << cmSys.FormatTime("%Y")
+       << cmSys.ClockFormatTime("%Y")
        << ". All Rights Reserved.\n\n";
   // Initialise default flags
   StdString strExtra1, strExtra2;

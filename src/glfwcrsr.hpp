@@ -9,7 +9,7 @@
 /* ------------------------------------------------------------------------- */
 namespace IGlFWCursor {                // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
-using namespace IGlFWUtil::P;          using namespace Lib::GlFW;
+using namespace IGlFWUtil::P;          using namespace LOgl;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* ------------------------------------------------------------------------- */
@@ -42,7 +42,7 @@ class GlFWCursor
   void CursorDeInit() { CursorDoDeInit(); gcContext = nullptr; }
   /* -- Return the context ------------------------------------------------- */
   GLFWcursor *CursorGetContext() const { return gcContext; }
-  /* -- Destruct that de-initialises the cursor ---------------------------- */
+  /* -- Destruct that deinitialises the cursor ----------------------------- */
   ~GlFWCursor() { if(CursorGetContext()) CursorDoDeInit(); }
   /* -- Standby constructor ------------------------------------------------ */
   explicit GlFWCursor(const int iId) :

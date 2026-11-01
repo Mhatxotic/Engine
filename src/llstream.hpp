@@ -30,7 +30,7 @@ namespace LLStream {                   // Stream namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IAsset::P;             using namespace IStd::P;
 using namespace IStream::P;            using namespace Common;
-using namespace Lib::Ogg::Types;
+using namespace LOgg::Types;
 /* ========================================================================= **
 ** ######################################################################### **
 ** ## Stream common helper classes                                        ## **
@@ -46,14 +46,14 @@ struct AcStream : public ArClass<Stream> {
 /* -- Read duration value -------------------------------------------------- */
 struct AgDuration : public AgNumberLG<ALdouble> {
   explicit AgDuration(lua_State*const lS, const int iArg, Stream &sCref):
-    AgNumberLG{lS, iArg, 0, sCref.GetDurationSafe()}{} };
+    AgNumberLG{lS, iArg, 0, sCref.StreamGetDurationSafe()}{} };
 /* -- Read sample value ---------------------------------------------------- */
 struct AgSample : public AgIntegerLG<ogg_int64_t> {
   explicit AgSample(lua_State*const lS, const int iArg, Stream &sCref) :
-    AgIntegerLG{lS, iArg, 0, sCref.GetSamplesSafe()}{}};
+    AgIntegerLG{lS, iArg, 0, sCref.StreamGetSamplesSafe()}{}};
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Stream:* member functions                                           ## **
+** ## Stream:* methods                                                    ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Stream:Destroy
@@ -63,11 +63,129 @@ struct AgSample : public AgIntegerLG<ogg_int64_t> {
 /* ------------------------------------------------------------------------- */
 LLFUNC(Destroy, 0, LuaUtilClassDestroyChecked<Stream>(lS, cStreams))
 /* ========================================================================= */
-// $ Stream:Destroyed
+// $ Stream:GetBitRate
+// < Upper:integer=The upper bitrate
+// < Nominal:integer=The nominal bitrate
+// < Lower:integer=The lower bitrate
+// < Window:integer=The window bitrate
+// ? Returns bitrate information for the audio file.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetBitRate, 0, const AgStream aStream{lS, 1};
+  LuaUtilPushVar(lS, aStream().StreamGetBitRateUpper(),
+    aStream().StreamGetBitRateNominal(), aStream().StreamGetBitRateLower(),
+    aStream().StreamGetBitRateWindow()))
+/* ========================================================================= */
+// $ Stream:GetBytes
+// < Total:integer=Current stream total bytes.
+// ? Returns the size of the file that is streaming.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetBytes, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetOggBytes()))
+/* ========================================================================= */
+// $ Stream:GetChannels
+// < Rate:integer=The number of channels
+// ? Returns the number of channels in the audio file.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetChannels, 1,
+  LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetChannels()))
+/* ========================================================================= */
+// $ Stream:GetDuration
+// < Duration:number=Duration in seconds
+// ? Returns the duration of the specified stream in seconds.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetDuration, 1,
+  LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetDurationSafe()))
+/* ========================================================================= */
+// $ Stream:GetElapsed
+// < Duration:number=Elapsed time in seconds
+// ? Returns the time elapsed of the stream. This is the position of the codec
+// ? and not the actual playback position.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetElapsed, 1,
+  LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetElapsedSafe()))
+/* ========================================================================= */
+// $ Stream:GetId
+// < Id:integer=The id number of the Stream object.
+// ? Returns the unique id of the Stream object.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetId, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().Serial()))
+/* ========================================================================= */
+// $ Stream:GetLoop
+// < Count:integer=Number of loops left.
+// ? Returns the number of loops remaining of playback.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetLoop, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetLoopSafe()))
+/* ========================================================================= */
+// $ Stream:GetLoopBegin
+// < Count:integer=Smaple position begin point
+// ? Gets the current loop begin sample.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetLoopBegin, 1,
+  LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetLoopBeginSafe()))
+/* ========================================================================= */
+// $ Stream:GetLoopEnd
+// < Count:integer=Sample position end point
+// ? Gets the current loop end sample.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetLoopEnd, 1,
+  LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetLoopEndSafe()))
+/* ========================================================================= */
+// $ Stream:GetMetaData
+// < Data:table=Stream metadata key/value table.
+// ? Returns all the metadata that was stored inside the audio file.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetMetaData, 1,
+  LuaUtilToTable(lS, AgStream{lS, 1}().StreamGetMetaData()))
+/* ========================================================================= */
+// $ Stream:GetName
+// < Name:string=Filename of stream
+// ? Returns the stream indentifier or filename
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetName, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().NameGet()))
+/* ========================================================================= */
+// $ Stream:GetPosition
+// < Position:integer=Sample position
+// ? Returns the sample position elapsed of the stream.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetPosition, 1,
+  LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetPositionSafe()))
+/* ========================================================================= */
+// $ Stream:GetRate
+// < Rate:integer=The sample rate
+// ? Returns the sample rate per second in samples.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetRate, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetRate()))
+/* ========================================================================= */
+// $ Stream:GetSamples
+// < Total:integer=Current stream total samples.
+// ? Returns the duration of the stream in samples.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetSamples, 1,
+  LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetSamplesSafe()))
+/* ========================================================================= */
+// $ Stream:GetVersion
+// < Version:integer=The ogg version
+// ? Returns the version of the ogg file
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetVersion, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetVersion()))
+/* ========================================================================= */
+// $ Stream:GetVolume
+// < Volume:number=Current stream volume (0 to 1).
+// ? Returns the volume of the stream class.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetVolume, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().StreamGetVolume()))
+/* ========================================================================= */
+// $ Stream:IsDestroyed
 // < Destroyed:boolean=If the Stream class is destroyed
 // ? Returns if the Stream class is destroyed.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Destroyed, 1, LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cStreams)))
+LLFUNC(IsDestroyed, 1,
+  LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cStreams)))
+/* ========================================================================= */
+// $ Stream:IsPlaying
+// < State:boolean=Stream is playing?
+// ? Returns true if the stream is playing or false if the stream is stopped.
+/* ------------------------------------------------------------------------- */
+LLFUNC(IsPlaying, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().StreamIsPlaying()))
 /* ========================================================================= */
 // $ Stream:OnEvent
 // > Func:function=The callback function to call when an event occurs.
@@ -85,21 +203,7 @@ LLFUNC(OnEvent, 0, AgStream{lS, 1}().LuaEvtInit(lS))
 // $ Stream:Play
 // ? Plays the specified stream.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Play, 0, AgStream{lS, 1}().PlaySafe())
-/* ========================================================================= */
-// $ Stream:GetDuration
-// < Duration:number=Duration in seconds
-// ? Returns the duration of the specified stream in seconds.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetDuration, 1,
-  LuaUtilPushVar(lS, AgStream{lS, 1}().GetDurationSafe()))
-/* ========================================================================= */
-// $ Stream:GetElapsed
-// < Duration:number=Elapsed time in seconds
-// ? Returns the time elapsed of the stream. This is the position of the codec
-// ? and not the actual playback position.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetElapsed, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().GetElapsedSafe()))
+LLFUNC(Play, 0, AgStream{lS, 1}().StreamPlaySafe())
 /* ========================================================================= */
 // $ Stream:SetElapsed
 // > Duration:number=Duration in seconds
@@ -109,7 +213,7 @@ LLFUNC(GetElapsed, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().GetElapsedSafe()))
 LLFUNC(SetElapsed, 0,
   const AgStream aStream{lS, 1};
   const AgDuration aDuration{lS, 2, aStream};
-  aStream().SetElapsedSafe(aDuration))
+  aStream().StreamSetElapsedSafe(aDuration))
 /* ========================================================================= */
 // $ Stream:SetElapsedPage
 // > Duration:number=Duration in seconds
@@ -118,82 +222,13 @@ LLFUNC(SetElapsed, 0,
 LLFUNC(SetElapsedPage, 0,
   const AgStream aStream{lS, 1};
   const AgDuration aDuration{lS, 2, aStream};
-  aStream().SetElapsedFastSafe(aDuration))
-/* ========================================================================= */
-// $ Stream:GetPosition
-// < Position:integer=Sample position
-// ? Returns the sample position elapsed of the stream.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetPosition, 1,
-  LuaUtilPushVar(lS, AgStream{lS, 1}().GetPositionSafe()))
-/* ========================================================================= */
-// $ Stream:SetPosition
-// > Position:integer=Sample position.
-// ? Sets the precise specified sample position index of the stream.
-/* ------------------------------------------------------------------------- */
-LLFUNC(SetPosition, 0,
-  const AgStream aStream{lS, 1};
-  const AgSample aSample{lS, 2, aStream};
-  aStream().SetPositionSafe(aSample))
-/* ========================================================================= */
-// $ Stream:SetPositionPage
-// > Position:integer=Sample position
-// ? Sets the current sample position of playback. This is not a precise
-// ? position is optimised for speed. Use Stream.SetPosition() for precision.
-/* ------------------------------------------------------------------------- */
-LLFUNC(SetPositionPage, 0,
-  const AgStream aStream{lS, 1};
-  const AgSample aSample{lS, 2, aStream};
-  aStream().SetPositionFastSafe(aSample))
-/* ========================================================================= */
-// $ Stream:Stop
-// ? Stops playback of the specified stream. This will not modify the position
-// ? or any other stream property.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Stop, 0, AgStream{lS, 1}().StopSafe(SR_LUA))
-/* ========================================================================= */
-// $ Stream:IsPlaying
-// < State:boolean=Stream is playing?
-// ? Returns true if the stream is playing or false if the stream is stopped.
-/* ------------------------------------------------------------------------- */
-LLFUNC(IsPlaying, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().IsPlaying()))
-/* ========================================================================= */
-// $ Stream:GetLoop
-// < Count:integer=Number of loops left.
-// ? Returns the number of loops remaining of playback.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetLoop, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().GetLoopSafe()))
-/* ========================================================================= */
-// $ Stream:GetId
-// < Id:integer=The id number of the Stream object.
-// ? Returns the unique id of the Stream object.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetId, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().Serial()))
-/* ========================================================================= */
-// $ Stream:GetName
-// < Name:string=Filename of stream
-// ? Returns the stream indentifier or filename
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetName, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().NameGet()))
-/* ========================================================================= */
-// $ Stream:GetLoopBegin
-// < Count:integer=Smaple position begin point
-// ? Gets the current loop begin sample.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetLoopBegin, 1,
-  LuaUtilPushVar(lS, AgStream{lS, 1}().GetLoopBeginSafe()))
-/* ========================================================================= */
-// $ Stream:GetLoopEnd
-// < Count:integer=Sample position end point
-// ? Gets the current loop end sample.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetLoopEnd, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().GetLoopEndSafe()))
+  aStream().StreamSetElapsedFastSafe(aDuration))
 /* ========================================================================= */
 // $ Stream:SetLoop
 // > Count:integer=New playback loop count.
 // ? Sets the new playback loop count.
 /* ------------------------------------------------------------------------- */
-LLFUNC(SetLoop, 0, AgStream{lS, 1}().SetLoopSafe(
+LLFUNC(SetLoop, 0, AgStream{lS, 1}().StreamSetLoopSafe(
   AgIntegerLGE<ogg_int64_t>{lS, 2, -1, StdLimits<ogg_int64_t>::max() }))
 /* ========================================================================= */
 // $ Stream:SetLoopRange
@@ -206,104 +241,76 @@ LLFUNC(SetLoopRange, 0,
   const AgStream aStream{lS, 1};
   const AgSample aSample{lS, 2, aStream};
   const AgIntegerLGE<ogg_int64_t>
-    aEnd{ lS, 3, aSample, aStream().GetSamplesSafe() };
-  aStream().SetLoopRangeSafe(aSample, aEnd))
+    aEnd{ lS, 3, aSample, aStream().StreamGetSamplesSafe() };
+  aStream().StreamSetLoopRangeSafe(aSample, aEnd))
 /* ========================================================================= */
 // $ Stream:SetLoopBegin
 // > Begin:integer=New beginning sample playback position of loop.
 // ? Sets the new playback beginning sample position after stream loops.
 /* ------------------------------------------------------------------------- */
 LLFUNC(SetLoopBegin, 0, const AgStream aStream{lS, 1};
-  aStream().SetLoopBeginSafe(AgSample{lS, 2, aStream}))
+  aStream().StreamSetLoopBeginSafe(AgSample{lS, 2, aStream}))
 /* ========================================================================= */
 // $ Stream:SetLoopEnd
 // > End:integer=New ending sample playback position of loop.
 // ? Sets the new playback ending sample position before stream loops.
 /* ------------------------------------------------------------------------- */
 LLFUNC(SetLoopEnd, 0, const AgStream aStream{lS, 1};
-  aStream().SetLoopEndSafe(AgIntegerLGE<ogg_int64_t>
-    { lS, 2, aStream().GetLoopBeginSafe(), aStream().GetSamplesSafe() }))
+  aStream().StreamSetLoopEndSafe(AgIntegerLGE<ogg_int64_t>
+    { lS, 2, aStream().StreamGetLoopBeginSafe(),
+      aStream().StreamGetSamplesSafe() }))
+/* ========================================================================= */
+// $ Stream:SetPosition
+// > Position:integer=Sample position.
+// ? Sets the precise specified sample position index of the stream.
+/* ------------------------------------------------------------------------- */
+LLFUNC(SetPosition, 0,
+  const AgStream aStream{lS, 1};
+  const AgSample aSample{lS, 2, aStream};
+  aStream().StreamSetPositionSafe(aSample))
+/* ========================================================================= */
+// $ Stream:SetPositionPage
+// > Position:integer=Sample position
+// ? Sets the current sample position of playback. This is not a precise
+// ? position is optimised for speed. Use Stream.SetPosition() for precision.
+/* ------------------------------------------------------------------------- */
+LLFUNC(SetPositionPage, 0,
+  const AgStream aStream{lS, 1};
+  const AgSample aSample{lS, 2, aStream};
+  aStream().StreamSetPositionFastSafe(aSample))
 /* ========================================================================= */
 // $ Stream:SetVolume
 // > Volume:number=New stream volume (0 to 1).
 // ? Sets the volume of the stream class even if it is playing.
 /* ------------------------------------------------------------------------- */
-LLFUNC(SetVolume, 0, AgStream{lS, 1}().SetVolume(AgVolume{lS, 2}))
+LLFUNC(SetVolume, 0, AgStream{lS, 1}().StreamSetVolume(AgVolume{lS, 2}))
 /* ========================================================================= */
-// $ Stream:GetVolume
-// < Volume:number=Current stream volume (0 to 1).
-// ? Returns the volume of the stream class.
+// $ Stream:Stop
+// ? Stops playback of the specified stream. This will not modify the position
+// ? or any other stream property.
 /* ------------------------------------------------------------------------- */
-LLFUNC(GetVolume, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().GetVolume()))
-/* ========================================================================= */
-// $ Stream:GetBytes
-// < Total:integer=Current stream total bytes.
-// ? Returns the size of the file that is streaming.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetBytes, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().GetOggBytes()))
-/* ========================================================================= */
-// $ Stream:GetSamples
-// < Total:integer=Current stream total samples.
-// ? Returns the duration of the stream in samples.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetSamples, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().GetSamplesSafe()))
-/* ========================================================================= */
-// $ Stream:GetMetaData
-// < Data:table=Stream metadata key/value table.
-// ? Returns all the metadata that was stored inside the audio file.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetMetaData, 1, LuaUtilToTable(lS, AgStream{lS, 1}().GetMetaData()))
-/* ========================================================================= */
-// $ Stream:GetRate
-// < Rate:integer=The sample rate
-// ? Returns the sample rate per second in samples.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetRate, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().GetRate()))
-/* ========================================================================= */
-// $ Stream:GetBitRate
-// < Upper:integer=The upper bitrate
-// < Nominal:integer=The nominal bitrate
-// < Lower:integer=The lower bitrate
-// < Window:integer=The window bitrate
-// ? Returns bitrate information for the audio file.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetBitRate, 0, const AgStream aStream{lS, 1};
-  LuaUtilPushVar(lS, aStream().GetBitRateUpper(),
-    aStream().GetBitRateNominal(), aStream().GetBitRateLower(),
-    aStream().GetBitRateWindow()))
-/* ========================================================================= */
-// $ Stream:GetVersion
-// < Version:integer=The ogg version
-// ? Returns the version of the ogg file
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetVersion, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().GetVersion()))
-/* ========================================================================= */
-// $ Stream:GetChannels
-// < Rate:integer=The number of channels
-// ? Returns the number of channels in the audio file.
-/* ------------------------------------------------------------------------- */
-LLFUNC(GetChannels, 1, LuaUtilPushVar(lS, AgStream{lS, 1}().GetChannels()))
+LLFUNC(Stop, 0, AgStream{lS, 1}().StreamStopSafe(SR_LUA))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Stream:* member functions structure                                 ## **
+** ## Stream:* methods structure                                          ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSMFBEGIN                            // Stream:* member functions begin
-  LLRSFUNC(Destroy),      LLRSFUNC(Destroyed),       LLRSFUNC(OnEvent),
-  LLRSFUNC(GetBitRate),   LLRSFUNC(GetBytes),        LLRSFUNC(GetChannels),
-  LLRSFUNC(GetDuration),  LLRSFUNC(GetElapsed),      LLRSFUNC(GetId),
-  LLRSFUNC(GetName),      LLRSFUNC(GetPosition),     LLRSFUNC(GetLoop),
-  LLRSFUNC(GetLoopBegin), LLRSFUNC(GetLoopEnd),      LLRSFUNC(GetRate),
-  LLRSFUNC(GetSamples),   LLRSFUNC(GetVersion),      LLRSFUNC(GetVolume),
-  LLRSFUNC(GetMetaData),  LLRSFUNC(IsPlaying),       LLRSFUNC(OnEvent),
+LLRSMFBEGIN                            // Stream:* methods begin
+  LLRSFUNC(Destroy),      LLRSFUNC(OnEvent),         LLRSFUNC(GetBitRate),
+  LLRSFUNC(GetBytes),     LLRSFUNC(GetChannels),     LLRSFUNC(GetDuration),
+  LLRSFUNC(GetElapsed),   LLRSFUNC(GetId),           LLRSFUNC(GetName),
+  LLRSFUNC(GetPosition),  LLRSFUNC(GetLoop),         LLRSFUNC(GetLoopBegin),
+  LLRSFUNC(GetLoopEnd),   LLRSFUNC(GetRate),         LLRSFUNC(GetSamples),
+  LLRSFUNC(GetVersion),   LLRSFUNC(GetVolume),       LLRSFUNC(GetMetaData),
+  LLRSFUNC(IsDestroyed),  LLRSFUNC(IsPlaying),       LLRSFUNC(OnEvent),
   LLRSFUNC(Play),         LLRSFUNC(SetElapsed),      LLRSFUNC(SetElapsedPage),
   LLRSFUNC(SetPosition),  LLRSFUNC(SetPositionPage), LLRSFUNC(SetLoop),
   LLRSFUNC(SetLoopBegin), LLRSFUNC(SetLoopEnd),      LLRSFUNC(SetLoopRange),
   LLRSFUNC(SetVolume),    LLRSFUNC(Stop),
-LLRSEND                                // Stream:* member functions end
+LLRSEND                                // Stream:* methods end
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Stream.* namespace functions                                        ## **
+** ## Stream.* non-member functions                                       ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Stream.Asset
@@ -316,7 +323,7 @@ LLRSEND                                // Stream:* member functions end
 LLFUNC(Asset, 1,
   const AgNeString aName{lS, 1};
   const AgAsset aAsset{lS, 2};
-  AcStream{lS}().SyncInitArray(aName, aAsset))
+  AcStream{lS}().SyncInitArray(aName(), "streamasset", aAsset))
 /* ========================================================================= */
 // $ Stream.AssetAsync
 // > Id:String=The identifier of the string
@@ -333,7 +340,7 @@ LLFUNC(AssetAsync, 0,
   const AgNeString aName{lS, 1};
   const AgAsset aAsset{lS, 2};
   LuaUtilCheckFunc(lS, 3, 4, 5);
-  AcStream{lS}().AsyncInitArray(lS, aName, "streamarray", aAsset))
+  AcStream{lS}().AsyncInitArray(lS, aName(), "streamarray", aAsset))
 /* ========================================================================= */
 // $ Stream.ClearEvents
 // ? Clear the OnEvent callback on all Stream objects. This might be useful for
@@ -343,20 +350,15 @@ LLFUNC(AssetAsync, 0,
 /* ------------------------------------------------------------------------- */
 LLFUNC(ClearEvents, 0, StreamClearEvents())
 /* ========================================================================= */
-// $ Stream.Count
-// < Count:integer=Total number of streams created.
-// ? Returns the total number of stream classes currently active.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Count, 1, LuaUtilPushVar(lS, cStreams->CollectorCount()))
-/* ========================================================================= */
 // $ Stream.File
 // > Filename:string=The filename of the ogg file to load
 // < Handle:Stream=The stream object
 // ? Loads a stream sample on the main thread from the specified file on disk.
 // ? Returns the stream object.
 /* ------------------------------------------------------------------------- */
-LLFUNC(File, 1, const AgFilename aFilename{lS, 1};
-  AcStream{lS}().SyncInitFileSafe(aFilename))
+LLFUNC(File, 1,
+  const AgFilename aFilename{lS, 1};
+  AcStream{lS}().SyncInitFileSafe(aFilename(), "streamfile"))
 /* ========================================================================= */
 // $ Stream.FileAsync
 // > Filename:string=The filename of the ogg to load
@@ -370,22 +372,28 @@ LLFUNC(FileAsync, 0,
   LuaUtilCheckParams(lS, 4);
   const AgFilename aFilename{lS, 1};
   LuaUtilCheckFunc(lS, 2, 3, 4);
-  AcStream{lS}().AsyncInitFile(lS, aFilename, "streamfile"))
+  AcStream{lS}().AsyncInitFile(lS, aFilename(), "streamfile"))
+/* ========================================================================= */
+// $ Stream.GetClasses
+// < Count:integer=Total number of Streams created.
+// ? Returns the total number of Stream classes currently active.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetClasses, 1, LuaUtilPushVar(lS, cStreams->CollectorCount()))
 /* ========================================================================= */
 // $ Stream.WaitAsync
 // ? Halts main-thread execution until all async stream mevents have completed
 /* ------------------------------------------------------------------------- */
-LLFUNC(WaitAsync, 0, cStreams->WaitAsync())
+LLFUNC(WaitAsync, 0, cStreams->CollectorWaitAsync())
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Stream.* namespace functions structure                              ## **
+** ## Stream.* non-member functions structure                             ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSBEGIN                              // Stream.* namespace functions begin
+LLRSBEGIN                              // Stream.* non-member functions begin
   LLRSFUNC(Asset),     LLRSFUNC(AssetAsync), LLRSFUNC(ClearEvents),
-  LLRSFUNC(Count),     LLRSFUNC(File),       LLRSFUNC(FileAsync),
+  LLRSFUNC(File),      LLRSFUNC(FileAsync),  LLRSFUNC(GetClasses),
   LLRSFUNC(WaitAsync),
-LLRSEND                                // Stream.* namespace functions end
+LLRSEND                                // Stream.* non-member functions end
 /* ========================================================================= **
 ** ######################################################################### **
 ** ## Stream.* namespace constants                                        ## **

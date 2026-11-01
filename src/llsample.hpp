@@ -31,9 +31,13 @@ struct AgSample : public ArClass<Sample> {
 struct AcSample : public ArClass<Sample> {
   explicit AcSample(lua_State*const lS) :
     ArClass{LuaUtilClassCreateRef<Sample>(lS, cSamples)}{} };
+/* -- Get Pcm object that is not locked ------------------------------------ */
+struct AgPcmUnlocked : public ArClass<Pcm>
+  { explicit AgPcmUnlocked(lua_State*const lS, const int iArg) :
+      ArClass{LuaUtilGetClassUnlockedRef<Pcm>(lS, iArg, cPcms)}{} };
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Sample:* member functions                                           ## **
+** ## Sample:* methods                                                    ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Sample:Destroy
@@ -43,30 +47,32 @@ struct AcSample : public ArClass<Sample> {
 /* ------------------------------------------------------------------------- */
 LLFUNC(Destroy, 0, LuaUtilClassDestroyChecked<Sample>(lS, cSamples))
 /* ========================================================================= */
-// $ Sample:Destroyed
-// < Destroyed:boolean=If the Sample class is destroyed
-// ? Returns if the Sample class is destroyed.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Destroyed, 1, LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cSamples)))
-/* ========================================================================= */
-// $ Sample:Duration
+// $ Sample:GetDuration
 // < Duration:number=Duration of buffer in seconds
 // ? Returns the duration of the buffer in seconds
 /* ------------------------------------------------------------------------- */
-LLFUNC(Duration, 1, LuaUtilPushVar(lS, AgSample{lS, 1}().GetDuration()))
+LLFUNC(GetDuration, 1,
+ LuaUtilPushVar(lS, AgSample{lS, 1}().SampleGetDuration()))
 /* ========================================================================= */
-// $ Sample:Id
+// $ Sample:GetId
 // < Id:integer=The id number of the Sample object.
 // ? Returns the unique id of the Sample object.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Id, 1, LuaUtilPushVar(lS, AgSample{lS, 1}().Serial()))
+LLFUNC(GetId, 1, LuaUtilPushVar(lS, AgSample{lS, 1}().Serial()))
 /* ========================================================================= */
-// $ Sample:Name
+// $ Sample:GetName
 // < Name:string=Name of the sample.
 // ? If this sample was loaded by a filename or it was set with a custom id.
 // ? This function returns that name which was assigned to it.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Name, 1, LuaUtilPushVar(lS, AgSample{lS, 1}().NameGet()))
+LLFUNC(GetName, 1, LuaUtilPushVar(lS, AgSample{lS, 1}().NameGet()))
+/* ========================================================================= */
+// $ Sample:IsDestroyed
+// < Destroyed:boolean=If the Sample class is destroyed
+// ? Returns if the Sample class is destroyed.
+/* ------------------------------------------------------------------------- */
+LLFUNC(IsDestroyed, 1,
+  LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cSamples)))
 /* ========================================================================= */
 // $ Sample:Play
 // > Gain:number=Volume of sample to play at.
@@ -83,7 +89,7 @@ LLFUNC(Play, 0,
                     aPan{lS, 3, -1.0f, 1.0f};
   const AgALfloat aPitch{lS, 4};
   const AgBoolean aLooping{lS, 5};
-  aSample().Play(aGain, aPan, aPitch, aLooping))
+  aSample().SamplePlay(aGain, aPan, aPitch, aLooping))
 /* ========================================================================= */
 // $ Sample:PlayEx
 // > Gain:number=Volume of sample to play at.
@@ -103,7 +109,7 @@ LLFUNCBEGIN(PlayEx)
   const AgALfloat aPitch{lS, 4};
   const AgBoolean aLooping{lS, 5};
   const int iReturn =
-    static_cast<int>(aSample().Play(lS, aGain, aPan, aPitch, aLooping));
+    static_cast<int>(aSample().SamplePlay(lS, aGain, aPan, aPitch, aLooping));
 LLFUNCENDEX(iReturn)
 /* ========================================================================= */
 // $ Sample:Spawn
@@ -113,51 +119,51 @@ LLFUNCENDEX(iReturn)
 // ? uninitialised in a 3-D state.
 /* ------------------------------------------------------------------------- */
 LLFUNCBEGIN(Spawn)
-  const int iReturn = static_cast<int>(AgSample{lS, 1}().Spawn(lS));
+  const int iReturn = static_cast<int>(AgSample{lS, 1}().SampleSpawn(lS));
 LLFUNCENDEX(iReturn)
 /* ========================================================================= */
 // $ Sample:Stop
 // < Count:integer=Number of source buffers stopped;
 // ? Stops playing the specified sample.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Stop, 1, LuaUtilPushVar(lS, AgSample{lS, 1}().Stop()))
+LLFUNC(Stop, 1, LuaUtilPushVar(lS, AgSample{lS, 1}().SampleStop()))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Sample:* member functions structure                                 ## **
+** ## Sample:* methods structure                                          ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSMFBEGIN                            // Sample:* member functions begin
-  LLRSFUNC(Destroy), LLRSFUNC(Destroyed), LLRSFUNC(Duration), LLRSFUNC(Id),
-  LLRSFUNC(Name),    LLRSFUNC(Play),      LLRSFUNC(PlayEx),   LLRSFUNC(Spawn),
-  LLRSFUNC(Stop),
-LLRSEND                                // Sample:* member functions end
+LLRSMFBEGIN                            // Sample:* methods begin
+  LLRSFUNC(Destroy), LLRSFUNC(GetDuration), LLRSFUNC(GetId),
+  LLRSFUNC(GetName), LLRSFUNC(IsDestroyed), LLRSFUNC(Play),
+  LLRSFUNC(PlayEx),  LLRSFUNC(Spawn),       LLRSFUNC(Stop),
+LLRSEND                                // Sample:* methods end
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Sample.* namespace functions                                        ## **
+** ## Sample.* non-member functions                                       ## **
 ** ######################################################################### **
 ** ========================================================================= */
-// $ Sample.Count
-// < Count:integer=Total number of samples created.
-// ? Returns the total number of sample classes currently active.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Count, 1, LuaUtilPushVar(lS, cSamples->CollectorCount()))
-/* ========================================================================= */
 // $ Sample.Create
 // > Handle:Pcm=The pcm sample class to load
 // < Handle:Sample=The handle to the specified sample
 // ? Loads the specified number of samples and returns a handle.
 /* ------------------------------------------------------------------------- */
 LLFUNC(Create, 1,
-  const AgPcm aPcm{lS,1};
-  AcSample{lS}().InitSample(aPcm))
+  const AgPcmUnlocked aPcm{lS,1};
+  AcSample{lS}().SampleInit(aPcm))
+/* ========================================================================= */
+// $ Sample.GetClasses
+// < Count:integer=Total number of samples created.
+// ? Returns the total number of sample classes currently active.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetClasses, 1, LuaUtilPushVar(lS, cSamples->CollectorCount()))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Sample.* namespace functions structure                              ## **
+** ## Sample.* non-member functions structure                             ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSBEGIN                              // Sample.* namespace functions begin
-  LLRSFUNC(Count), LLRSFUNC(Create),
-LLRSEND                                // Sample.* namespace functions end
+LLRSBEGIN                              // Sample.* non-member functions begin
+  LLRSFUNC(Create), LLRSFUNC(GetClasses),
+LLRSEND                                // Sample.* non-member functions end
 /* ========================================================================= */
 }                                      // End of Sample namespace
 /* == EoF =========================================================== EoF == */

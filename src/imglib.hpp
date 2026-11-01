@@ -1,4 +1,4 @@
-/* == IMAGELIB.HPP ========================================================= **
+/* == IMGLIB.HPP =========================================================== **
 ** ######################################################################### **
 ** ## Mhatxotic Engine          (c) Mhatxotic Design, All Rights Reserved ## **
 ** ######################################################################### **
@@ -37,15 +37,21 @@ namespace IImageLib {                  // Start of private module namespace
 using namespace ICollector::P;         using namespace IDataFormat::P;
 using namespace IDir::P;               using namespace IError::P;
 using namespace IFileMap::P;           using namespace IFStream::P;
-using namespace IImageDef::P;          using namespace IImageData::P;
-using namespace ILog::P;               using namespace ILuaIdent::P;
-using namespace ILuaLib::P;            using namespace IName::P;
-using namespace ISerial::P;            using namespace IStd::P;
-using namespace IString::P;            using namespace ISysUtil::P;
+using namespace IGCHelper::P;          using namespace IImageDef::P;
+using namespace IImageData::P;         using namespace IImageSlot::P;
+using namespace ILog::P;               using namespace ILookupMap::P;
+using namespace ILuaIdent::P;          using namespace ILuaLib::P;
+using namespace IName::P;              using namespace ISerial::P;
+using namespace IStd::P;               using namespace IString::P;
+using namespace ISysUtil::P;           using namespace ITexDef::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Image libraries collector class as a vector for direct access -------- */
-CTOR_BEGIN_CUSTCTR(ImageLibs, ImageLib, StdVector, CLHelperUnsafe)
+CTOR_BEGIN_CUSTCTR(ImageLibs, ImageLib, StdVector, CLHelperUnsafe,
+  /* ----------------------------------------------------------------------- */
+  using LumTexType = LookupMap<TextureType>; // Pixel format modes map
+  const LumTexType lttFormatModes;     // Human readable
+)/* ------------------------------------------------------------------------ */
 /* -- Image libraries format object class ---------------------------------- */
 CTOR_MEM_BEGIN_CSLAVE(ImageLibs, ImageLib, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
@@ -60,8 +66,8 @@ CTOR_MEM_BEGIN_CSLAVE(ImageLibs, ImageLib, ICHelperUnsafe),
     ): /* -- Initialisers -------------------------------------------------- */
     ICHelperImageLib{ cImageLibs,      // Register filter in filter list
       this },                          // Initialise filter parent
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
-    DataFormat{ ifNId, ssvNName, ssvNExt, cfdNFunc, cParent->size() }
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
+    DataFormat{ ifNId, ssvNName, ssvNExt, cfdNFunc, ctParent.size() }
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Constructor with saver function only ------------------------------- */
@@ -74,8 +80,8 @@ CTOR_MEM_BEGIN_CSLAVE(ImageLibs, ImageLib, ICHelperUnsafe),
     ): /* -- Initialisers -------------------------------------------------- */
     ICHelperImageLib{ cImageLibs,      // Register filter in filter list
       this },                          // Initialise filter parent
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
-    DataFormat{ ifNId, ssvNName, ssvNExt, cfeNFunc, cParent->size() }
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
+    DataFormat{ ifNId, ssvNName, ssvNExt, cfeNFunc, ctParent.size() }
     /* -- No code ---------------------------------------------------------- */
     {}
   /* -- Constructor with both loader and saver functions ------------------- */
@@ -89,16 +95,24 @@ CTOR_MEM_BEGIN_CSLAVE(ImageLibs, ImageLib, ICHelperUnsafe),
     ): /* -- Initialisers -------------------------------------------------- */
     ICHelperImageLib{ cImageLibs,      // Register filter in filter list
       this },                          // Initialise filter parent
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     DataFormat{ ifNId, ssvNName, ssvNExt, cfdNFunc, cfeNFunc,
-      cParent->size() }
+      ctParent.size() }
     /* -- No code ---------------------------------------------------------- */
     {}
 };/* -- End of objects collector (reserve and set limit for formats) ------- */
 CTOR_END(ImageLibs, ImageLib, IMAGELIB,
-  reserve(IFMT_MAX); CollectorSetLimit(IFMT_MAX),)
+  reserve(IFMT_MAX); CollectorSetLimit(IFMT_MAX),,, lttFormatModes{{
+  /* ----------------------------------------------------------------------- */
+  IDMAPSTR(TT_NONE),                   IDMAPSTR(TT_BGR),
+  IDMAPSTR(TT_BGRA),                   IDMAPSTR(TT_DXT1),
+  IDMAPSTR(TT_DXT3),                   IDMAPSTR(TT_DXT5),
+  IDMAPSTR(TT_GRAY),                   IDMAPSTR(TT_GRAYALPHA),
+  IDMAPSTR(TT_RGB),                    IDMAPSTR(TT_RGBA),
+  /* ----------------------------------------------------------------------- */
+}, "TT_UNKNOWN"})                      // Unknown pixel format mode
 /* -- Save a image using a specific type ----------------------------------- */
-static void ImageSave(const ImageFormat ifId, const StdStringView &ssvFile,
+static void ImageLibSave(const ImageFormat ifId, const StdStringView &ssvFile,
   const ImageData &idData, const ImageSlot &isData)
 { // Get plugin class
   const ImageLib &ilRef = *cImageLibs->at(ifId);
@@ -118,7 +132,7 @@ static void ImageSave(const ImageFormat ifId, const StdStringView &ssvFile,
       { // Log that we saved the image successfully and return
         cLog->LogInfoExSafe("Image saved '$' as $<$>! ($x$x$)",
           strFileNX, ilRef.GetExt(), ifId, isData.DimGetWidth(),
-          isData.DimGetHeight(), idData.GetBitsPerPixel());
+          isData.DimGetHeight(), idData.ImageDataGetBitsPerPixel());
         return;
       } // Could not detect format so throw error
       throw StdRunTimeError{ "Failed to save image!" };
@@ -134,7 +148,7 @@ static void ImageSave(const ImageFormat ifId, const StdStringView &ssvFile,
   }
 }
 /* -- Load a image using a specific type ----------------------------------- */
-static void ImageLoad(const ImageFormat ifId, FileMap &fmData,
+static void ImageLibLoad(const ImageFormat ifId, FileMap &fmData,
   ImageData &idData)
 { // Get plugin class
   const ImageLib &ilRef = *cImageLibs->at(ifId);
@@ -144,7 +158,7 @@ static void ImageLoad(const ImageFormat ifId, FileMap &fmData,
     if(ilRef.GetDecoder()(fmData, idData))
       return cLog->LogInfoExSafe("Image loaded '$' directly as $<$>! ($x$x$)",
         fmData.NameGet(), ilRef.GetExt(), ifId, idData.DimGetWidth(),
-        idData.DimGetHeight(), idData.GetBitsPerPixel());
+        idData.DimGetHeight(), idData.ImageDataGetBitsPerPixel());
     // Could not detect format so throw error
     throw StdRunTimeError{ "Unable to load image!" };
   } // Error occured. Error used as title
@@ -157,7 +171,7 @@ static void ImageLoad(const ImageFormat ifId, FileMap &fmData,
   }
 }
 /* -- Load a image and automatically detect type --------------------------- */
-static void ImageLoad(FileMap &fmData, ImageData &idData)
+static void ImageLibLoad(FileMap &fmData, ImageData &idData)
 { // For each plugin registered
   for(const ImageLib*const ilPtr : *cImageLibs)
   { // Get reference to plugin
@@ -168,7 +182,7 @@ static void ImageLoad(FileMap &fmData, ImageData &idData)
       if(ilRef.GetDecoder()(fmData, idData))
         return cLog->LogInfoExSafe("Image loaded '$' ($x$x$) as $!",
           fmData.NameGet(), idData.DimGetWidth(), idData.DimGetHeight(),
-          idData.GetBitsPerPixel(), ilRef.GetExt());
+          idData.ImageDataGetBitsPerPixel(), ilRef.GetExt());
     } // Error occured. Error used as title
     catch(const StdException &eReason)
     { // Throw an error with the specified reason
@@ -178,13 +192,16 @@ static void ImageLoad(FileMap &fmData, ImageData &idData)
     } // Rewind stream position
     fmData.FileMapRewind();
     // Reset other members to try next filter
-    idData.ResetAllData();
+    idData.ImageDataResetAllData();
   } // Could not detect so throw error
   XC("Unable to determine image format!",
     "Name", fmData.NameGet(), "Size", fmData.MemSize());
 }
-/* ------------------------------------------------------------------------- */
-static int ImageSwapPixels(char*const cpSrc, const size_t stSrc,
+/* -- Convert an texture type ID to readable name (texdef.hpp) ------------- */
+static const StdStringView &ImageLibGetPixelFormat(const TextureType ttId)
+  { return cImageLibs->lttFormatModes.LukMapGet(ttId); }
+/* -- Swap pixels ---------------------------------------------------------- */
+static int ImageLibSwapPixels(char*const cpSrc, const size_t stSrc,
   const size_t stPixel, const size_t stSwapA, const size_t stSwapB)
 { // Check parameters
   if(!stSrc) return 0;

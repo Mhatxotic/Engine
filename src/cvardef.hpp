@@ -55,58 +55,60 @@ template<typename AnyToType, typename AnyFromType, typename AnyRangeType>
       { return atFrom < artNL || atFrom >= artNGE ?
           DENY : CVarSimpleSetInt(atTo, atFrom); }
 /* ------------------------------------------------------------------------- */
-BUILD_FLAGS(Core,                      // Engine mode flags
+BUILD_FLAGS(unsigned, Core,            // Engine mode flags
   /* ----------------------------------------------------------------------- */
-  CFL_BASIC                 {Flag(0)}, // No flags?
-  CFL_TEXT                  {Flag(1)}, // Want text mode console?
-  CFL_AUDIO                 {Flag(2)}, // Want audio sub-system?
-  CFL_VIDEO                 {Flag(3)}, // Want opengl window?
-  CFL_TIMER                 {Flag(4)}, // Want frame limiter?
+  CFL_BASIC             {CoreFlag[0]}, // No flags?
+  CFL_TEXT              {CoreFlag[1]}, // Want text mode console?
+  CFL_AUDIO             {CoreFlag[2]}, // Want audio sub-system?
+  CFL_VIDEO             {CoreFlag[3]}, // Want opengl window?
+  CFL_TIMER             {CoreFlag[4]}, // Want frame limiter?
   /* ----------------------------------------------------------------------- */
   CFL_AUDIOVIDEO{ CFL_AUDIO|CFL_VIDEO },
   CFL_MASK{ CFL_TEXT|CFL_AUDIOVIDEO|CFL_TIMER }
 );/* ----------------------------------------------------------------------- */
-BUILD_FLAGS(CVar,                      // CVar flags
-  /* -- Types (T) ---------------------------------------------------------- */
-  TSTRING                   {Flag(8)}, // Variable is a string?
-  TINTEGER                  {Flag(9)}, // Variable is a integer?
-  TFLOAT                   {Flag(10)}, // Variable is a float?
-  TBOOLEAN                 {Flag(11)}, // Variable is a boolean?
-  /* -- Conditional (C) ---------------------------------------------------- */
-  CALPHA                   {Flag(16)}, // Var string can contain letters?
-  CNUMERIC                 {Flag(17)}, // Variable string can contain numerics?
-  CSAVEABLE                {Flag(18)}, // Variable is written to database?
-  CPROTECTED               {Flag(19)}, // Variable is protected?
-  CDEFLATE                 {Flag(20)}, // Variable is compressed?
-  CNOTEMPTY                {Flag(21)}, // Var can't be empty (str) or 0? (int)
-  CUNSIGNED                {Flag(22)}, // Variable must be unsigned?
-  CPOW2                    {Flag(23)}, // Variable integer must be power of 2?
-  CFILENAME                {Flag(24)}, // Variable must be a valid filename?
-  /* -- Manipulation (M) --------------------------------------------------- */
-  MTRIM                    {Flag(32)}, // Variable string should be trimmed?
-  MUPPER                   {Flag(33)}, // Variable string should be upcased?
-  MLOWER                   {Flag(34)}, // Variable string should be lowcased?
-  /* -- Privates (Used internally) ----------------------------------------- */
-  TLUA                     {Flag(48)}, // Variable was created by LUA?
-  CTRUSTEDFN               {Flag(49)}, // Variable is a trusted filename?
-  LOCKED                   {Flag(50)}, // Cannot unreg this in callback?
-  COMMIT                   {Flag(51)}, // Variable should be committed to DB?
-  PURGE                    {Flag(52)}, // Var should be purged from DB?
-  CONFIDENTIAL             {Flag(53)}, // Variable not readable by lua?
-  LOADED                   {Flag(54)}, // Variable value was loaded from db?
-  COMMITNOCHECK            {Flag(55)}, // Commit even if default/value match?
-  /* -- Sources (S) [Private] ---------------------------------------------- */
-  SCMDLINE                 {Flag(57)}, // Set from command-line?
-  SUDB                     {Flag(58)}, // Set from database?
-  SAPPCFG                  {Flag(59)}, // Set from application manifest?
-  /* -- Permissions (P) [Private] ------------------------------------------ */
-  PCMDLINE                 {Flag(61)}, // Variable can be changed at boot?
-  PAPPCFG                  {Flag(62)}, // Variable can be changed by system?
-  PUDB                     {Flag(63)}, // Variable can be changed by udb?
-  PCONSOLE                 {Flag(64)}, // Variable can be changed by user?
+BUILD_FLAGS(uint64_t, CVar,            // CVar flags
   /* -- Other -------------------------------------------------------------- */
-  NONE                      {Flag(0)}, // No flags?
-  PRIVATE                    { TLUA }, // Private vars begin after here?
+  NONE                  {CVarFlag[0]}, // No flags?
+  /* -- Types (T) ---------------------------------------------------------- */
+  TSTRING               {CVarFlag[1]}, // Variable is a string?
+  TINTEGER              {CVarFlag[2]}, // Variable is a integer?
+  TFLOAT                {CVarFlag[3]}, // Variable is a float?
+  TBOOLEAN              {CVarFlag[4]}, // Variable is a boolean?
+  /* -- Conditional (C) ---------------------------------------------------- */
+  CALPHA               {CVarFlag[10]}, // Var string can contain letters?
+  CDEFLATE             {CVarFlag[11]}, // Variable is compressed?
+  CFILENAME            {CVarFlag[12]}, // Variable must be a valid filename?
+  CEMPTY               {CVarFlag[13]}, // Variable can only be empty (internal)
+  CNOTEMPTY            {CVarFlag[14]}, // Var can't be empty (str) or 0? (int)
+  CNUMERIC             {CVarFlag[15]}, // Variable string can contain numerics?
+  CPOW2                {CVarFlag[16]}, // Variable integer must be power of 2?
+  CPROTECTED           {CVarFlag[17]}, // Variable is protected?
+  CSAVEABLE            {CVarFlag[18]}, // Variable is written to database?
+  CUNSIGNED            {CVarFlag[19]}, // Variable must be unsigned?
+  /* -- Manipulation (M) --------------------------------------------------- */
+  MLOWER               {CVarFlag[20]}, // Variable string should be lowcased?
+  MTRIM                {CVarFlag[21]}, // Variable string should be trimmed?
+  MUPPER               {CVarFlag[22]}, // Variable string should be upcased?
+  /* -- Privates (Used internally) ----------------------------------------- */
+  COMMIT               {CVarFlag[30]}, // Variable should be committed to DB?
+  COMMITNOCHECK        {CVarFlag[31]}, // Commit even if default/value match?
+  CONFIDENTIAL         {CVarFlag[32]}, // Variable not readable by lua?
+  CTRUSTEDFN           {CVarFlag[33]}, // Variable is a trusted filename?
+  LOADED               {CVarFlag[34]}, // Variable value was loaded from db?
+  LOCKED               {CVarFlag[35]}, // Cannot unreg this in callback?
+  PURGE                {CVarFlag[36]}, // Var should be purged from DB?
+  /* -- Sources (S) [Private] ---------------------------------------------- */
+  SAPPCFG              {CVarFlag[40]}, // Set from application manifest?
+  SCMDLINE             {CVarFlag[41]}, // Set from command-line?
+  SCONSOLE             {CVarFlag[42]}, // Set from console?
+  SLUA                 {CVarFlag[43]}, // Set from lua?
+  SUDB                 {CVarFlag[44]}, // Set from database?
+  /* -- Permissions (P) [Private] ------------------------------------------ */
+  PAPPCFG              {CVarFlag[50]}, // Variable can be changed by system?
+  PCMDLINE             {CVarFlag[51]}, // Variable can be changed at boot?
+  PCONSOLE             {CVarFlag[52]}, // Variable can be changed by console?
+  PLUA                 {CVarFlag[53]}, // Variable can be changed by lua?
+  PUDB                 {CVarFlag[54]}, // Variable can be changed by udb?
   /* -- Collections -------------------------------------------------------- */
   TUINTEGER{ TINTEGER|CUNSIGNED },     // Shortcut to unsigned type
   TUFLOAT{ TFLOAT|CUNSIGNED },         // Shortcut to 'unsigned float' type
@@ -117,10 +119,10 @@ BUILD_FLAGS(CVar,                      // CVar flags
   TSTRINGSAVE{ TSTRING|CSAVEABLE },    // Shortcut to string + saveable
   TBOOLEANSAVE{ TBOOLEAN|CSAVEABLE },  // Shortcut to boolean + saveable
   CALPHANUMERIC{ CALPHA|CNUMERIC },    // Only alphanumeric characeters
-  SANY{ SCMDLINE|SAPPCFG|SUDB },       // Any source
+  SANY{ SCMDLINE|SAPPCFG|SUDB|SCONSOLE|SLUA }, // Any source
   CVREGMASK{ COMMIT|SANY },            // Registration mask bits
   PNOUI{ PCMDLINE|PAPPCFG },           // Variable can't be changed running?
-  PANY{ PNOUI|PUDB|PCONSOLE },         // All perms granted to modify
+  PANY{ PNOUI|PUDB|PCONSOLE|PLUA },    // All perms granted to modify
   /* -- Allowed manipulation bits ------------------------------------------ */
   MMASK{ MTRIM|MUPPER|MLOWER },
   /* -- Allowed type bits -------------------------------------------------- */
@@ -197,7 +199,7 @@ enum CVarEnums : size_t                // CVars list (cvarlib.hpp for bodies)
   CON_OUTPUTMAX,    CON_PAGELINES,     CON_TMCCOLS,         CON_TMCROWS,
   CON_TMCREFRESH,   CON_TMCNOCLOSE,    CON_TMCTFORMAT,
   /* -- Fmv cvars ---------------------------------------------------------- */
-  FMV_ABUFFER,      FMV_IOBUFFER,      FMV_MAXDRIFT,
+  FMV_ABUFFER,      FMV_IOBUFFER,      FMV_DEADBAND,
   /* -- Input cvars -------------------------------------------------------- */
   INP_CLAMPMOUSE,   INP_JOYDEFFDZ,     INP_JOYDEFRDZ,       INP_FSTOGGLER,
   INP_LOCKKEYMODS,  INP_RAWMOUSE,      INP_STICKYKEY,       INP_STICKYMOUSE,

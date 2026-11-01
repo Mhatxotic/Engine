@@ -12,68 +12,71 @@ namespace IDisplay {                   // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICommon::P;            using namespace IConGraph::P;
 using namespace IConsole::P;           using namespace ICoord::P;
-using namespace ICVar::P;              using namespace ICVarDef::P;
-using namespace ICVarLib::P;           using namespace IDim::P;
+using namespace ICVarDef::P;           using namespace ICVarLib::P;
+using namespace ICVars::P;             using namespace IDim::P;
 using namespace IDimCoord::P;          using namespace IDir::P;
 using namespace IEvtMain::P;           using namespace IEvtWin::P;
 using namespace IFboCore::P;           using namespace IFlags::P;
-using namespace IFont::P;              using namespace IGlFW::P;
+using namespace IGCHelper::P;          using namespace IGlFW::P;
 using namespace IGlFWBase::P;          using namespace IGlFWCursor::P;
 using namespace IGlFWMonitor::P;       using namespace IHelper::P;
-using namespace IImage::P;             using namespace IImageData::P;
-using namespace IImageDef::P;          using namespace IInput::P;
+using namespace IImage::P;             using namespace IImageDef::P;
+using namespace IImageSlot::P;         using namespace IInput::P;
 using namespace ILog::P;               using namespace ILookupArray::P;
 using namespace ILuaFunc::P;           using namespace ILuaUtil::P;
 using namespace IMetadata::P;          using namespace IMutex::P;
 using namespace IStd::P;               using namespace IString::P;
 using namespace ISystem::P;            using namespace ISysUtil::P;
-using namespace IToken::P;             using namespace IUtf::P;
-using namespace IUtil::P;              using namespace Lib::GlFW::Types;
+using namespace IToken::P;             using namespace IUtil::P;
+using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Public typedefs ------------------------------------------------------ */
-BUILD_FLAGS(Display,                   // Display flags
+BUILD_FLAGS(unsigned, Display,         // Display flags
   /* -- Active flags ------------------------------------------------------- */
-  DF_NONE                   {Flag(0)}, // No display flags
-  DF_FOCUSED                {Flag(1)}, // Window is focused?
-  DF_EXCLUSIVE              {Flag(2)}, // Exclusive mode full-screen?
-  DF_NATIVEFS               {Flag(3)}, // Full-screen locked?
-  DF_INFULLSCREEN           {Flag(4)}, // Window is actually in fullscreen?
+  DF_NONE            {DisplayFlag[0]}, // No display flags
+  DF_FOCUSED         {DisplayFlag[1]}, // Window is focused?
+  DF_EXCLUSIVE       {DisplayFlag[2]}, // Exclusive mode full-screen?
+  DF_NATIVEFS        {DisplayFlag[3]}, // Full-screen locked?
+  DF_INFULLSCREEN    {DisplayFlag[4]}, // Window is actually in fullscreen?
   /* -- End-user configuration flags --------------------------------------- */
-  DF_HIDPI                 {Flag(46)}, // Use HIDPI mode on MacOS
-  DF_FORWARD               {Flag(47)}, // Use forward compatible context?
-  DF_DOUBLEBUFFER          {Flag(48)}, // Use double-buffering?
-  DF_AUTOICONIFY           {Flag(49)}, // Automatic minimise?
-  DF_AUTOFOCUS             {Flag(50)}, // Focus on show?
-  DF_SIZABLE               {Flag(51)}, // Window is resizable?
-  DF_FLOATING              {Flag(52)}, // Always on top?
-  DF_BORDER                {Flag(53)}, // Window has a border?
-  DF_MINFOCUS              {Flag(54)}, // Minimize on lose focus?
-  DF_SRGB                  {Flag(56)}, // SRGB namespace is enabled?
-  DF_GASWITCH              {Flag(57)}, // Graphics switching enabled?
-  DF_FULLSCREEN            {Flag(58)}, // Full-screen mode set?
-  DF_CLOSEABLE             {Flag(59)}, // Window is closable?
-  DF_STEREO                {Flag(60)}, // Stereo mode enabled?
-  DF_DEBUG                 {Flag(61)}, // OpenGL debug context?
-  DF_TRANSPARENT           {Flag(62)}, // Window transparency enabled?
-  DF_NOERRORS              {Flag(63)}, // No opengl errors?
-  DF_MAXIMISED             {Flag(64)}  // Window maximised at start?
-);/* -- Display class ------------------------------------------------------ */
+  DF_HIDPI          {DisplayFlag[15]}, // Use HIDPI mode on MacOS
+  DF_FORWARD        {DisplayFlag[16]}, // Use forward compatible context?
+  DF_DOUBLEBUFFER   {DisplayFlag[17]}, // Use double-buffering?
+  DF_AUTOICONIFY    {DisplayFlag[18]}, // Automatic minimise?
+  DF_AUTOFOCUS      {DisplayFlag[19]}, // Focus on show?
+  DF_SIZABLE        {DisplayFlag[20]}, // Window is resizable?
+  DF_FLOATING       {DisplayFlag[21]}, // Always on top?
+  DF_BORDER         {DisplayFlag[22]}, // Window has a border?
+  DF_MINFOCUS       {DisplayFlag[23]}, // Minimize on lose focus?
+  DF_SRGB           {DisplayFlag[24]}, // SRGB namespace is enabled?
+  DF_GASWITCH       {DisplayFlag[25]}, // Graphics switching enabled?
+  DF_FULLSCREEN     {DisplayFlag[26]}, // Full-screen mode set?
+  DF_CLOSEABLE      {DisplayFlag[27]}, // Window is closable?
+  DF_STEREO         {DisplayFlag[28]}, // Stereo mode enabled?
+  DF_DEBUG          {DisplayFlag[29]}, // OpenGL debug context?
+  DF_TRANSPARENT    {DisplayFlag[30]}, // Window transparency enabled?
+  DF_NOERRORS       {DisplayFlag[31]}, // No opengl errors?
+  DF_MAXIMISED      {DisplayFlag[32]}  // Window maximised at start?
+);/* ----------------------------------------------------------------------- */
+/* -- Class prototype and global ------------------------------------------- */
 class Display;                         // Class prototype
 static Display *cDisplay = nullptr;    // Pointer to global class
-class Display :                        // Actual class body
+/* -- Class body ----------------------------------------------------------- */
+class Display :                        // Members initially private
   /* -- Base classes ------------------------------------------------------- */
-  private InitHelper,                  // Initialisation helper
-  public  DisplayFlags,                // Display settings
-  private DimCoInt,                    // Requested window position and size
-  public  GlFWMonitors,                // Monitor list data
-  private MutexLock,                   // Mutex for sychronising engine thread
-  private condition_variable,          // CV for sychronising engine thread
-  private EvtMainRegAuto,              // Main events list to register
-  private EvtWinRegAuto                // Window events list to register
+  GCHelper<Display>,                   // Global pointer helper
+  InitHelper,                          // Initialisation helper
+  public DisplayFlags,                 // Display settings
+  DimCoInt,                            // Requested window position and size
+  public GlFWMonitors,                 // Monitor list data
+  MutexLock,                           // Mutex for sychronising engine thread
+  StdCondVar,                          // CV for sychronising engine thread
+  EvtMainRegAuto,                      // Main events list to register
+  EvtWinRegAuto                        // Window events list to register
 { /* -- Monitors and resolutions ------------------------------------------- */
   const GlFWMonitor *gfwmActive;       // Monitor selected
-  const GlFWRes     *gfwrActive;       // Monitor resolution selected
+  const GlFWRes   *gfwrActive;         // Monitor resolution selected
   size_t           stMRequested,       // Monitor id request
                    stVRequested;       // Video mode requested
   AtomicBool       abUnsuspend;        // Request to un-suspend window thread
@@ -83,16 +86,12 @@ class Display :                        // Actual class body
                    dfWinScale;         // Active window scale dimensions
   GLfloat          fGamma;             // Monitor gamma setting
   CoordInt         ciPosition;         // Window position
+  struct { int iMajor, iMinor;              } sVersion; // Requested GL version
+  struct { int iRed, iGreen, iBlue, iAlpha; } sDepth;   // Requested bit-depth
   int              iApi,               // Selected API from GLFW
                    iProfile,           // Selected profile for the context
-                   iCtxMajor,          // Selected context major version
-                   iCtxMinor,          // Selected context minor version
                    iRobustness,        // Selected context robustness
                    iRelease,           // Selected context release behaviour
-                   iFBDepthR,          // Selected red bit depth mode
-                   iFBDepthG,          // Selected green bit depth mode
-                   iFBDepthB,          // Selected blue bit depth mode
-                   iFBDepthA,          // Selected alpha bit depth mode
                    iSamples;           // FSAA setting to use
   /* -- Icons -------------------------------------------------------------- */
   GlFWIconVector   gfwivIcons;         // Contiguous memory for glfw image data
@@ -100,7 +99,8 @@ class Display :                        // Actual class body
   /* -- Event function references ------------------------------------------ */
   LuaFunc          lrFocused,          // Focused function callback
                    lrMoved,            // Moved function callback
-                   lrResized;          // Resize function callback
+                   lrResized,          // Resize function callback
+                   lrScaled;           // Dpi scale function callback
   /* -- Public typedefs -------------------------------------------- */ public:
   enum FSType {                        // Available window types
     /* --------------------------------------------------------------------- */
@@ -121,14 +121,15 @@ class Display :                        // Actual class body
     cLog->LogDebugExSafe("Display changed window position from $x$ to $x$.",
       DisplayGetWinPosX(), DisplayGetWinPosY(), iNewX, iNewY);
     ciPosition.CoordSet(iNewX, iNewY);
-    // Send resize event to Lua now
-    lrMoved.LuaFuncDispatch(iNewX, iNewY);
   }
   /* -- Window moved request ----------------------------------------------- */
   void DisplayOnMoved(const EvtMainEvent &emeEvent)
   { // Get reference to actual arguments vector and parse the values
     const EvtMainArgs &emaArgs = emeEvent.eaArgs;
-    DisplayOnMovedParse(emaArgs[1].Int(), emaArgs[2].Int());
+    const int iNewX = emaArgs[1].Int(), iNewY = emaArgs[2].Int();
+    DisplayOnMovedParse(iNewX, iNewY);
+    // Send resize event to Lua now
+    lrMoved.LuaFuncDispatch(iNewX, iNewY);
   }
   /* -- Window set icon request -------------------------------------------- */
   void DisplayOnRqSetIcons(const EvtWinEvent&) { DisplayUpdateIcons(); }
@@ -207,7 +208,10 @@ class Display :                        // Actual class body
   void DisplayOnScale(const EvtMainEvent &emeEvent)
   { // Get reference to actual arguments vector and send new values
     const EvtMainArgs &emaArgs = emeEvent.eaArgs;
-    DisplayOnScaleParse(emaArgs[1].Float(), emaArgs[2].Float());
+    const float fWidth = emaArgs[1].Float(), fHeight = emaArgs[2].Float();
+    DisplayOnScaleParse(fWidth, fHeight);
+    // Dispatch event to lua
+    lrScaled.LuaFuncDispatch(fWidth, fHeight);
   }
   /* -- Window limits change request --------------------------------------- */
   void DisplayOnRqSetLimits(const EvtWinEvent &eweEvent)
@@ -268,21 +272,22 @@ class Display :                        // Actual class body
     cLog->LogDebugExSafe("Display changed window size from $x$ to $x$.",
       cInput->DimGetWidth(), cInput->DimGetHeight(), iWidth, iHeight);
     cInput->DimSet(iWidth, iHeight);
-    // Send resize event to Lua now
-    lrResized.LuaFuncDispatch(iWidth, iHeight);
   }
   /* -- On window resized callback ----------------------------------------- */
   void DisplayOnResized(const EvtMainEvent &emeEvent)
   { // Get reference to actual arguments vector and send to parser
     const EvtMainArgs &emaArgs = emeEvent.eaArgs;
-    DisplayOnResizedParse(emaArgs[1].Int(), emaArgs[2].Int());
+    const int iWidth = emaArgs[1].Int(), iHeight = emaArgs[2].Int();
+    DisplayOnResizedParse(iWidth, iHeight);
+    // Send resize event to Lua now
+    lrResized.LuaFuncDispatch(iWidth, iHeight);
   }
   /* -- On window closed callback ------------------------------------------ */
   void DisplayOnClose(const EvtMainEvent&)
   { // If window is not closable then ignore the event
     if(FlagIsClear(DF_CLOSEABLE)) return;
     // Send quit event
-    cEvtMain->RequestQuit();
+    cEvtMain->EvtMainRequestQuit();
   }
   /* -- Window iconified --------------------------------------------------- */
   void DisplayOnIconify(const EvtMainEvent &emeEvent)
@@ -374,8 +379,8 @@ class Display :                        // Actual class body
       // Capture exceptions so we can resume a suspended engine thread
       try
       { // Tell engine thread to suspend
-        cEvtMain->Add(EMC_SUSPEND, &abUnsuspend,
-          static_cast<condition_variable*>(this));
+        cEvtMain->EvtCoreAdd(EMC_SUSPEND, &abUnsuspend,
+          static_cast<StdCondVar*>(this));
         // Wait for engine thread to tell us it's suspended
         wait(ulLock, [this]{ return abUnsuspend == true; });
         // Reset our unsuspension variable
@@ -385,7 +390,7 @@ class Display :                        // Actual class body
         // Enumerate monitors and video modes
         DisplayEnumerateMonitorsAndVideoModes();
         // Engine thread can continue
-        cEvtMain->Unsuspend();
+        cEvtMain->EvtMainUnsuspend();
         // Log that we're processing a monitor change event
         cLog->LogDebugSafe("Display finished processing monitor event.");
       } // Exception occured?
@@ -393,7 +398,7 @@ class Display :                        // Actual class body
       { // Reset our unsuspension variable
         abUnsuspend = false;
         // Engine thread can continue
-        cEvtMain->Unsuspend();
+        cEvtMain->EvtMainUnsuspend();
         // Throw exception to LUA
         throw;
       }
@@ -422,17 +427,18 @@ class Display :                        // Actual class body
         // the whole engine with an exception.
         gfwmActive = nullptr;
         // Request soft reinitialisation of window
-        cEvtMain->RequestGLReInitWait();
+        cEvtMain->EvtMainRequestGLReInitWait();
         // Unsuspend the main thread and return
         return;
       } // Try to get monitor name and if found? Log the name.
       else cLog->LogInfoExSafe("Display disconnected monitor '$'.",
         gfwmActive->Name());
     } // Add event to refresh monitors
-    cEvtWin->AddUnblock(EWC_WIN_MONITORS);
+    cEvtWin->EvtWinAddUnblock(EWC_WIN_MONITORS);
   }
   /* -- Add event to reinit matrix ----------------------------------------- */
-  void DisplayRequestMatrixReInit() { cEvtMain->Add(EMC_VID_MATRIXREINIT); }
+  void DisplayRequestMatrixReInit()
+    { cEvtMain->EvtCoreAdd(EMC_VID_MATRIXREINIT); }
   /* -- Matrix reset requested --------------------------------------------- */
   void DisplayOnMatrixReset(const EvtMainEvent&)
   { // Force-reinitialise matrix
@@ -540,7 +546,7 @@ class Display :                        // Actual class body
 #if defined(LINUX)
     // On Wayland, quit the thread becuase going back to window mode on
     // this platform is a little wierd and can cause problems
-    if(GlFWIsWayland()) return cEvtMain->RequestQuitThread();
+    if(GlFWIsWayland()) return cEvtMain->EvtMainRequestQuitThread();
 #endif
     // Lock mutex and make other requests wait
     MutexUniqueCall([this, bState](UniqueLock &ulLock){
@@ -549,8 +555,8 @@ class Display :                        // Actual class body
       // Capture exceptions so we can resume a suspended engine thread
       try
       { // Tell engine thread to suspend
-        cEvtMain->Add(EMC_SUSPEND, &abUnsuspend,
-          static_cast<condition_variable*>(this));
+        cEvtMain->EvtCoreAdd(EMC_SUSPEND, &abUnsuspend,
+          static_cast<StdCondVar*>(this));
         // Wait for engine thread to tell us it's suspended
         wait(ulLock, [this]{ return abUnsuspend == true; });
         // Reset our unsuspension variable
@@ -560,7 +566,7 @@ class Display :                        // Actual class body
         // Update new fullscreen setting and reinitialise if successful
         DisplayReInitWindow(bState);
         // Engine thread can continue
-        cEvtMain->Unsuspend();
+        cEvtMain->EvtMainUnsuspend();
         // Log that we're processing a monitor change event
         cLog->LogDebugSafe("Display finished processing window reinit.");
       } // Exception occured?
@@ -568,7 +574,7 @@ class Display :                        // Actual class body
       { // Reset our unsuspension variable
         abUnsuspend = false;
         // Engine thread can continue
-        cEvtMain->Unsuspend();
+        cEvtMain->EvtMainUnsuspend();
         // Throw exception to LUA
         throw;
       }
@@ -743,37 +749,50 @@ class Display :                        // Actual class body
   }
   /* -- Get core guest callbacks ----------------------------------- */ public:
   LuaFunc &DisplayGetFocusedFunc() { return lrFocused; }
-  LuaFunc &DisplayGetResizedFunc() { return lrResized; }
   LuaFunc &DisplayGetMovedFunc() { return lrMoved; }
+  LuaFunc &DisplayGetResizedFunc() { return lrResized; }
+  LuaFunc &DisplayGetScaledFunc() { return lrScaled; }
   /* -- Return selected monitor -------------------------------------------- */
   const GlFWMonitor *DisplayGetSelectedMonitor() const { return gfwmActive; }
   /* -- Return selected resolution ----------------------------------------- */
   const GlFWRes *DisplayGetSelectedRes() const { return gfwrActive; }
   /* -- Request from alternative thread to resize window ------------------- */
   void DisplayRequestResize(const int iW, const int iH)
-    { cEvtWin->AddUnblock(EWC_WIN_RESIZE, iW, iH); }
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_RESIZE, iW, iH); }
   /* -- Request from alternative thread to move window --------------------- */
   void DisplayRequestMove(const int iX, const int iY)
-    { cEvtWin->AddUnblock(EWC_WIN_MOVE, iX, iY); }
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_MOVE, iX, iY); }
   /* -- Request the window set a new cursor graphic ------------------------ */
   void DisplayRequestSetCursor(const GlFWCursorType gctType)
-    { cEvtWin->AddUnblock(EWC_WIN_CURSET, gctType); }
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_CURSET, gctType); }
   /* -- Request the window reset the cursor graphic ------------------------ */
-  void DisplayRequestResetCursor() { cEvtWin->AddUnblock(EWC_WIN_CURRESET); }
+  void DisplayRequestResetCursor()
+   { cEvtWin->EvtWinAddUnblock(EWC_WIN_CURRESET); }
   /* -- Request from alternative thread to centre the window --------------- */
-  void DisplayRequestCentre() { cEvtWin->AddUnblock(EWC_WIN_CENTRE); }
+  void DisplayRequestCentre()
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_CENTRE); }
   /* -- Request from alternative thread to reposition the window ----------- */
-  void DisplayRequestReposition() { cEvtWin->AddUnblock(EWC_WIN_RESET); }
+  void DisplayRequestReposition()
+  { // If we're on Wayland, just perform a full-reset
+    if(GlFWIsWayland()) return cEvtMain->EvtMainRequestQuitThread();
+    // Reposition the window normally
+    cEvtWin->EvtWinAddUnblock(EWC_WIN_RESET);
+  }
   /* -- Request to minimise window ----------------------------------------- */
-  void DisplayRequestMinimise() { cEvtWin->AddUnblock(EWC_WIN_MINIMISE); }
+  void DisplayRequestMinimise()
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_MINIMISE); }
   /* -- Request to maximise window ----------------------------------------- */
-  void DisplayRequestMaximise() { cEvtWin->AddUnblock(EWC_WIN_MAXIMISE); }
+  void DisplayRequestMaximise()
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_MAXIMISE); }
   /* -- Request to restore window ------------------------------------------ */
-  void DisplayRequestRestore() { cEvtWin->AddUnblock(EWC_WIN_RESTORE); }
+  void DisplayRequestRestore()
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_RESTORE); }
   /* -- Request to focus window -------------------------------------------- */
-  void DisplayRequestFocus() { cEvtWin->AddUnblock(EWC_WIN_FOCUS); }
+  void DisplayRequestFocus()
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_FOCUS); }
   /* -- Request for window attention --------------------------------------- */
-  void DisplayRequestAttention() { cEvtWin->AddUnblock(EWC_WIN_ATTENTION); }
+  void DisplayRequestAttention()
+    { cEvtWin->EvtWinAddUnblock(EWC_WIN_ATTENTION); }
   /* -- Return current video mode refresh rate ----------------------------- */
   int DisplayGetRefreshRate() { return gfwrActive->Refresh(); }
   /* -- Get selected monitor id -------------------------------------------- */
@@ -853,9 +872,10 @@ class Display :                        // Actual class body
       if(cLog->LogHasLevel(LH_DEBUG))
         for(Image &imC : ivIcons)
         { // Get first icon and log data
-          const ImageSlot &imsD = imC.GetSlotsConst().front();
+          const ImageSlot &imsD = imC.ImageDataGetSlots().front();
           cLog->LogNLCDebugExSafe("- $x$x$: $.", imsD.DimGetWidth(),
-            imsD.DimGetHeight(), imC.GetBitsPerPixel(), imC.NameGet());
+            imsD.DimGetHeight(), imC.ImageDataGetBitsPerPixel(),
+            imC.NameGet());
         }
     } // Using console mode
     else cSystem->UpdateIcons();
@@ -883,10 +903,10 @@ class Display :                        // Actual class body
           DirVerifyFileNameIsValid(ssvName);
           // GLFW only accepts reversed 32BPP images in RGB order so we need to
           // force that by the image loader class too.
-          const Image &imC = ivIcons.emplace_back(
-            Image{ StdString{ ssvName }, IL_REVERSE|IL_TORGB|IL_TO32BPP });
+          const Image &imC = ivIcons.emplace_back(Image{ StdString{ ssvName },
+            ImageFlagsConst{ IL_REVERSE|IL_TORGB|IL_TO32BPP }});
           // Add to the available images we loaded
-          const ImageSlot &imsD = imC.GetSlotsConst().front();
+          const ImageSlot &imsD = imC.ImageDataGetSlots().front();
           gfwivIcons.push_back({ imsD.DimGetWidth<int>(),
             imsD.DimGetHeight<int>(), imsD.MemPtr<unsigned char>() });
         }
@@ -898,15 +918,16 @@ class Display :                        // Actual class body
         if(tsvIcons.size() >= 2)
         { // Get string and set small icon from the last icon specified
           const Image imC{ StdString{ tsvIcons.back() },
-            IL_REVERSE|IL_TOBGR };
-          const ImageSlot &imsD = imC.GetSlotsConst().front();
+            ImageFlagsConst{ IL_REVERSE|IL_TOBGR } };
+          const ImageSlot &imsD = imC.ImageDataGetSlots().front();
           cSystem->SetSmallIcon(imC.NameGet(), imsD.DimGetWidth(),
-            imsD.DimGetHeight(), imC.GetBitsPerPixel(), imsD);
+            imsD.DimGetHeight(), imC.ImageDataGetBitsPerPixel(), imsD);
         } // Set large icon from the first icon specified
-        const Image imC{ StdString{ tsvIcons.front() }, IL_REVERSE|IL_TOBGR };
-        const ImageSlot &imsD = imC.GetSlotsConst().front();
+        const Image imC{ StdString{ tsvIcons.front() },
+          ImageFlagsConst{ IL_REVERSE|IL_TOBGR } };
+        const ImageSlot &imsD = imC.ImageDataGetSlots().front();
         cSystem->SetLargeIcon(imC.NameGet(), imsD.DimGetWidth(),
-          imsD.DimGetHeight(), imC.GetBitsPerPixel(), imsD);
+          imsD.DimGetHeight(), imC.ImageDataGetBitsPerPixel(), imsD);
        // Not using windows?
 #else
        // Log that we cannot set icons
@@ -920,11 +941,12 @@ class Display :                        // Actual class body
   }
   /* -- Update icons and refresh icon if succeeded ------------------------- */
   void DisplaySetIconFromLua(const StdStringView &ssvNames)
-    { if(DisplaySetIcon(ssvNames)) return cEvtWin->Add(EWC_WIN_SETICON); }
+    { if(DisplaySetIcon(ssvNames))
+        return cEvtWin->EvtWinAddUnblock(EWC_WIN_SETICON); }
   /* -- Get window full-screen type ---------------------------------------- */
   FSType DisplayGetFSType() const { return fsType; }
   const StdStringView &DisplayGetFSTypeString(const FSType fsT) const
-    { return fstStrings.Get(fsT); }
+    { return fstStrings.LukArrayGet(fsT); }
   const StdStringView &DisplayGetFSTypeString() const
     { return DisplayGetFSTypeString(DisplayGetFSType()); }
   /* -- Get window position ------------------------------------------------ */
@@ -943,36 +965,36 @@ class Display :                        // Actual class body
     // Reinitialise the window
     DisplayReInitWindow(FlagIsSet(DF_INFULLSCREEN));
     // Log progress
-    cLog->LogInfoSafe("Display class reinitialised successfully.");
+    cLog->LogInfoSafe("Display class reinitialised.");
   }
   /* -- Init --------------------------------------------------------------- */
   void DisplayInit()
   { // Class initialised
     IHInitialise();
     // Log progress
-    cLog->LogDebugSafe("Display class starting up...");
+    cLog->LogDebugSafe("Display class initialising...");
     // Enumerate monitors and video modes
     DisplayEnumerateMonitorsAndVideoModes();
     // Inform main FBO class of our transparency setting
     cFboCore->FboCoreGetMain().FboSetTransparency(FlagIsSet(DF_TRANSPARENT));
     // Set context settings
-    cGlFW->GlFWSetAlphaBits(iFBDepthA);
+    cGlFW->GlFWSetAlphaBits(sDepth.iAlpha);
     cGlFW->GlFWSetAuxBuffers(0);
-    cGlFW->GlFWSetBlueBits(iFBDepthB);
+    cGlFW->GlFWSetBlueBits(sDepth.iBlue);
     cGlFW->GlFWSetClientAPI(iApi);
     cGlFW->GlFWSetCoreProfile(iProfile);
-    cGlFW->GlFWSetCtxMajor(iCtxMajor);
-    cGlFW->GlFWSetCtxMinor(iCtxMinor);
+    cGlFW->GlFWSetCtxMajor(sVersion.iMajor);
+    cGlFW->GlFWSetCtxMinor(sVersion.iMinor);
     cGlFW->GlFWSetDebug(FlagIsSet(DF_DEBUG));
     cGlFW->GlFWSetDepthBits(0);   // 2D framebuffer
     cGlFW->GlFWSetDoubleBuffer(FlagIsSet(DF_DOUBLEBUFFER));
     cGlFW->GlFWSetForwardCompat(FlagIsSet(DF_FORWARD));
     cGlFW->GlFWSetGPUSwitching(FlagIsSet(DF_GASWITCH));
-    cGlFW->GlFWSetGreenBits(iFBDepthG);
+    cGlFW->GlFWSetGreenBits(sDepth.iGreen);
     cGlFW->GlFWSetMaximised(FlagIsSet(DF_MAXIMISED));
     cGlFW->GlFWSetMultisamples(iSamples);
     cGlFW->GlFWSetNoErrors(FlagIsSet(DF_NOERRORS));
-    cGlFW->GlFWSetRedBits(iFBDepthR);
+    cGlFW->GlFWSetRedBits(sDepth.iRed);
     cGlFW->GlFWSetRefreshRate(DisplayGetRefreshRate());
     cGlFW->GlFWSetRelease(iRelease);
 #if defined(MACOS)
@@ -988,7 +1010,7 @@ class Display :                        // Actual class body
     // Set Apple operating system only settings
     // Get window name and use it for frame and instance name. It's assumed
     // that 'cpTitle' won't be freed while using it these two times.
-    const char*const cpTitle = cCVars->GetCStrInternal(APP_TITLE);
+    const char*const cpTitle = cCVars->CVarsGetCStrInternal(APP_TITLE);
     cGlFW->GlFWSetFrameName(cpTitle);
     // Initialise basic window. We will modify it after due to limitations in
     // this particular function. For example, this can't set the refresh rate.
@@ -998,13 +1020,13 @@ class Display :                        // Actual class body
     // Re-adjust the window
     DisplayReInitWindow(FlagIsSet(DF_FULLSCREEN));
     // Set forced aspect ratio
-    cGlFW->WinSetAspectRatio(cCVars->GetStrInternal(WIN_ASPECT));
+    cGlFW->WinSetAspectRatio(cCVars->CVarsGetStrInternal(WIN_ASPECT));
     // Update icons if there are some loaded by the cvars callbacks
     DisplayUpdateIcons();
     // Set default gamma for selected monitor
     DisplayApplyGamma();
     // Log progress
-    cLog->LogInfoSafe("Display class started successfully.");
+    cLog->LogInfoSafe("Display class initialised.");
   }
   /* -- DeInit ------------------------------------------------------------- */
   void DisplayDeInit()
@@ -1028,8 +1050,6 @@ class Display :                        // Actual class body
       cSystem->SetWindowDestroyed();
       // Actually destroy window
       cGlFW->WinDeInit();
-      // Log progress
-      cLog->LogDebugSafe("Display window handle and context destroyed.");
     } // Don't have window
     else
     { // Skipped removal of window
@@ -1040,11 +1060,12 @@ class Display :                        // Actual class body
     } // Clear selected video mode
     gfwrActive = nullptr;
     // Log progress
-    cLog->LogInfoSafe("Display class deinitialised successfully.");
+    cLog->LogInfoSafe("Display class deinitialised.");
   }
   /* -- Default constructor ------------------------------------- */ protected:
   Display() :
     /* --------------------------------------------------------------------- */
+    GCHelper{ this, &cDisplay },       // Initialise global pointer
     InitHelper{ __FUNCTION__ },        // Send name to init helper
     DisplayFlags{ DF_NONE },           // No display flags set
     DimCoInt{ -1, -1, 0, 0 },          // Requested position and size
@@ -1092,27 +1113,28 @@ class Display :                        // Actual class body
     dfWinScale{ 1.0f, 1.0f },          // Window scale initialised later
     fGamma(0),                         // Gamma initialised by CVars
     ciPosition{ GLFW_DONT_CARE },      // Window position
+    sVersion{ GLFW_DONT_CARE,          // Context major version set by cvars
+              GLFW_DONT_CARE },        // Context minor version set by cvars
+    sDepth{ GLFW_DONT_CARE,            // Red bit depth set by cvars
+            GLFW_DONT_CARE,            // Green bit depth set by cvars
+            GLFW_DONT_CARE,            // Blue bit depth set by cvars
+            GLFW_DONT_CARE },          // Alpha bit depth set by cvars
     iApi(GLFW_DONT_CARE),              // Api type set by cvars
     iProfile(GLFW_DONT_CARE),          // Profile type set by cvars
-    iCtxMajor(GLFW_DONT_CARE),         // Context major version set by cvars
-    iCtxMinor(GLFW_DONT_CARE),         // Context major version set by cvars
     iRobustness(GLFW_DONT_CARE),       // Context robustness set by cvars
     iRelease(GLFW_DONT_CARE),          // Context release behaviour set by cvar
-    iFBDepthR(GLFW_DONT_CARE),         // Bit depth not selected yet
-    iFBDepthG(GLFW_DONT_CARE),         // Bit depth not selected yet
-    iFBDepthB(GLFW_DONT_CARE),         // Bit depth not selected yet
-    iFBDepthA(GLFW_DONT_CARE),         // Bit depth not selected yet
     iSamples(GLFW_DONT_CARE),          // No anti-aliasing samples specified
-    lrFocused{ "OnFocused" },          // Setup window focus LUA event
-    lrMoved{ "OnMoved" },              // Setup window move LUA event
-    lrResized{ "OnResize" },           // Setup window resize LUA event
+    lrFocused{ "OnWinFocused" },       // Setup window focus LUA event
+    lrMoved{ "OnWinMoved" },           // Setup window move LUA event
+    lrResized{ "OnWinResize" },        // Setup window resize LUA event
+    lrScaled{ "OnWinScale" },          // Setup window scale LUA event
     fsType(FST_STANDBY),               // Full-screen type
     fstStrings{{                       // DisplayInit full-screen type strings
       STR(FST_STANDBY),    STR(FST_WINDOW), STR(FST_EXCLUSIVE),
       STR(FST_BORDERLESS), STR(FST_NATIVE)
     }, "FST_UNKNOWN"}                  // End of full-screen type strings list
-    /* -- Set global pointer to static class ------------------------------- */
-    { cDisplay = this; }
+    /* -- No code ---------------------------------------------------------- */
+    {}
   /* -- Destructor --------------------------------------------------------- */
   DTORHELPER(~Display, DisplayDeInit())
   /* -- Helper macro for boolean based CVars based on OS ----------- */ public:
@@ -1135,13 +1157,13 @@ class Display :                        // Actual class body
   CBCVARFLAG(DisplaySetMaximisedMode, DF_MAXIMISED)
   CBCVARFLAG(DisplaySetWindowTransparency, DF_TRANSPARENT)
   CBCVARFLAG(DisplaySizableChanged, DF_SIZABLE)
-  CBCVARRANGE(int, DisplayCtxMajorChanged, iCtxMajor, GLFW_DONT_CARE, 4)
-  CBCVARRANGE(int, DisplayCtxMinorChanged, iCtxMinor, GLFW_DONT_CARE, 6)
+  CBCVARRANGE(int, DisplayCtxMajorChanged, sVersion.iMajor, GLFW_DONT_CARE, 4)
+  CBCVARRANGE(int, DisplayCtxMinorChanged, sVersion.iMinor, GLFW_DONT_CARE, 6)
   CBCVARRANGE(int, DisplayFsaaChanged, iSamples, GLFW_DONT_CARE, 8)
-  CBCVARRANGE(int, DisplaySetForcedBitDepthA, iFBDepthA, GLFW_DONT_CARE, 16)
-  CBCVARRANGE(int, DisplaySetForcedBitDepthB, iFBDepthB, GLFW_DONT_CARE, 16)
-  CBCVARRANGE(int, DisplaySetForcedBitDepthG, iFBDepthG, GLFW_DONT_CARE, 16)
-  CBCVARRANGE(int, DisplaySetForcedBitDepthR, iFBDepthR, GLFW_DONT_CARE, 16)
+  CBCVARRANGE(int, DisplaySetAlphaBitDepth, sDepth.iAlpha, GLFW_DONT_CARE, 16)
+  CBCVARRANGE(int, DisplaySetBlueBitDepth, sDepth.iBlue, GLFW_DONT_CARE, 16)
+  CBCVARRANGE(int, DisplaySetGreenBitDepth, sDepth.iGreen, GLFW_DONT_CARE, 16)
+  CBCVARRANGE(int, DisplaySetRedBitDepth, sDepth.iRed, GLFW_DONT_CARE, 16)
   CBCVARRANGE(GLfloat, DisplaySetMatrixHeight, dfMatrixReq.DimGetHeightRef(),
     200.0f, 16384.0f)
   CBCVARRANGE(GLfloat, DisplaySetMatrixWidth, dfMatrixReq.DimGetWidthRef(),

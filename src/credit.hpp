@@ -12,10 +12,11 @@
 namespace ICredit {                    // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICodec::P;             using namespace ICommon::P;
-using namespace ICVarDef::P;           using namespace IGlFW::P;
-using namespace IError::P;             using namespace ILog::P;
-using namespace IMemory::P;            using namespace IString::P;
-using namespace ISystem::P;            using namespace Lib::Ogg::Theora;
+using namespace ICVarDef::P;           using namespace IError::P;
+using namespace IGCHelper::P;          using namespace IGlFW::P;
+using namespace ILog::P;               using namespace IMemory::P;
+using namespace IString::P;            using namespace ISystem::P;
+using namespace LOgg::Theora;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Credit library class ------------------------------------------------- */
@@ -77,13 +78,16 @@ enum CreditEnums : size_t              // Credit ids
 };/* ----------------------------------------------------------------------- */
 using CreditLibList        = StdArray<const CreditLib, CL_MAX>; // Library list
 using CreditLibListConstIt = CreditLibList::const_iterator;     // " Iterator
-/* ------------------------------------------------------------------------- */
+/* -- Class prototype and global ------------------------------------------- */
 class Credits;                         // Class prototype
 static Credits *cCredits = nullptr;    // Pointer to global class
-class Credits                          // Members initially private
+/* -- Class body ----------------------------------------------------------- */
+class Credits :                        // Members initially private
+  /* -- Base classes ------------------------------------------------------- */
+  GCHelper<Credits>                    // Global pointer helper
 { /* -- License data ------------------------------------------------------- */
 #define BEGINLICENSE(n,s) \
-  constexpr static const StdArray<const uint8_t,s> l ## n{
+  constexpr static const StdArray<const uint8_t,s> l##n{
 #define ENDLICENSE };                  // Helper functions for licenses header
 #include "license.hpp"                 // Load up compressed licenses
 #undef ENDLICENSE                      // Done with this macro
@@ -129,6 +133,7 @@ class Credits                          // Members initially private
   /* -- Default constructor ------------------------------------- */ protected:
   Credits() :
     /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cCredits },         // Initialise global pointer
     strTheoraVersion{ StrFormat("$.$.$", // Generate Theora version string
       theora_version_number()       & 0x00FF,
       theora_version_number() >>  8 & 0x00FF,
@@ -137,7 +142,7 @@ class Credits                          // Members initially private
       // t = Title of dependency         v = Version of dependency
       // n = license variable name       c = is dependency copyrighted?
       // a = Author of dependency
-#define LD(i,t,v,c,a,n) { i, t, v, c, a, l ## n.data(), l ## n.size() }
+#define LD(i,t,v,c,a,n) { i, t, v, c, a, l##n.data(), l##n.size() }
       // The credits data structure (Keep the engine credit as the first)
       LD(CL_MSE, cSystem->ENGName(), cSystem->ENGVersion(),
         cSystem->ENGAuthor(), true, ENGINE),
@@ -158,7 +163,7 @@ class Credits                          // Members initially private
       LD(CL_NCURSES, "NCurses", NCURSES_VERSION,
         "Free Software Foundation", true, NCURSES),
 #endif
-      LD(CL_OGG, "OggVorbis", Lib::Ogg::vorbis_version_string()+19, "Xiph.Org",
+      LD(CL_OGG, "OggVorbis", LOgg::vorbis_version_string()+19, "Xiph.Org",
         false, OGGVORBISTHEORA),
       LD(CL_AL, "OpenALSoft", "1.25.2", "Chris Robinson", false, OPENALSOFT),
       LD(CL_SSL, "OpenSSL", STR(OPENSSL_VERSION_MAJOR) "."
@@ -178,8 +183,8 @@ class Credits                          // Members initially private
       // End of credits data structure
 #undef LD                              // Done with this macro
     } }                                // End of credits list
-  /* -- Set global pointer to static class --------------------------------- */
-  { cCredits = this; }
+    /* -- No code ---------------------------------------------------------- */
+    {}
 };/* ----------------------------------------------------------------------- */
 }                                      // End of public module namespace
 /* ------------------------------------------------------------------------- */

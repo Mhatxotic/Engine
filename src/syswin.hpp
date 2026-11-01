@@ -366,7 +366,7 @@ class SysCore :
         sizeof(dwW)) < 0 ? 2 : 0);
   }
   /* -- Get uptime from clock class ---------------------------------------- */
-  StdTimeT GetUptime() const { return cmHiRes.GetTimeS(); }
+  StdTimeT GetUptime() const { return cmHiRes.ClockGetTimeSeconds(); }
   /* -- Terminate a process ------------------------------------------------ */
   bool TerminatePid(const unsigned uPid) const
   { // Return result
@@ -1062,12 +1062,12 @@ class SysCore :
     return mData;
   }
   /* ---------------------------------------------------------------------- */
-  void WindowInitialised(Lib::GlFW::GLFWwindow*const gwWindow)
+  void WindowInitialised(LOgl::GLFWwindow*const gwWindow)
   { // If we don't have a GlFW window?
     if(!gwWindow) return;
     // Set handles to the GLFW window that was created, or the console. The
     // handle should be valid 100% of the time but check just incase
-    SetWindowHandle(Lib::GlFW::glfwGetWin32Window(gwWindow));
+    SetWindowHandle(LOgl::glfwGetWin32Window(gwWindow));
     if(IsNotWindowHandleSet()) XC("Failed to get window handle from GlFW!");
     // Because GLFW has a horrible white background, let's make it a better
     // colour from the windows theme to not blind people.

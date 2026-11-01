@@ -10,9 +10,19 @@
 namespace IStdLib {                    // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICommon::P;            using namespace IStd::P;
-using namespace IUtf::P;
+using namespace IUtfDecoder::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
+/* -- Check if C-string is nullptr or blank -------------------------------- */
+template<typename CharType>
+  requires (!StdIsPointer<CharType>)
+static bool StdIsCStringValid(const CharType*const ctStr)
+  { return ctStr && *ctStr; }
+/* -- Opposite of above ---------------------------------------------------- */
+template<typename CharType>
+  requires (!StdIsPointer<CharType>)
+static bool StdIsCStringNotValid(const CharType*const ctStr)
+  { return !StdIsCStringValid(ctStr); }
 /* ------------------------------------------------------------------------- */
 #if defined(WINDOWS)                   // Using Windows?
 /* -- These don't exist on Windows so we'll make it easier ----------------- */
@@ -263,11 +273,10 @@ static void StdSRand(const unsigned uSeed) { srandom(uSeed); }
 /* -- Wrapper for mmap function -------------------------------------------- */
 template<typename CharType>
   requires (!StdIsPointer<CharType>)
-static CharType *StdMMap(void*const vpAddr, const size_t stLen,
-  const int iProtection, const int iFlags, const int iDescriptor,
-  const off_t otOffset)
-{ return reinterpret_cast<CharType*>(mmap(vpAddr, stLen, iProtection, iFlags,
-    iDescriptor, otOffset)); }
+static CharType *StdMMap(const size_t stLen,
+  const int iProtection, const int iFlags, const int iDescriptor)
+{ return reinterpret_cast<CharType*>(mmap(nullptr, stLen, iProtection, iFlags,
+    iDescriptor, 0)); }
 /* ------------------------------------------------------------------------- */
 #endif                                 // Operating system check
 /* ------------------------------------------------------------------------- */

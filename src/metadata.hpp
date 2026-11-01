@@ -2,20 +2,25 @@
 ** ######################################################################### **
 ** ## Mhatxotic Engine          (c) Mhatxotic Design, All Rights Reserved ## **
 ** ######################################################################### **
-** ## Contains guest metadata.                                             ## **
+** ## Contains guest metadata.                                            ## **
 ** ######################################################################### **
 ** ========================================================================= */
 #pragma once                           // Only one incursion allowed
 /* ------------------------------------------------------------------------- */
 namespace IMetadata {                  // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
-using namespace ICVarDef::P;           using namespace ILookupArray::P;
+using namespace ICVarDef::P;           using namespace IGCHelper::P;
+using namespace ILookupArray::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
-/* -- Metadata class ------------------------------------------------------- */
+/* -- Class prototype and global ------------------------------------------- */
 class Metadata;                        // Prototype
 static Metadata *cMetadata = nullptr;  // Global access to class
-class Metadata                         // Common variables class
+/* -- Class body ----------------------------------------------------------- */
+class Metadata :                       // Members initially private
+  /* -- Base classes ------------------------------------------------------- */
+  GCHelper<Metadata>,                  // Global pointer helper
+  LookupArray<16>                      // List of possible combinations
 { /* -- Private variables -------------------------------------------------- */
   StdStringView    ssvTitle,           // Guest title
                    ssvShortTitle,      // Guest short title
@@ -26,9 +31,6 @@ class Metadata                         // Common variables class
                    ssvWebsite;         // Guest website
   /* ----------------------------------------------------------------------- */
   CoreFlags        cfMode;             // Requested core subsystem flags
-  /* ----------------------------------------------------------------------- */
-  using ModeList = LookupArray<16>;    // List of possible combinations
-  const ModeList   mList;              // Modes list
    /* -- Get descriptor strings ------------------------------------ */ public:
   const StdStringView &MetadataGetTitle() const { return ssvTitle; }
   const StdStringView &MetadataGetShortTitle() const { return ssvShortTitle; }
@@ -60,15 +62,15 @@ class Metadata                         // Common variables class
   /* ----------------------------------------------------------------------- */
   const StdStringView
     &MetadataGetCoreFlagsString(const CoreFlagsConst cfFlags) const
-  { return mList.Get(cfFlags); }
+  { return LukArrayGet(cfFlags); }
   /* ----------------------------------------------------------------------- */
   const StdStringView &MetadataGetCoreFlagsString() const
     { return MetadataGetCoreFlagsString(MetadataGetCoreFlags()); }
   /* -- Default constructor ------------------------------------- */ protected:
   Metadata() :
     /* -- Initialisers ----------------------------------------------------- */
-    cfMode{ CFL_MASK },                // Guimode initially set by cvars
-    mList{{                            // Initialise mode strings list
+    GCHelper{ this, &cMetadata },      // Initialise global pointer
+    LookupArray{{                      // Initialise mode strings list
       "stdout",                        // [00<      0>] (nothing)
       "text",                          // [01<      1>] (text)
       "audio",                         // [02<      2>] (audio)
@@ -85,14 +87,15 @@ class Metadata                         // Common variables class
       "text+video+timer",              // [13<  1|4|8>] (video+text+timer)
       "audio+video+timer",             // [14<  2|4|8>] (video+audio+timer)
       "text+audio+video+timer",        // [15<1|2|4|8>] (text+audio+video+timr)
-    }}                                 // Mode strings list initialised
-  /* -- Code --------------------------------------------------------------- */
-  { cMetadata = this; }
+    }},                                // Mode strings list initialised
+    cfMode{ CFL_MASK }                 // Guimode initially set by cvars
+  /* -- No code ------------------------------------------------------------ */
+  {}
   /* -- CVar callbacks to update guest descriptor strings ---------- */ public:
   CVarReturn MetadataSetTitle(const StdString&, const StdString &strV)
     { ssvTitle = strV; return ACCEPT; }
   CVarReturn MetadataSetShortTitle(const StdString&, const StdString &strV)
-  { ssvShortTitle = strV; return ACCEPT; }
+    { ssvShortTitle = strV; return ACCEPT; }
   CVarReturn MetadataSetVersion(const StdString&, const StdString &strV)
     { ssvVersion = strV; return ACCEPT; }
   CVarReturn MetadataSetAuthor(const StdString&, const StdString &strV)
@@ -100,7 +103,7 @@ class Metadata                         // Common variables class
   CVarReturn MetadataSetCopyright(const StdString&, const StdString &strV)
     { ssvCopyright = strV; return ACCEPT; }
   CVarReturn MetadataSetDescription(const StdString&, const StdString &strV)
-  { ssvDescription = strV; return ACCEPT; }
+    { ssvDescription = strV; return ACCEPT; }
   CVarReturn MetadataSetWebsite(const StdString&, const StdString &strV)
     { ssvWebsite = strV; return ACCEPT; }
   /* -- Set GUI mode status ------------------------------------------------ */

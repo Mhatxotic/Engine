@@ -14,35 +14,35 @@ using namespace IAsset::P;             using namespace IClock::P;
 using namespace ICmdLine::P;           using namespace ICommon::P;
 using namespace ICollector::P;         using namespace ICrypt::P;
 using namespace ICVarDef::P;           using namespace IDir::P;
-using namespace IError::P;             using namespace IFlags::P;
-using namespace IFrame::P;             using namespace IInterval::P;
-using namespace ILockable::P;          using namespace ILog::P;
-using namespace ILookupArray::P;       using namespace ILuaBase::P;
-using namespace ILuaIdent::P;          using namespace ILuaLib::P;
-using namespace ILuaUtil::P;           using namespace IPSplit::P;
-using namespace IMemory::P;            using namespace IName::P;
-using namespace ISerial::P;            using namespace IStd::P;
-using namespace IString::P;            using namespace ISystem::P;
-using namespace ISysUtil::P;           using namespace ITime::P;
-using namespace IUtil::P;              using namespace Lib::Sqlite;
+using namespace IDuration::P;          using namespace IError::P;
+using namespace IFlags::P;             using namespace IFrame::P;
+using namespace IGCHelper::P;          using namespace IInterval::P;
+using namespace ILog::P;               using namespace ILookupArray::P;
+using namespace ILuaBase::P;           using namespace ILuaIdent::P;
+using namespace ILuaLib::P;            using namespace ILuaUtil::P;
+using namespace IPSplit::P;            using namespace IMemory::P;
+using namespace IName::P;              using namespace ISerial::P;
+using namespace IStd::P;               using namespace IString::P;
+using namespace ISystem::P;            using namespace ISysUtil::P;
+using namespace IUtil::P;              using namespace LSql;
 /* -- Replacement for SQLITE_TRANSIENT which cases warnings ---------------- */
 static sqlite3_destructor_type fcbSqliteTransient =
   reinterpret_cast<sqlite3_destructor_type>(-1);
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Public typedefs ------------------------------------------------------ */
-BUILD_FLAGS(SqlCVarData,               // Sql cvar data types
+BUILD_FLAGS(unsigned, SqlCVarData,     // Sql cvar data types
   /* -- (Note: Don't ever change these around) ----------------------------- */
-  SD_NONE                   {Flag(0)}, // No flags for this cvar in db?
-  SD_ENCRYPTED              {Flag(1)}  // The data value was encrypted?
+  SD_NONE        {SqlCVarDataFlag[0]}, // No flags for this cvar in db?
+  SD_ENCRYPTED   {SqlCVarDataFlag[1]}  // The data value was encrypted?
 );/* ----------------------------------------------------------------------- */
-BUILD_FLAGS(Sql,                       // Sql flags classes
+BUILD_FLAGS(unsigned, Sql,             // Sql flags classes
   /* ----------------------------------------------------------------------- */
-  SF_NONE                   {Flag(0)}, // No settings?
-  SF_ISTEMPDB               {Flag(1)}, // Is temporary database?
-  SF_DELETEEMPTYDB          {Flag(2)}  // Delete empty databases?
+  SF_NONE                {SqlFlag[0]}, // No settings?
+  SF_ISTEMPDB            {SqlFlag[1]}, // Is temporary database?
+  SF_DELETEEMPTYDB       {SqlFlag[2]}  // Delete empty databases?
 );/* ----------------------------------------------------------------------- */
-enum ADResult                          // Results for CanDeleteDatabase()
+enum ADResult : unsigned               // Results for CanDeleteDatabase()
 { /* ----------------------------------------------------------------------- */
   ADR_OK_NO_TABLES,                    // [0] No tables exist (delete ok)
   ADR_OK_NO_RECORDS,                   // [1] No records exist (delete ok)
@@ -117,13 +117,13 @@ MAPPACK_BUILD(SqlRecords, const StdString, SqlData);
 using SqlResult = StdList<SqlRecordsMap>; // vector of key/raw data blocks
 using SqlIntPair = StdPair<sqlite3_int64,sqlite3_int64>; // Sqlite integer pair
 /* ------------------------------------------------------------------------- */
-enum PurgeResult                       // Result to a purge request
+enum PurgeResult : unsigned            // Result to a purge request
 { /* ----------------------------------------------------------------------- */
   PR_FAIL,                             // [0] Sql call failed with error
   PR_OK,                               // [1] Sql call succeeded with changes
   PR_OK_NC,                            // [2] Sql call succeeded but no changes
 };/* ----------------------------------------------------------------------- */
-enum CreateTableResult                 // Create table result
+enum CreateTableResult : unsigned      // Create table result
 { /* ----------------------------------------------------------------------- */
   CTR_FAIL,                            // [0] Sql create table failed
   CTR_OK,                              // [1] Sql call commited the variable
@@ -131,8 +131,7 @@ enum CreateTableResult                 // Create table result
 };/* ----------------------------------------------------------------------- */
 CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
-  public SqlFlags,                     // Flags for this database
-  public Lockable                      // Lua garbage collector instruction
+  public SqlFlags                      // Flags for this database
 { /* -- Schema version ----------------------------------------------------- */
   constexpr static const sqlite3_int64 llVersion = 1; // Expected schema ver
   /* -- Variables ---------------------------------------------------------- */
@@ -142,27 +141,10 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   ClkDuration      cdQuery;            // Last query execution time
   /* -- Convert sql error id to string ---------------------------- */ private:
   const StdStringView &SqlResultToString(const int iCode) const
-    { return cParent->elStrings.Get(iCode); }
+    { return ctParent.elStrings.LukArrayGet(iCode); }
   /* -- Convert ADR id to string ------------------------------------------- */
   const StdStringView &SqlADResultToString(const ADResult adrResult) const
-    { return cParent->adrlStrings.Get(adrResult); }
-  /* -- Close the database ------------------------------------------------- */
-  void SqlDoClose()
-  { // Number of retries needed to close the database
-    unsigned uRetries;
-    // Wait until the database can be closed
-    for(uRetries = 0; sqlite3_close(sqlDB) == SQLITE_BUSY; ++uRetries)
-    { // Keep trying to clean up if we can (this shouldn't really happen).
-      SqlFinalise();
-      // Don't whore the CPU usage while waiting for async ops.
-      StdSuspend();
-    } // Database handle no longer valid
-    sqlDB = nullptr;
-    // Say we closed the database
-    cLog->LogExSafe(uRetries > 0 ? LH_WARNING : LH_INFO,
-      "Sql database '$' closed successfully ($ retries).",
-      NameGet(), uRetries);
-  }
+    { return ctParent.adrlStrings.LukArrayGet(adrResult); }
   /* -- Build a new node into the a records list --------------------------- */
   void SqlDoPair(SqlRecordsMap &srmMap, const int iType,
     const char*const cpKey, const void*const vpPtr, const size_t stSize)
@@ -196,9 +178,9 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
         // The database is busy?
         case SQLITE_BUSY:
           // Wait a little and try again if busy until we've retried enough
-          if(++uRetries < cParent->uQueryRetries ||
-             cParent->uQueryRetries == StdMaxUInt)
-            { StdSuspend(cParent->cdRetry); continue; }
+          if(++uRetries < ctParent.uQueryRetries ||
+             ctParent.uQueryRetries == StdMaxUInt)
+            { StdSuspend(ctParent.cdRetry); continue; }
           // Return failure
           [[fallthrough]];
         // Complete and utter failure
@@ -273,7 +255,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       // Only one or two tables (key and/or cvars table)?
       case 1: case 2:
         // Get number of records in the cvars table
-        switch(SqlGetRecordCount(cParent->ssvCVTable))
+        switch(SqlGetRecordCount(ctParent.ssvCVTable))
         { // Error occured? Don't delete the database!
           case StdMaxSizeT: return ADR_ERR_LU_RECORD;
           // Zero records? Delete the database! There is always the
@@ -563,6 +545,65 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       SQLITE_OPEN_SHAREDCACHE, reinterpret_cast<char*>(sqlDBout)));
     return sqlDBout;
   }
+  /* -- Close the database without cleaning anything up -------------------- */
+  void SqlDoDeInit()
+  { // Ignore if no handle to deinit
+    if(SqlIsNotOpened()) return;
+    // Log deinitialisation
+    cLog->LogDebugExSafe("Sql database '$' deinitialising...", NameGet());
+    // Finalise statements and if we found orphans
+    if(const size_t stOrphans = SqlFinalise())
+      cLog->LogWarningExSafe("Sql finalised $ orphan statements.", stOrphans);
+    // Function to close the database
+    auto SqlDoClose = [this]()
+    { // Log that we're closing the database
+      cLog->LogDebugExSafe("Sql database '$' closing...", NameGet());
+      // Number of retries needed to close the database
+      unsigned uRetries;
+      // Wait until the database can be closed
+      for(uRetries = 0; sqlite3_close(sqlDB) == SQLITE_BUSY; ++uRetries)
+      { // Keep trying to clean up if we can (this shouldn't really happen).
+        SqlFinalise();
+        // Don't whore the CPU usage while waiting for async ops.
+        StdSuspend();
+      } // Say we closed the database
+      cLog->LogExSafe(uRetries > 0 ? LH_WARNING : LH_INFO,
+        "Sql database '$' closed with $ retries.",
+        NameGet(), uRetries);
+    }; // Check if database should be deleted, if it should'nt?
+    switch(const ADResult adrResult = SqlCanDatabaseBeDeleted())
+    { // Deletion is ok?
+      case ADR_OK_NO_TABLES:
+      case ADR_OK_NO_RECORDS:
+        // Print the result
+        cLog->LogDebugExSafe("Sql will delete empty database because $ ($).",
+          SqlADResultToString(adrResult), adrResult);
+        // Close the database
+        SqlDoClose();
+        // Try to delete it and log the result
+        if(!DirFileUnlink(NameGet()))
+          cLog->LogWarningExSafe(
+            "Sql empty database file '$' could not be deleted! $",
+            NameGet(), StrFromErrNo());
+        // Delete failure
+        else cLog->LogDebugExSafe("Sql empty database file '$' deleted.",
+          NameGet());
+        // Done
+        break;
+      // Deletion is not ok?
+      default:
+        // Print the result
+        cLog->LogDebugExSafe("Sql won't delete database because $ ($).",
+          SqlADResultToString(adrResult), adrResult);
+        // Sqlite docs recommend us to optimise before closing.
+        SqlPragma("optimize");
+        // Close the database
+        SqlDoClose();
+        // Done
+        break;
+    } // Log deinitialisation
+    cLog->LogDebugExSafe("Sql database '$' deinitialised.", NameGet());
+  }
   /* -- Set a pragma (used only with cvar callbacks) --------------- */ public:
   void SqlPragma(const StdStringView &ssvVar)
   { // Execute without value
@@ -734,7 +775,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     } // Get end query time to get total execution duration
     cdQuery = ivStart.CIDelta();
     // Log result
-    cLog->LogDebugExSafe("- Total: $; Code: $<$>; RTT: $ sec.",
+    cLog->LogDebugExSafe("- Total: $; Code: $<$>; RTT: $.",
       iParam - iStartParam, SqlResultToString(SqlGetError()), SqlGetError(),
       SqlTimeStr());
     // Return error status
@@ -819,7 +860,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     cLog->LogDebugExSafe("Sql executing '$'<$>...",
       strQuery, strQuery.size());
     SqlDoExecute(strQuery, StdForward<VarArgs>(vaArgs)...);
-    cLog->LogDebugExSafe("- Total: $; Code: $<$>; RTT: $ sec.",
+    cLog->LogDebugExSafe("- Total: $; Code: $<$>; RTT: $.",
       stCount, SqlResultToString(SqlGetError()), SqlGetError(), SqlTimeStr());
     // Return error status
     return SqlGetError();
@@ -890,7 +931,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   /* -- Return duration of last query -------------------------------------- */
   double SqlTime() const { return ClockDurationToDouble(cdQuery); }
   /* -- Return formatted query time ---------------------------------------- */
-  StdString SqlTimeStr() const { return TimeToShortDuration(SqlTime()); }
+  StdString SqlTimeStr() const { return durShort.Parse(SqlTime()); }
   /* -- Returns if sql is in a transaction --------------------------------- */
   bool SqlNotActive() const { return sqlite3_get_autocommit(sqlDB) != 0; }
   bool SqlActive() const { return !SqlNotActive(); }
@@ -947,7 +988,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   bool SqlCVarReadKeys()
   { // Read all variable names and if failed?
     if(SqlExecute(StrFormat("SELECT `$` from `$`",
-         cParent->strCVKeyColumn, cParent->ssvCVTable)))
+         ctParent.strCVKeyColumn, ctParent.ssvCVTable)))
     { // Put in log and return nothing loaded
       cLog->LogWarningExSafe(
         "CVars failed to fetch cvar key names because $ ($)!",
@@ -962,8 +1003,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   bool SqlCVarReadAll()
   { // Read all variables and if failed?
     if(SqlExecute(StrFormat("SELECT `$`,`$`,`$` from `$`",
-         cParent->strCVKeyColumn, cParent->strCVFlagsColumn,
-         cParent->strCVValueColumn, cParent->ssvCVTable)))
+         ctParent.strCVKeyColumn, ctParent.strCVFlagsColumn,
+         ctParent.strCVValueColumn, ctParent.ssvCVTable)))
     { // Put in log and return nothing loaded
       cLog->LogWarningExSafe("Sql failed to read CVars table because $ ($)!",
         SqlGetErrorStr(), SqlGetError());
@@ -976,74 +1017,77 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   /* ----------------------------------------------------------------------- */
   CreateTableResult SqlCVarDropTable()
   { // If table exists return that it already exists
-    if(SqlIsTableExist(cParent->ssvCVTable)) return CTR_OK_ALREADY;
+    if(SqlIsTableExist(ctParent.ssvCVTable)) return CTR_OK_ALREADY;
     // Drop the SQL table and if failed?
-    if(SqlDropTable(cParent->ssvCVTable))
+    if(SqlDropTable(ctParent.ssvCVTable))
     { // Write error in console and return failure
       cLog->LogWarningExSafe(
         "Sql failed to destroy CVars table because $ ($)!",
         SqlGetErrorStr(), SqlGetError());
       return CTR_FAIL;
     } // Write success in console and return success
-    cLog->LogDebugSafe("Sql destroyed CVars table successfully.");
+    cLog->LogDebugSafe("Sql destroyed CVars table.");
     return CTR_OK;
   }
   /* ----------------------------------------------------------------------- */
   CreateTableResult SqlCVarCreateTable()
   { // If table already exists then return success already
-    if(SqlIsTableExist(cParent->ssvCVTable)) return CTR_OK_ALREADY;
+    if(SqlIsTableExist(ctParent.ssvCVTable)) return CTR_OK_ALREADY;
     // Create the SQL table for our settings if it does not exist
     if(SqlExecute(StrFormat(
          "CREATE table `$`("           // Table name
          "`$` TEXT UNIQUE NOT NULL,"   // Variable name
          "`$` INTEGER DEFAULT 0,"      // Value flags (crypt,comp,etc.)
          "`$` TEXT)",                  // Value (any type allowed)
-         cParent->ssvCVTable, cParent->strCVKeyColumn,
-         cParent->strCVFlagsColumn, cParent->strCVValueColumn)))
+         ctParent.ssvCVTable, ctParent.strCVKeyColumn,
+         ctParent.strCVFlagsColumn, ctParent.strCVValueColumn)))
     { // Write error in console and return failure
       cLog->LogWarningExSafe("Sql failed to create CVars table because $ ($)!",
         SqlGetErrorStr(), SqlGetError());
       return CTR_FAIL;
     } // Write success in console and return success
-    cLog->LogDebugSafe("Sql created CVars table successfully.");
+    cLog->LogDebugSafe("Sql created CVars table.");
     return CTR_OK;
   }
   /* ----------------------------------------------------------------------- */
   CreateTableResult SqlLuaCacheDropTable()
   { // If table exists return that it already exists
-    if(SqlGetRecordCount(cParent->ssvLCTable) == StdMaxSizeT)
+    if(SqlGetRecordCount(ctParent.ssvLCTable) == StdMaxSizeT)
       return CTR_OK_ALREADY;
     // Drop the SQL table and if failed?
-    if(SqlDropTable(cParent->ssvLCTable))
+    cLog->LogDebugSafe("Sql destroying the cache table...");
+    if(SqlDropTable(ctParent.ssvLCTable))
     { // Write error in console and return failure
       cLog->LogWarningExSafe(
         "Sql failed to destroy cache table because $ ($)!",
         SqlGetErrorStr(), SqlGetError());
       return CTR_FAIL;
     } // Write success in console and return success
-    cLog->LogDebugSafe("Sql destroyed cache table successfully.");
+    cLog->LogDebugSafe("Sql destroyed cache table.");
     return CTR_OK;
   }
   /* ----------------------------------------------------------------------- */
   CreateTableResult SqlLuaCacheCreateTable()
   { // If table already exists then return success already
-    if(SqlIsTableExist(cParent->ssvLCTable)) return CTR_OK_ALREADY;
+    if(SqlIsTableExist(ctParent.ssvLCTable)) return CTR_OK_ALREADY;
     // Create the SQL table for our settings if it does not exist
+    cLog->LogDebugSafe("Sql creating the cache table...");
     if(SqlExecute(StrFormat(
          "CREATE table `$`("              // Table name
            "`$` INTEGER UNIQUE NOT NULL," // Code CRC value
            "`$` INTEGER NOT NULL,"        // Code update timestamp
            "`$` TEXT UNIQUE NOT NULL,"    // Code eference
            "`$` TEXT NOT NULL)",          // Code binary
-         cParent->ssvLCTable, cParent->ssvLCCRCColumn,
-         cParent->ssvLCTimeColumn, cParent->ssvLCRefColumn,
-         cParent->ssvLCCodeColumn)))
+         ctParent.ssvLCTable, ctParent.ssvLCCRCColumn,
+         ctParent.ssvLCTimeColumn, ctParent.ssvLCRefColumn,
+         ctParent.ssvLCCodeColumn)))
     { // Write error in console and return failure
-      cLog->LogWarningExSafe("Sql failed to create cache table because $ ($)!",
+      cLog->LogWarningExSafe(
+        "Sql failed to create the cache table because $ ($)!",
         SqlGetErrorStr(), SqlGetError());
       return CTR_FAIL;
     } // Write success in console and return success
-    cLog->LogDebugSafe("Sql created cache table successfully.");
+    cLog->LogDebugSafe("Sql created the cache table.");
     return CTR_OK;
   }
   /* ----------------------------------------------------------------------- */
@@ -1056,8 +1100,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   { // Try to write the specified cvar and if failed?
     if(SqlExecute(StrFormat(
          "INSERT or REPLACE into `$`(`$`,`$`,`$`) VALUES(?,?,?)",
-         cParent->ssvCVTable, cParent->strCVKeyColumn,
-         cParent->strCVFlagsColumn, cParent->strCVValueColumn),
+         ctParent.ssvCVTable, ctParent.strCVKeyColumn,
+         ctParent.strCVFlagsColumn, ctParent.strCVValueColumn),
          strVar, scvdfcFlags.FlagGet<int>(), cpData, stLength, iType))
     { // Log the warning and return failure
       cLog->LogWarningExSafe(
@@ -1097,57 +1141,21 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     { return SqlCVarPurgeData(strVar.data(), strVar.size()); }
   /* -- DeInit ------------------------------------------------------------- */
   void SqlDeInit()
-  { // Ignore if no handle to deinit
-    if(SqlIsNotOpened()) return;
-    // Log deinitialisation
-    cLog->LogDebugExSafe("Sql database '$' is closing...", NameGet());
-    // Finalise statements and if we found orphans
-    if(const size_t stOrphans = SqlFinalise())
-      cLog->LogWarningExSafe("Sql finalised $ orphan statements.", stOrphans);
-    // Check if database should be deleted, if it should'nt?
-    switch(const ADResult adrResult = SqlCanDatabaseBeDeleted())
-    { // Deletion is ok?
-      case ADR_OK_NO_TABLES:
-      case ADR_OK_NO_RECORDS:
-        // Print the result
-        cLog->LogDebugExSafe("Sql will delete empty database because $ ($).",
-          SqlADResultToString(adrResult), adrResult);
-        // Close the database
-        SqlDoClose();
-        // Try to delete it and log the result
-        if(!DirFileUnlink(NameGet()))
-          cLog->LogWarningExSafe(
-            "Sql empty database file '$' could not be deleted! $",
-            NameGet(), StrFromErrNo());
-        // Delete failure
-        else cLog->LogDebugExSafe("Sql empty database file '$' deleted.",
-          NameGet());
-        // Done
-        break;
-      // Deletion is not ok?
-      default:
-        // Print the result
-        cLog->LogDebugExSafe("Sql won't delete database because $ ($).",
-          SqlADResultToString(adrResult), adrResult);
-        // Sqlite docs recommend us to optimise before closing.
-        SqlPragma("optimize");
-        // Close the database
-        SqlDoClose();
-        // Done
-        break;
-    } // Reset results
+  { // Do close the database
+    SqlDoDeInit();
+    // Database handle no longer valid
+    sqlDB = nullptr;
+    // Reset results
     SqlReset();
-    // Reset database name
-    NameClear();
     // Temporary database boolean
     FlagClear(SF_ISTEMPDB);
   }
   /* -- Load schema version ------------------------------------------------ */
   void SqlLoadSchemaVersion()
   { // If table exists create a new table
-    if(!SqlIsTableExist(cParent->ssvSKeyTable)) goto NewKeyNoDrop;
+    if(!SqlIsTableExist(ctParent.ssvSKeyTable)) goto NewKeyNoDrop;
     // Check record count
-    switch(SqlGetRecordCount(cParent->ssvSKeyTable))
+    switch(SqlGetRecordCount(ctParent.ssvSKeyTable))
     { // Error reading table?
       case StdMaxSizeT:
       { // Log failure and create a new private key
@@ -1159,8 +1167,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       default:
       { // Read schema version key and if failed?
         if(SqlExecute(StrFormat("SELECT `$` from `$` WHERE `$`=?",
-             cParent->ssvSValueColumn, cParent->ssvSKeyTable,
-             cParent->ssvSIndexColumn), cParent->ssvSVersionKey))
+             ctParent.ssvSValueColumn, ctParent.ssvSKeyTable,
+             ctParent.ssvSIndexColumn), ctParent.ssvSVersionKey))
         { // Log failure and create a new private key
           cLog->LogWarningExSafe(
             "Sql failed to read schema version because $ ($<$>)!",
@@ -1207,7 +1215,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     } // Could not read new private key so setup new private key
     NewKey:
     // Try to drop the original private key table
-    if(SqlDropTable(cParent->ssvSKeyTable))
+    if(SqlDropTable(ctParent.ssvSKeyTable))
       cLog->LogWarningExSafe(
         "Sql failed to drop schema table because $ ($<$>)!",
         SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
@@ -1217,8 +1225,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     if(!SqlExecuteAndSuccess(StrFormat(
           "CREATE table `$`(`$` TEXT UNIQUE NOT NULL,"
           "`$` INTEGER NOT NULL)",
-          cParent->ssvSKeyTable, cParent->ssvSIndexColumn,
-          cParent->ssvSValueColumn)))
+          ctParent.ssvSKeyTable, ctParent.ssvSIndexColumn,
+          ctParent.ssvSValueColumn)))
       cLog->LogWarningExSafe(
         "Sql failed to create schema table because $ ($<$>)!",
         SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
@@ -1227,8 +1235,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     // Now try to create the table that holds the private key and if failed?
     if(!SqlExecuteAndSuccess(StrFormat(
           "INSERT or REPLACE into `$`(`$`,`$`) VALUES(?,?)",
-          cParent->ssvSKeyTable, cParent->ssvSIndexColumn,
-          cParent->ssvSValueColumn), cParent->ssvSVersionKey, llVersion))
+          ctParent.ssvSKeyTable, ctParent.ssvSIndexColumn,
+          ctParent.ssvSValueColumn), ctParent.ssvSVersionKey, llVersion))
       cLog->LogWarningExSafe(
         "Sql failed to insert schema version record because $ ($<$>)!",
         SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
@@ -1241,8 +1249,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     if(SqlExecute(StrFormat(
          "CREATE table `$`(`$` INTEGER NOT NULL,"
          "`$` INTEGER NOT NULL)",
-      cParent->ssvPKeyTable, cParent->ssvPIndexColumn,
-      cParent->ssvPValueColumn)))
+      ctParent.ssvPKeyTable, ctParent.ssvPIndexColumn,
+      ctParent.ssvPValueColumn)))
     { // Log failure and return
       cLog->LogWarningExSafe(
         "Sql failed to create key table because $ ($<$>)!",
@@ -1251,8 +1259,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     } // Prepare statement to insert values into sql
     const StdString strInsert{
       StrFormat("INSERT into `$`(`$`,`$`) VALUES(?,?)",
-        cParent->ssvPKeyTable, cParent->ssvPIndexColumn,
-        cParent->ssvPValueColumn) };
+        ctParent.ssvPKeyTable, ctParent.ssvPIndexColumn,
+        ctParent.ssvPValueColumn) };
     // For each key part to write
     for(size_t stIndex = 0; stIndex < cCrypt->pkKey.qkData.size(); ++stIndex)
     { // Get private key value and if failed?
@@ -1276,7 +1284,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   { // Generate a new private key
     cCrypt->CryptResetPrivateKey();
     // Try to drop the original private key table
-    if(SqlDropTable(cParent->ssvPKeyTable))
+    if(SqlDropTable(ctParent.ssvPKeyTable))
       cLog->LogWarningExSafe("Sql failed to drop key table because $ ($<$>)!",
         SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
     // Now create the private key table
@@ -1285,9 +1293,9 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   /* -- Load private key --------------------------------------------------- */
   void SqlLoadPrivateKey()
   { // If table exists create a new table
-    if(!SqlIsTableExist(cParent->ssvPKeyTable)) SqlCreatePrivateKeyNoDrop();
+    if(!SqlIsTableExist(ctParent.ssvPKeyTable)) SqlCreatePrivateKeyNoDrop();
     // Check record count
-    switch(const size_t stCount = SqlGetRecordCount(cParent->ssvPKeyTable))
+    switch(const size_t stCount = SqlGetRecordCount(ctParent.ssvPKeyTable))
     { // Error reading table?
       case StdMaxSizeT:
       { // Log failure and create a new private key
@@ -1307,8 +1315,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       case Crypt::stPkTotalCount:
       { // Read keys and if failed?
         if(SqlExecute(StrFormat("SELECT `$` from `$` ORDER BY `$` ASC",
-          cParent->ssvPValueColumn, cParent->ssvPKeyTable,
-          cParent->ssvPIndexColumn)))
+          ctParent.ssvPValueColumn, ctParent.ssvPKeyTable,
+          ctParent.ssvPIndexColumn)))
         { // Log failure and create a new private key
           cLog->LogWarningExSafe(
             "Sql failed to read key table because $ ($<$>)!",
@@ -1354,7 +1362,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   /* -- Init database called from LuaLib ----------------------------------- */
   void SqlInit(const StdStringView &ssvDb)
   { // Set the name of the database with forced extension name
-    NameSet(StrAppend(ssvDb, "." UDB_EXTENSION));
+    NameSetA(ssvDb, "." UDB_EXTENSION);
     // Error if this file is same as the main database
     if(NameGet() == cSql->NameGet())
       XC("Reopen engine database denied!", "Name", NameGet());
@@ -1385,12 +1393,12 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       return false;
     } // Log initialisation. Set filename using memory db name if empty
     const StdString &strDb =
-      strPrefix.empty() ? cParent->strMemoryDBName : strPrefix;
+      strPrefix.empty() ? ctParent.strMemoryDBName : strPrefix;
     cLog->LogDebugExSafe("Sql initialising core database '$'...", strDb);
     // Update flags from global if they changed
-    FlagReset(cParent->sFlags);
+    FlagReset(ctParent.sFlags);
     // Set temporary database boolean if is a memory database
-    if(strPrefix == cParent->strMemoryDBName) FlagSet(SF_ISTEMPDB);
+    if(strPrefix == ctParent.strMemoryDBName) FlagSet(SF_ISTEMPDB);
     // Open database with a temporary sqlite handle so if the open fails,
     // the old one stays intact. The cast of the sqlDBtemp for the last
     // parameter (VFS) that resolves to 'nullptr' is just to shut CppCheck up
@@ -1412,18 +1420,17 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     return true;
   }
   /* -- Constructor without registration --------------------------- */ public:
-  explicit Sql(bool bLocked = false) : // Default unlocked
+  explicit Sql() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperSql{ cSqls, this },        // Register the object in collector
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
-    SqlFlags{ cParent->sFlags },       // Copy global sql flags
-    Lockable{ bLocked },               // Set locked by LUA flag
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
+    SqlFlags{ ctParent.sFlags },       // Copy global sql flags
     sqlDB(nullptr),                    // No sql database handle yet
     iError(SQLITE_OK)                  // Initialise sqlite and store error
-  /* -- No code ------------------------------------------------------------ */
-  { }
-  /* -- Destructor to de-initialise database if opened --------------------- */
-  DTORHELPER(~Sql, SqlDeInit())
+    /* -- No code ---------------------------------------------------------- */
+    {}
+  /* -- Destructor to close the database if opened ------------------------- */
+  DTORHELPER(~Sql, SqlDoDeInit())
 };/* ----------------------------------------------------------------------- */
 /* -- Set a pragma on or off (used only with cvar callbacks) --------------- */
 static CVarReturn SqlPragmaOnOff(const StdString &strVar, const bool bState)
@@ -1508,7 +1515,7 @@ static void SqlInit()
   const int iCode = sqlite3_initialize();
   if(iCode != SQLITE_OK)
     XC("Failed to initialise SQLite!",
-       "Error", iCode, "Reason", cSqls->elStrings.Get(iCode));
+       "Error", iCode, "Reason", cSqls->elStrings.LukArrayGet(iCode));
 }
 /* -- Heap used ------------------------------------------------------------ */
 static size_t SqlHeapUsed()

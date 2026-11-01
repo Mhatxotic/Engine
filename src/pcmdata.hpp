@@ -62,17 +62,14 @@ class PcmData :                        // Audio data structure
       pbitBits = static_cast<PcmBitType>(pbytBytes * CHAR_BIT); }
   /* ----------------------------------------------------------------------- */
   Memory &PcmDataGetLeft() { return mPcmL; }
-  const Memory &PcmDataGetLeftConst() const { return mPcmL; }
+  const MemConst &PcmDataGetLeft() const { return mPcmL; }
   Memory &PcmDataGetRight() { return mPcmR; }
-  const Memory &PcmDataGetRightConst() const { return mPcmR; }
+  const MemConst &PcmDataGetRight() const { return mPcmR; }
   /* ----------------------------------------------------------------------- */
-  size_t PcmDataGetLeftSize() const
-    { return PcmDataGetLeftConst().MemSize(); }
-  size_t PcmDataGetRightSize() const
-    { return PcmDataGetRightConst().MemSize(); }
+  size_t PcmDataGetLeftSize() const { return PcmDataGetLeft().MemSize(); }
+  size_t PcmDataGetRightSize() const { return PcmDataGetRight().MemSize(); }
   /* -- Returns if initial memory not allocated ---------------------------- */
-  bool PcmDataNotPrepared() const
-    { return PcmDataGetLeftConst().MemIsEmpty(); }
+  bool PcmDataNotPrepared() const { return PcmDataGetLeft().MemIsEmpty(); }
   /* -- Allocate memory and return unmodifiable class for it --------------- */
   MemConst &PcmDataPrepare(const size_t stSize)
     { PcmDataGetLeft().MemResize(stSize); return PcmDataGetLeft(); }
@@ -84,10 +81,10 @@ class PcmData :                        // Audio data structure
   }
   /* -- Macro helper to check and manipulate flags ------------------------- */
 #define FH(n, f) \
-  bool PcmDataIs ## n() const { return FlagIsSet(f); } \
-  bool PcmDataIsNot ## n() const { return !PcmDataIs ## n(); } \
-  void PcmDataSet ## n(bool bState = true) { FlagSetOrClear(f, bState); } \
-  void PcmDataClear ## n() { PcmDataSet ## n(false); }
+  bool PcmDataIs##n() const { return FlagIsSet(f); } \
+  bool PcmDataIsNot##n() const { return !PcmDataIs##n(); } \
+  void PcmDataSet##n(bool bState = true) { FlagSetOrClear(f, bState); } \
+  void PcmDataClear##n() { PcmDataSet##n(false); }
   /* ----------------------------------------------------------------------- */
   FH(BigEndian,           PL_BE)       // Is big-endian encoded?
   FH(Dynamic,             PL_DYNAMIC)  // Is/Set/ClearDynamic

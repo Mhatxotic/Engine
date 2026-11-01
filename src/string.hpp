@@ -11,7 +11,7 @@
 namespace IString {                    // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICommon::P;            using namespace IStd::P;
-using namespace IUtf::P;
+using namespace IStdLib::P;
 /* -- Generic struct for human-readable formatted numbers ------------------ */
 template<typename IntType>
   requires StdIsIntegral<IntType>
@@ -212,8 +212,8 @@ template<typename IntType = int64_t, class StrType>
   requires (StdIsArithmatic<IntType> || StdIsEnum<IntType>) &&
             StdIsStrOrCStr<StrType>
 static IntType StrToNum(StrType &&strStr)
-  { return StdNormaliseString<StrType>(StdForward<StrType>(strStr),
-      [](auto &aStr)->IntType{
+  { return StdNormaliseString(StdForward<StrType>(strStr),
+      [](auto &&aStr)->IntType{
         return PtrToNum<IntType>(aStr.data(),
           static_cast<ssize_t>(aStr.size())); }); }
 /* -- Quickly convert hex string to integer -------------------------------- */
@@ -231,7 +231,7 @@ template<typename IntType>
 template<typename IntType = int64_t, typename StrType>
   requires StdIsArithmatic<IntType> && StdIsString<StrType>
 static IntType StrHexToInt(StrType &&strStr)
-  { return StdNormaliseString<StrType>(StdForward<StrType>(strStr),
+  { return StdNormaliseString(StdForward<StrType>(strStr),
       [](auto &&aStr)->IntType{
         return PtrHexToInt<IntType>(aStr.data(),
           static_cast<ssize_t>(aStr.size())); }); }
@@ -277,7 +277,7 @@ template<typename IntType = int64_t, class StrType>
   requires (StdIsArithmatic<IntType> || StdIsEnum<IntType>) &&
     StdIsStrOrCStr<StrType>
 static bool StrIsInt(StrType &&strStr)
-  { return StdNormaliseString<StrType>(StdForward<StrType>(strStr),
+  { return StdNormaliseString(StdForward<StrType>(strStr),
       [](auto &&aStr)->bool{
         return PtrIsInt<IntType>(aStr.data(),
           static_cast<ssize_t>(aStr.size())); }); }
@@ -1021,7 +1021,7 @@ static StdString &StrCompactRef(StdString &strStr)
 /* -- Compact a c-string removing duplicate spaces ------------------------- */
 static StdString StrCompact(const char*cpStr)
 { // Ignore if empty
-  if(UtfIsCStringNotValid(cpStr)) return {};
+  if(StdIsCStringNotValid(cpStr)) return {};
   // Convert to string, compact it and return it
   StdString strOut{ cpStr };
   StrCompactRef(strOut);

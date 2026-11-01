@@ -375,7 +375,7 @@ class SysCore :
   /* ----------------------------------------------------------------------- */
   bool DebuggerRunning() const { return false; }
   /* -- Get process affinity masks ----------------------------------------- */
-  uint64_t GetAffinity(const bool bS)
+  uint64_t GetAffinity(const bool)
   { // Get the process affinity mask
     cpu_set_t cstMask;
     if(sched_getaffinity(GetPid(), sizeof(cstMask), &cstMask))

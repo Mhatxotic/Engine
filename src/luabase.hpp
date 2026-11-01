@@ -110,6 +110,9 @@ static void LuaBaseRawSet(lua_State*const lS, const int iIndex)
 /* -- Remove item from stack ----------------------------------------------- */
 static void LuaBaseRemove(lua_State*const lS, const int iIndex)
   { lua_remove(lS, iIndex); }
+/* -- Pop items from stack ------------------------------------------------- */
+static void LuaBasePop[[maybe_unused]](lua_State*const lS, const int iCount)
+  { lua_pop(lS, iCount); }
 /* -- Push a part of memory as a string ------------------------------------ */
 template<typename AnyType>
   requires StdIsPointer<AnyType*>
@@ -172,6 +175,9 @@ static void LuaBasePushInt(lua_State*const lS, const IntType itValue)
   { lua_pushinteger(lS, static_cast<lua_Integer>(itValue)); }
 /* -- Throw error ---------------------------------------------------------- */
 static void LuaBaseError(lua_State*const lS) { lua_error(lS); }
+/* -- Rotate stack items --------------------------------------------------- */
+static void LuaBaseRotate(lua_State*const lS, const int iS, const int iA)
+  { lua_rotate(lS, iS, iA); }
 /* -- Copy one value on the stack ------------------------------------------ */
 static void LuaBasePushValue(lua_State*const lS, const int iIndex)
   { lua_pushvalue(lS, iIndex); }

@@ -15,8 +15,8 @@ using namespace IError::P;             using namespace IFileMap::P;
 using namespace ILog::P;               using namespace ILuaBase::P;
 using namespace ILuaUtil::P;           using namespace IMemory::P;
 using namespace ISql::P;               using namespace IStd::P;
-using namespace IString::P;            using namespace Lib::SevenZip;
-using namespace Lib::Sqlite;
+using namespace IString::P;            using namespace L7z;
+using namespace LSql;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Public typedefs ------------------------------------------------------ */
@@ -76,8 +76,6 @@ static Memory LuaCodeCompileFunction(lua_State*const lS, const bool bDebug)
   struct MemData {
     MemoryList     mlBlocks;           // List of memory blocks
     size_t         stTotal;            // Size of all memory blocks
-    MemData(MemoryList &&mlNBlocks, const size_t stNTotal) :
-      mlBlocks{StdMove(mlNBlocks)}, stTotal(stNTotal) {}
     MemData() : stTotal(0) {}
   }; // LuaBaseDump Callback function
   auto PopulateMemoryListCallback = [](lua_State*const,
@@ -218,7 +216,7 @@ static LuaCompResult LuaCodeCompileBuffer(lua_State*const lS,
          "INSERT or REPLACE into `$`(`$`,`$`,`$`,`$`) VALUES(?,?,?,?)",
          cSqls->ssvLCTable, cSqls->ssvLCCRCColumn, cSqls->ssvLCTimeColumn,
          cSqls->ssvLCRefColumn, cSqls->ssvLCCodeColumn),
-       uCRC, cmSys.GetTimeNS<sqlite3_int64>(), ssvRef, mbData))
+       uCRC, cmSys.ClockGetTimeNanoseconds<sqlite3_int64>(), ssvRef, mbData))
     return LCR_RECOMPILE;
   // Show error
   cLog->LogWarningExSafe(

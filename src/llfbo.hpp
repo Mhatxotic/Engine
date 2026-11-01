@@ -37,7 +37,7 @@ struct AgBlend : public AgIntegerLGE<OglBlendEnum>
       AgIntegerLGE{ lS, iArg, OB_Z, OB_S_A_S }{} };
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Fbo:* member functions                                              ## **
+** ## Fbo:* methods                                                       ## **
 ** ######################################################################### **
 ** ========================================================================= */
 // $ Fbo:Activate
@@ -74,12 +74,6 @@ LLFUNC(BlitT, 0,
 /* ------------------------------------------------------------------------- */
 LLFUNC(Destroy, 0, LuaUtilClassDestroy<Fbo>(lS, cFbos))
 /* ========================================================================= */
-// $ Fbo:Destroyed
-// < Destroyed:boolean=If the Fbo class is destroyed
-// ? Returns if the Fbo class is destroyed.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Destroyed, 1, LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cFbos)))
-/* ========================================================================= */
 // $ Fbo:Finish
 // ? Queues the FBO for redrawing after LUA has finished it's tick function.
 // ? You only need to run this once, subsequent calls in the same frame will
@@ -107,6 +101,12 @@ LLFUNC(Flush, 0, AgFbo{lS, 1}().FboFlushSafe())
 /* ------------------------------------------------------------------------- */
 LLFUNC(GetFloatCount, 1, LuaUtilPushVar(lS, AgFbo{lS, 1}().FboGetTrisNow()))
 /* ========================================================================= */
+// $ Fbo:GetHeight
+// < Width:integer=The height of the frame buffer object.
+// ? Returns the height of the framebuffer.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetHeight, 1, LuaUtilPushVar(lS, AgFbo{lS, 1}().DimGetHeight()))
+/* ========================================================================= */
 // $ Fbo:GetId
 // < Id:integer=The id number of the Fbo object.
 // ? Returns the unique id of the Fbo object.
@@ -131,7 +131,7 @@ LLFUNC(GetLFloatCount, 1, LuaUtilPushVar(lS, AgFbo{lS, 1}().FboGetTris()))
 /* ------------------------------------------------------------------------- */
 LLFUNC(GetMatrix, 6,
   const Fbo &fboCref = AgFbo{lS, 1}();
-  const CoordsGLFloat &cglfRef = fboCref.FboGetStageConst();
+  const CoordsGLFloat &cglfRef = fboCref.FboGetStage();
   LuaUtilPushVar(lS, fboCref.DimGetWidth(), fboCref.DimGetHeight(),
     cglfRef.CoordsGetX1(), cglfRef.CoordsGetY1(), cglfRef.CoordsGetX2(),
     cglfRef.CoordsGetY2()))
@@ -141,6 +141,18 @@ LLFUNC(GetMatrix, 6,
 // ? Returns the identifier of the Fbo object.
 /* ------------------------------------------------------------------------- */
 LLFUNC(GetName, 1, LuaUtilPushVar(lS, AgFbo{lS, 1}().NameGet()))
+/* ========================================================================= */
+// $ Fbo:GetWidth
+// < Width:integer=The width of the frame buffer object.
+// ? Returns the width of the framebuffer.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetWidth, 1, LuaUtilPushVar(lS, AgFbo{lS, 1}().DimGetWidth()))
+/* ========================================================================= */
+// $ Fbo:IsDestroyed
+// < Destroyed:boolean=If the Fbo class is destroyed
+// ? Returns if the Fbo class is destroyed.
+/* ------------------------------------------------------------------------- */
+LLFUNC(IsDestroyed, 1, LuaUtilPushVar(lS, LuaUtilIsClassDestroyed(lS, cFbos)))
 /* ========================================================================= */
 // $ Fbo:Reserve
 // > Triangles:integer=How many triangles to reserve in GPU float list
@@ -184,7 +196,7 @@ LLFUNC(SetBlend, 0,
 /* ------------------------------------------------------------------------- */
 LLFUNC(SetClear, 0, AgFbo{lS, 1}().FboSetClear(AgBoolean{lS, 2}))
 /* ========================================================================= */
-// $ Fbo:SetClearColour
+// $ Fbo:SetCCRGBA
 // > Red:number=The red component intensity (0 to 1).
 // > Green:number=The green component intensity (0 to 1).
 // > Blue:number=The blue component intensity (0 to 1).
@@ -194,13 +206,23 @@ LLFUNC(SetClear, 0, AgFbo{lS, 1}().FboSetClear(AgBoolean{lS, 2}))
 // ? See: https://www.opengl.org/sdk/docs/man2/xhtml/glClear.xml.
 // ? See: https://www.opengl.org/sdk/docs/man2/xhtml/glClearColor.xml.
 /* ------------------------------------------------------------------------- */
-LLFUNC(SetClearColour, 0,
+LLFUNC(SetCCRGBA, 0,
   const AgFbo aFbo{lS, 1};
   const AgGLfloat aRed{lS, 2},
                   aGreen{lS, 3},
                   aBlue{lS, 4},
                   aAlpha{lS, 5};
   aFbo().ColourSet(aRed, aGreen, aBlue, aAlpha))
+/* ========================================================================= */
+// $ Fbo:SetCCRGBAI
+// > Colour:integer=The 32-bit integer for the background colour
+// ? An integer version of Fbo:SetClearColour where it accepts a 32-bit integer
+// ? for the entire colour you want to set the Fbo too
+/* ------------------------------------------------------------------------- */
+LLFUNC(SetCCRGBAI, 0,
+  const AgFbo aFbo{lS, 1};
+  const AgGLuint aColour{lS, 2};
+  aFbo().ColourSetInt(aColour))
 /* ========================================================================= */
 // $ Fbo:SetCRGBA
 // > Red:number=The entire FBO texture red colour intensity (0 to 1).
@@ -390,36 +412,27 @@ LLFUNC(SetVX, 0,
 LLFUNC(SetWireframe, 0, AgFbo{lS, 1}().FboSetWireframe(AgBoolean{lS, 2}))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Fbo:* member functions structure                                    ## **
+** ## Fbo:* methods structure                                             ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSMFBEGIN                            // Fbo:* member functions begin
+LLRSMFBEGIN                            // Fbo:* methods begin
   LLRSFUNC(Activate),       LLRSFUNC(Blit),          LLRSFUNC(BlitT),
-  LLRSFUNC(Destroy),        LLRSFUNC(Destroyed),     LLRSFUNC(Finish),
-  LLRSFUNC(Flush),          LLRSFUNC(GetFloatCount), LLRSFUNC(GetId),
-  LLRSFUNC(GetLFloatCount), LLRSFUNC(GetMatrix),     LLRSFUNC(GetName),
-  LLRSFUNC(Reserve),        LLRSFUNC(SetBlend),      LLRSFUNC(SetClear),
-  LLRSFUNC(SetClearColour), LLRSFUNC(SetCRGBA),      LLRSFUNC(SetCX),
+  LLRSFUNC(Destroy),        LLRSFUNC(Finish),        LLRSFUNC(Flush),
+  LLRSFUNC(GetFloatCount),  LLRSFUNC(GetId),         LLRSFUNC(GetLFloatCount),
+  LLRSFUNC(GetHeight),      LLRSFUNC(GetMatrix),     LLRSFUNC(GetName),
+  LLRSFUNC(GetWidth),       LLRSFUNC(IsDestroyed),   LLRSFUNC(Reserve),
+  LLRSFUNC(SetBlend),       LLRSFUNC(SetClear),      LLRSFUNC(SetCCRGBA),
+  LLRSFUNC(SetCCRGBAI),     LLRSFUNC(SetCRGBA),      LLRSFUNC(SetCX),
   LLRSFUNC(SetFilter),      LLRSFUNC(SetMatrix),     LLRSFUNC(SetTCLTRB),
   LLRSFUNC(SetTCLTWH),      LLRSFUNC(SetTCX),        LLRSFUNC(SetVLTRB),
   LLRSFUNC(SetVLTWH),       LLRSFUNC(SetVLTWHA),     LLRSFUNC(SetVX),
   LLRSFUNC(SetWireframe),
-LLRSEND                                // Fbo:* member functions end
+LLRSEND                                // Fbo:* methods end
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Fbo.* namespace functions                                           ## **
+** ## Fbo.* non-member functions                                          ## **
 ** ######################################################################### **
 ** ========================================================================= */
-// $ Fbo.Main
-// < Handle:Fbo=A handle to the main FBO object.
-// ? Returns a handle to the main FBO so you can draw to it. Changing the
-// ? properties of the main FBO may result in undefined behaviour. Note that
-// ? the engine console shares the same FBO so you may want to create a
-// ? separatte FBO to draw to.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Main, 1,
-  LuaUtilClassCreateStaticPtr<Fbo>(lS, cFbos, &cFboCore->FboCoreGetMain()))
-/* ========================================================================= */
 // $ Fbo.Create
 // > Name:string=Reference only user-defined identifier.
 // > Width:integer=Width of the FBO.
@@ -438,19 +451,53 @@ LLFUNC(Create, 1,
                   aCommands{lS, 3, 1, 1000000};
   AcFbo{lS}().FboInit(aName(), aWidth, aHeight, aVertexes, aCommands))
 /* ========================================================================= */
-// $ Fbo.Draw
-// ? When the UI mode is set to 3 which is fully manual mode, you need to call
-// ? this function for every frame that changes. The main screen FBO will be
-// ? flushed and not finished and OpenGL will NOT swap buffers if you do not
-// ? call this function.
+// $ Fbo.GetClasses
+// < GetClasses:integer=Total number of FBO's created.
+// ? Returns the total number of FBO classes currently active.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Draw, 0, cFboCore->FboCoreSetDraw())
+LLFUNC(GetClasses, 1, LuaUtilPushVar(lS, cFbos->CollectorCount()))
+/* ========================================================================= */
+// $ Fbo.GetConHeight
+// > State:number=The console height.
+// ? Sets the console height normal without modifying the cvar. This function
+// ? is in Fbo because it only applies to opengl mode.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetConHeight, 0,
+  cConGfx->ConGfxSetHeight(AgGLfloatLG{lS, 1, 0.0f, 1.0f}))
+/* ========================================================================= */
+// $ Fbo.GetMainSize
+// < Width:number=Current requested matrix width.
+// < Height:number=Current requested matrix height.
+// ? Returns the active matrix size of the main framebuffer. This is the value
+// ? set by cvars 'vid_orwidth', 'vid_orheight' and also modified with the
+// ? 'Fbo.SetMainSize()' function.
+/* ------------------------------------------------------------------------- */
+LLFUNC(GetMainSize, 2,
+  LuaUtilPushVar(lS, cFboCore->FboCoreGetMatrixWidth(),
+                     cFboCore->FboCoreGetMatrixHeight()))
+/* ========================================================================= */
+// $ Fbo.IsConEnabled
+// < State:boolean=The console state.
+// ? Returns true if the console is showing, false if it is not. This function
+// ? is in Fbo because it only applies to opengl mode.
+/* ------------------------------------------------------------------------- */
+LLFUNC(IsConEnabled, 1, LuaUtilPushVar(lS, cConsole->IsVisible()))
 /* ========================================================================= */
 // $ Fbo.IsDrawing
 // < State:boolean=Is the main FBO set to redraw?
 // ? Returns if the main FBO is set to redraw.
 /* ------------------------------------------------------------------------- */
 LLFUNC(IsDrawing, 1, LuaUtilPushVar(lS, cFboCore->FboCoreCanDraw()))
+/* ========================================================================= */
+// $ Fbo.Main
+// < Handle:Fbo=A handle to the main FBO object.
+// ? Returns a handle to the main FBO so you can draw to it. Changing the
+// ? properties of the main FBO may result in undefined behaviour. Note that
+// ? the engine console shares the same FBO so you may want to create a
+// ? separatte FBO to draw to.
+/* ------------------------------------------------------------------------- */
+LLFUNC(Main, 1,
+  LuaUtilClassCreateStaticPtr<Fbo>(lS, cFbos, &cFboCore->FboCoreGetMain()))
 /* ========================================================================= */
 // $ Fbo.OnRedraw
 // > Func:function=The main redraw function to change to
@@ -461,55 +508,32 @@ LLFUNC(IsDrawing, 1, LuaUtilPushVar(lS, cFboCore->FboCoreCanDraw()))
 /* ------------------------------------------------------------------------- */
 LLFUNC(OnRedraw, 0, cLua->LuaSetRef(lS, cFboCore->FboCoreGetRedrawFunc()))
 /* ========================================================================= */
-// $ Fbo.ConSet
+// $ Fbo.SetConLock
+// < State:boolean=The console visibility lock state.
+// ? Lock the visibility of the console on or off. This function is in Fbo
+// ? because it only applies to opengl mode.
+/* ------------------------------------------------------------------------- */
+LLFUNC(SetConLock, 0, cConGfx->ConGfxSetLocked(AgBoolean{lS, 1}))
+/* ========================================================================= */
+// $ Fbo.SetConVisible
 // > State:boolean=The console state.
 // < Success:boolean=Returns if the requested function was successful.
 // ? Shows or hides the console. This does not modify the cvar state. This
 // ? function is in Fbo because it only applies to opengl mode. It also
 // ? overrides the 'con_disabled' setting.
 /* ------------------------------------------------------------------------- */
-LLFUNC(ConSet, 1,
+LLFUNC(SetConVisible, 1,
   LuaUtilPushVar(lS, cConGfx->ConGfxSetVisible(AgBoolean{lS, 1})))
 /* ========================================================================= */
-// $ Fbo.ConHeight
-// > State:number=The console height.
-// ? Sets the console height normal without modifying the cvar. This function
-// ? is in Fbo because it only applies to opengl mode.
+// $ Fbo.SetDraw
+// ? When the UI mode is set to 3 which is fully manual mode, you need to call
+// ? this function for every frame that changes. The main screen FBO will be
+// ? flushed and not finished and OpenGL will NOT swap buffers if you do not
+// ? call this function.
 /* ------------------------------------------------------------------------- */
-LLFUNC(ConHeight, 0, cConGfx->ConGfxSetHeight(AgGLfloatLG{lS, 1, 0.0f, 1.0f}))
+LLFUNC(SetDraw, 0, cFboCore->FboCoreSetDraw())
 /* ========================================================================= */
-// $ Fbo.ConEnabled
-// < State:boolean=The console state.
-// ? Returns true if the console is showing, false if it is not. This function
-// ? is in Fbo because it only applies to opengl mode.
-/* ------------------------------------------------------------------------- */
-LLFUNC(ConEnabled, 1, LuaUtilPushVar(lS, cConsole->IsVisible()))
-/* ========================================================================= */
-// $ Fbo.ConLock
-// < State:boolean=The console visibility lock state.
-// ? Lock the visibility of the console on or off. This function is in Fbo
-// ? because it only applies to opengl mode.
-/* ------------------------------------------------------------------------- */
-LLFUNC(ConLock, 0, cConGfx->ConGfxSetLocked(AgBoolean{lS, 1}))
-/* ========================================================================= */
-// $ Fbo.Count
-// < Count:integer=Total number of FBO's created.
-// ? Returns the total number of FBO classes currently active.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Count, 1, LuaUtilPushVar(lS, cFbos->CollectorCount()))
-/* ========================================================================= */
-// $ Fbo.Matrix
-// < Width:number=Current requested matrix width.
-// < Height:number=Current requested matrix height.
-// ? Returns the active matrix size of the main framebuffer. This is the value
-// ? set by cvars 'vid_orwidth', 'vid_orheight' and also modified with the
-// ? Fbo.Resize() function.
-/* ------------------------------------------------------------------------- */
-LLFUNC(Matrix, 2,
-  LuaUtilPushVar(lS, cFboCore->FboCoreGetMatrixWidth(),
-                     cFboCore->FboCoreGetMatrixHeight()))
-/* ========================================================================= */
-// $ Fbo.Resize
+// $ Fbo.SetMainSize
 // < Width:number=The new width of the main frame buffer
 // < Height:number=The new height of the main frame buffer
 // > Success:boolean=Returns whether the frame buffer changed or not.
@@ -517,24 +541,24 @@ LLFUNC(Matrix, 2,
 // ? which the main frame buffer viewport is re-calculated and reinitialised
 // ? to these dimensions. Note that this modifies the console size as well.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Resize, 1,
+LLFUNC(SetMainSize, 1,
   using namespace IDisplay::P;
-  const AgUIntLG aWidth{lS, 1, 1, cOgl->MaxTexSize() },
-                 aHeight{lS, 2, 1, cOgl->MaxTexSize() };
+  const AgUIntLG aWidth{lS, 1, 1, cOgl->OglMaxTexSize() },
+                 aHeight{lS, 2, 1, cOgl->OglMaxTexSize() };
   LuaUtilPushVar(lS,
     cDisplay->DisplayAlterDefaultMatrix(static_cast<GLfloat>(aWidth()),
       static_cast<GLfloat>(aHeight()))))
 /* ========================================================================= **
 ** ######################################################################### **
-** ## Fbo.* namespace functions structure                                 ## **
+** ## Fbo.* non-member functions structure                                ## **
 ** ######################################################################### **
 ** ========================================================================= */
-LLRSBEGIN                              // Fbo.* namespace functions begin
-  LLRSFUNC(ConEnabled), LLRSFUNC(ConHeight), LLRSFUNC(ConLock),
-  LLRSFUNC(ConSet),     LLRSFUNC(Count),     LLRSFUNC(Create),
-  LLRSFUNC(Draw),       LLRSFUNC(IsDrawing), LLRSFUNC(Main),
-  LLRSFUNC(OnRedraw),   LLRSFUNC(Matrix),    LLRSFUNC(Resize),
-LLRSEND                                // Fbo.* namespace functions end
+LLRSBEGIN                              // Fbo.* non-member functions begin
+  LLRSFUNC(Create),        LLRSFUNC(GetClasses),    LLRSFUNC(GetConHeight),
+  LLRSFUNC(GetMainSize),   LLRSFUNC(IsConEnabled),  LLRSFUNC(IsDrawing),
+  LLRSFUNC(Main),          LLRSFUNC(OnRedraw),      LLRSFUNC(SetConLock),
+  LLRSFUNC(SetConVisible), LLRSFUNC(SetDraw),       LLRSFUNC(SetMainSize),
+LLRSEND                                // Fbo.* non-member functions end
 /* ========================================================================= **
 ** ######################################################################### **
 ** ## Fbo.* namespace constants                                           ## **

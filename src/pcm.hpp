@@ -13,10 +13,10 @@ namespace IPcm {                       // Start of private module namespace
 using namespace IAsset::P;             using namespace IASync::P;
 using namespace ICollector::P;         using namespace ICommon::P;
 using namespace IError::P;             using namespace IEvtMain::P;
-using namespace IFileMap::P;           using namespace ILockable::P;
+using namespace IFileMap::P;           using namespace IGCHelper::P;
 using namespace ILog::P;               using namespace ILuaIdent::P;
 using namespace ILuaLib::P;            using namespace ILuaUtil::P;
-using namespace IMemory::P;            using namespace IName::P ;
+using namespace IMemory::P;            using namespace IName::P;
 using namespace IPcmData::P;           using namespace IPcmDef::P;
 using namespace IPcmLib::P;            using namespace ISerial::P;
 using namespace IStd::P;               using namespace IString::P;
@@ -26,14 +26,13 @@ namespace P {                          // Start of public module namespace
 CTOR_BEGIN_ASYNC_DUO(Pcms, Pcm, CLHelperUnsafe, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
   public AsyncLoaderPcm,               // For loading Pcm's off main-thread
-  public Lockable,                     // Lua garbage collector instruction
   public PcmData                       // Pcm data
 { /* -- Split a stereo waveform into two seperate channels ----------------- */
   size_t PcmSplit()
   { // If pcm data only is single channel, we don't need to split channels.
     if(PcmDataGetChannels() == 1) return PcmDataGetLeftSize();
     // If the right channel was already filled then we don't need to do it
-    if(PcmDataGetRightConst().MemIsEmpty())
+    if(PcmDataGetRight().MemIsEmpty())
     { // Move pcm file data to a temporary array
       const Memory mTemp{ StdMove(PcmDataGetLeft()) };
       // Initialise buffers, half the size since we're only splitting
@@ -65,9 +64,9 @@ CTOR_BEGIN_ASYNC_DUO(Pcms, Pcm, CLHelperUnsafe, ICHelperUnsafe),
   { // Get half of the specified integer type and do the transformation
     constexpr const UIntType utHalf =
       UIntType(1) << (StdLimits<UIntType>::digits - 1);
-    StdTransform(par_unseq, PcmDataGetLeftConst().MemPtr<IntType>(),
-      PcmDataGetLeftConst().MemPtrEnd<IntType>(),
-      PcmDataGetLeftConst().MemPtr<UIntType>(),
+    StdTransform(par_unseq, PcmDataGetLeft().MemPtr<IntType>(),
+      PcmDataGetLeft().MemPtrEnd<IntType>(),
+      PcmDataGetLeft().MemPtr<UIntType>(),
       [](const auto aSample)->UIntType {
         return static_cast<UIntType>(aSample) + utHalf; });
   }
@@ -171,19 +170,21 @@ CTOR_BEGIN_ASYNC_DUO(Pcms, Pcm, CLHelperUnsafe, ICHelperUnsafe),
           cCommon->CommonBlankStr());
   }
   /* -- Load sample from memory ------------------------------------ */ public:
-  void AsyncReady(FileMap &fmData)
+  bool AsyncReady(FileMap &fmData)
   { // Force load a certain type of audio (for speed?) but in Async mode,
     // force detection doesn't really matter as much, but overall, still
     // needed if speed is absolutely neccesary.
-    if     (FlagIsSet(PL_FCE_WAV)) PcmLoadFile(PFMT_WAV, fmData, *this);
-    else if(FlagIsSet(PL_FCE_CAF)) PcmLoadFile(PFMT_CAF, fmData, *this);
-    else if(FlagIsSet(PL_FCE_OGG)) PcmLoadFile(PFMT_OGG, fmData, *this);
+    if     (FlagIsSet(PL_FCE_WAV)) PcmLibLoadFile(PFMT_WAV, fmData, *this);
+    else if(FlagIsSet(PL_FCE_CAF)) PcmLibLoadFile(PFMT_CAF, fmData, *this);
+    else if(FlagIsSet(PL_FCE_OGG)) PcmLibLoadFile(PFMT_OGG, fmData, *this);
     // Auto detection of pcm audio
-    else PcmLoadFile(fmData, *this);
+    else PcmLibLoadFile(fmData, *this);
     // Apply filters if image has no special circumstances
     PcmApplyFilters();
     // Split into two channels if audio in stereo
     PcmSplitAndSetAlloc();
+    // The 'Memory' class data was moved so we can free the memory
+    return true;
   }
   /* -- Reload data -------------------------------------------------------- */
   void PcmReloadData()
@@ -191,58 +192,68 @@ CTOR_BEGIN_ASYNC_DUO(Pcms, Pcm, CLHelperUnsafe, ICHelperUnsafe),
     FileMap fmData{ AssetExtract(NameGet()) };
     // Reset memory usage to zero
     PcmDataSetAlloc(0);
+    // Clear active PCM post-processing flags
+    FlagClear(PL_ACTIVE);
     // Run codecs and filters on it
     AsyncReady(fmData);
   }
   /* -- Init from array ---------------------------------------------------- */
-  void PcmInitArray(const StdStringView &ssvName, Memory &mSrc,
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  void PcmInitArray(StrType &&strName, Memory &mSrc,
     const PcmFlagsConst &pfcFlags)
   { // Is dynamic because it was not loaded from disk
     PcmDataSetDynamic();
     // Set the loading flags
     FlagSet(pfcFlags);
     // Load the array normally
-    SyncInitArray(ssvName, mSrc);
+    SyncInitArray(StdForward<StrType>(strName), "pcmarray", mSrc);
   }
   /* -- Load pcm from memory asynchronously -------------------------------- */
-  void PcmInitAsyncArray(lua_State*const lS, const StdStringView &ssvFile,
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  void PcmInitAsyncArray(lua_State*const lS, StrType &&strFile,
     Asset &aCref, const PcmFlagsConst &pfcFlags)
   { // Is dynamic because it was not loaded from disk
     PcmDataSetDynamic();
     // Set user loading flags
     FlagSet(pfcFlags);
     // Load sample from memory asynchronously
-    AsyncInitArray(lS, ssvFile, "pcmarray", aCref);
+    AsyncInitArray(lS, StdForward<StrType>(strFile), "pcmarray", aCref);
   }
   /* -- Load pcm from file asynchronously ---------------------------------- */
-  void PcmInitAsyncFile(lua_State*const lS, const StdStringView &ssvFile,
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  void PcmInitAsyncFile(lua_State*const lS, StrType &&strFile,
     const PcmFlagsConst &pfcFlags)
   { // Set user loading flags
     FlagSet(pfcFlags);
     // Load sample from file asynchronously
-    AsyncInitFile(lS, ssvFile, "pcmfile");
+    AsyncInitFile(lS, StdForward<StrType>(strFile), "pcmfile");
   }
   /* -- Init from file ----------------------------------------------------- */
-  void PcmInitFile(const StdStringView &ssvFile,
-    const PcmFlagsConst &pfcFlags)
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  void PcmInitFile(StrType &&strFile, const PcmFlagsConst &pfcFlags)
   { // Set the loading flags
     FlagSet(pfcFlags);
     // Load the file normally
-    SyncInitFileSafe(ssvFile);
+    SyncInitFileSafe(StdForward<StrType>(strFile), "pcmfile");
   }
   /* -- Load audio file from raw memory ------------------------------------ */
-  void PcmInitRaw(const StdStringView &ssvName, Memory &mSrc,
-    const unsigned uNRate, const PcmChannelType pctNChannels,
-    const PcmBitType pbtNBits)
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  void PcmInitRaw(StrType &&strName, Memory &mSrc, const unsigned uNRate,
+    const PcmChannelType pctNChannels, const PcmBitType pbtNBits)
   { // Calculate actual memory size required for raw data
     const size_t stExpected = uNRate * pctNChannels * pbtNBits;
     if(mSrc.MemSize() != stExpected)
       XC("Expected size versus actual size mismatch!",
-        "Name",     ssvName,      "Rate",   uNRate,
+        "Name",     strName,      "Rate",   uNRate,
         "Channels", pctNChannels, "Bits",   pbtNBits,
         "Expected", stExpected,   "Actual", mSrc.MemSize());
     // Set members
-    NameSet(ssvName);
+    NameSet(StdForward<StrType>(strName));
     PcmDataSetDynamic();
     PcmDataGetLeft().MemSwap(mSrc);
     PcmDataSetRate(uNRate);
@@ -264,7 +275,7 @@ CTOR_BEGIN_ASYNC_DUO(Pcms, Pcm, CLHelperUnsafe, ICHelperUnsafe),
   Pcm() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperPcm{ cPcms },              // Initially unregistered
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     AsyncLoaderPcm{ this, EMC_MP_PCM } // Setup async loader with this class
     /* -- No code ---------------------------------------------------------- */
     {}

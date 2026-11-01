@@ -9,28 +9,29 @@
 /* ------------------------------------------------------------------------- */
 namespace IAudio {                     // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
-using namespace IClock::P;             using namespace ICVar::P;
-using namespace ICVarDef::P;           using namespace ICVarLib::P;
-using namespace IError::P;             using namespace IEvtMain::P;
+using namespace IClock::P;             using namespace ICVarDef::P;
+using namespace IDuration::P;          using namespace IError::P;
+using namespace IEvtMain::P;           using namespace IGCHelper::P;
 using namespace IHelper::P;            using namespace ILog::P;
 using namespace ILuaFunc::P;           using namespace IMixer::P;
 using namespace IOal::P;               using namespace ISample::P;
 using namespace ISource::P;            using namespace IStd::P;
 using namespace IStream::P;            using namespace IString::P;
 using namespace ISysUtil::P;           using namespace IThread::P;
-using namespace ITime::P;              using namespace IVideo::P;
-using namespace Lib::OpenAL::Types;
+using namespace IVideo::P;             using namespace LOal::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
-/* ========================================================================= */
+/* -- Class prototype and global ------------------------------------------- */
 class Audio;                           // Class prototype
 static Audio *cAudio = nullptr;        // Pointer to global class
-class Audio :                          // Audio manager class
+/* -- Class body ----------------------------------------------------------- */
+class Audio :                          // Members initially private
   /* -- Base classes ------------------------------------------------------- */
-  private InitHelper,                  // Initialisation helper class
-  private EvtMainRegAuto               // Frequently used events
+  GCHelper<Audio>,                     // Global pointer helper
+  InitHelper,                          // Initialisation helper class
+  EvtMainRegAuto                       // Frequently used events
 { /* -- Monitoring thread timers ------------------------------------------- */
-  Thread           tAudThread;         // Audio monitoring thread
+  Thread           tThread;            // Audio thread class
   ClkTimePoint     ctpNextCheck;       // Next check for hardware changes
   AtomicClkDuration acdCheckRate,      // Check rate
                    acdThreadDelay;     // Thread sleep time
@@ -50,7 +51,7 @@ class Audio :                          // Audio manager class
   { // Clear and re-enumerate capture devices
     svCTDevices.clear();
     AudioEnumCaptureDevices();
-    // Send Lua event with isplaybackdevice set to true
+    // Send Lua event with isplaybackdevice set to false
     lfOnUpdate.LuaFuncDispatch(false);
   }
   /* -- Init thread -------------------------------------------------------- */
@@ -59,32 +60,32 @@ class Audio :                          // Audio manager class
     cLog->LogDebugSafe("Audio monitoring thread initialising...");
     // Reset the check time and start the minimal thread
     AudioResetCheckTime();
-    tAudThread.ThreadInit(cOal->FlagIsSet(AFL_HAVESEPBDDC) ?
+    tThread.ThreadInit(cOal->FlagIsSet(AFL_HAVESEPBDDC) ?
       ctfThSysEvts : ctfThNoSysEvts, this);
     // Log completion of thread startup
     cLog->LogDebugExSafe("Audio monitoring thread initialised (D:$;C:$)!",
-      TimeToShortDuration(ClockDurationToDouble(acdThreadDelay)),
-      TimeToShortDuration(ClockDurationToDouble(acdCheckRate)));
+      durShort.Parse(ClockDurationToDouble(acdThreadDelay)),
+      durShort.Parse(ClockDurationToDouble(acdCheckRate)));
   }
   /* -- DeInit thread ------------------------------------------------------ */
   void AudioDeInitThread()
-  { // Stop and de-init the thread and log progress
-    cLog->LogDebugSafe("Audio monitoring thread de-initialising...");
-    tAudThread.ThreadDeInit();
+  { // Stop and deinit the thread and log progress
+    cLog->LogDebugSafe("Audio monitoring thread deinitialising...");
+    tThread.ThreadDeInit();
     ctpNextCheck = std::chrono::high_resolution_clock::time_point::max();
-    cLog->LogDebugSafe("Audio monitoring thread de-initialised.");
+    cLog->LogDebugSafe("Audio monitoring thread deinitialised.");
   }
   /* -- Reset timer interval ----------------------------------------------- */
   void AudioResetCheckTime()
-    { ctpNextCheck = cmHiRes.GetTime() + acdCheckRate.load(); }
+    { ctpNextCheck = cmHiRes.ClockGetTime() + acdCheckRate.load(); }
   /* -- ReInit requested --------------------------------------------------- */
   void AudioDoReInit() try
-  { // Log re-initialisation
+  { // Log reinitialisation
     cLog->LogDebugSafe("Audio class reinitialising...");
     // De-initialise audio thread
     cAudio->AudioDeInitThread();
     // Unload all buffers for streams and samples and destroy all sources
-    VideoDeInit();
+    VideoDeInitAudio();
     StreamDeInit();
     SourceDeInit();
     SampleDeInit();
@@ -100,13 +101,13 @@ class Audio :                          // Audio manager class
     SampleReInit();
     SourceReInit();
     StreamReInit();
-    VideoReInit();
+    VideoReInitAudio();
     // Init monitoring thread
     AudioInitThread();
     // Remove reinitialisation flag
     cOal->FlagClear(AFL_REINIT);
     // Log status
-    cLog->LogInfoSafe("Audio class reinitialised successfully.");
+    cLog->LogInfoSafe("Audio class reinitialised.");
     // Send lua event with the device type not set
     lfOnUpdate.LuaFuncDispatch();
   } // Exception occured
@@ -118,9 +119,9 @@ class Audio :                          // Audio manager class
   /* -- ReInit requested --------------------------------------------------- */
   void AudioOnReInit(const EvtMainEvent&) { AudioDoReInit(); }
   /* -- Thread main function with system events support -------------------- */
-  ThreadStatus AudioThreadMainSysEvents(Thread &) try
+  ThreadFlagsType AudioThreadMainSysEvents(Thread &) try
   { // Loop forever until thread exit signalled.
-    while(tAudThread.ThreadShouldNotExit())
+    while(tThread.ThreadShouldNotExit())
     { // Manage stream classes
       StreamManage();
       // Suspend thread for the user requested time
@@ -137,13 +138,14 @@ class Audio :                          // Audio manager class
   /* -- Verification of context -------------------------------------------- */
   bool AudioVerify()
   { // Ignore if next check time not met
-    if(cmHiRes.GetTime() < ctpNextCheck) return true;
+    if(cmHiRes.ClockGetTime() < ctpNextCheck) return true;
     // Number of discrepancies found. If there is no such device in the current
     // device list, or the current device item does not equal to the newly
     // detected item, then that is a discrepancy.
     size_t stDiscrepancies = 0;
     // Grab list of playback devices and if we found them?
-    if(const char *cpList = cOal->GetNCString(cOal->GetQueryMethod()))
+    if(const char *cpList =
+      cOal->OalGetNullContextString(cOal->OalGetQueryMethod()))
     { // Number of new items detected
       size_t stIndex = 0;
       // For each playback device, is the first character valid?
@@ -189,7 +191,7 @@ class Audio :                          // Audio manager class
       cLog->LogWarningExSafe(
         "Audio thread restarting on $ device discrepancies!", stDiscrepancies);
       // Send event to reset audio
-      cEvtMain->Add(EMC_AUD_REINIT);
+      cEvtMain->EvtCoreAdd(EMC_AUD_REINIT);
       // Terminate this thread
       return false;
     } // Check again in a few seconds
@@ -198,10 +200,10 @@ class Audio :                          // Audio manager class
     return true;
   }
   /* -- Thread main function with no system events support ----------------- */
-  ThreadStatus AudioThreadMainNoSysEvents(Thread &) try
+  ThreadFlagsType AudioThreadMainNoSysEvents(Thread &) try
   { // Enumerate...
     for(AudioResetCheckTime();             // Reset device list check time
-        tAudThread.ThreadShouldNotExit();  // Enum until thread exit signalled
+        tThread.ThreadShouldNotExit();     // Enum until thread exit signalled
         StdSuspend(acdThreadDelay.load())) // Suspend thread pecified time
     { // Manage all streams audio.
       StreamManage();
@@ -210,16 +212,15 @@ class Audio :                          // Audio manager class
       if(AudioVerify()) continue;
       // Put in infinite loop and wait for the reinit function to request
       // termination of this thread
-      while(tAudThread.ThreadShouldNotExit()) StdSuspend(cdDiscWait);
+      while(tThread.ThreadShouldNotExit()) StdSuspend(cdDiscWait);
       // Thread terminate request recieved, now break the loop.
       break;
     } // Terminate thread
     return TS_OK;
   } // exception occured in this thread
   catch(const StdException &eReason)
-  { // Report error
+  { // Report error and restart the thread
     cLog->LogErrorExSafe("(AUDIO NSE THREAD EXCEPTION) $", eReason);
-    // Restart the thread
     return TS_RETRY;
   }
   /* -- Event function (switch to this call) ------------------------------- */
@@ -240,12 +241,14 @@ class Audio :                          // Audio manager class
     { // It was a playback device?
       case ALC_PLAYBACK_DEVICE_SOFT:
         // Send playback devices updated event and break
-        cEvtMain->Add(EMC_AUD_PDUPDATED, reinterpret_cast<void*>(alcNDevice));
+        cEvtMain->EvtCoreAdd(EMC_AUD_PDUPDATED,
+          reinterpret_cast<void*>(alcNDevice));
         break;
       // It was a capture device?
       case ALC_CAPTURE_DEVICE_SOFT:
         // Send capture devices updated event and break
-        cEvtMain->Add(EMC_AUD_CDUPDATED, reinterpret_cast<void*>(alcNDevice));
+        cEvtMain->EvtCoreAdd(EMC_AUD_CDUPDATED,
+          reinterpret_cast<void*>(alcNDevice));
         break;
       // Unknown device?
       default: break;
@@ -256,7 +259,7 @@ class Audio :                          // Audio manager class
   /* -- Init context ------------------------------------------------------- */
   void AudioInitContext()
   { // Log that we are initialising
-    cLog->LogDebugSafe("Audio subsystem initialising...");
+    cLog->LogDebugSafe("Audio context initialising...");
     // Enumerate devices
     AudioEnumPlaybackDevices();
     AudioEnumCaptureDevices();
@@ -273,52 +276,41 @@ class Audio :                          // Audio manager class
         stDevice = 0;
       } // Set device
       strDevice = AudioGetPbkDeviceById(stDevice);
-    } // Get pointer to device name
-    const char*const cpDevice = strDevice.empty() ? nullptr : strDevice.data();
-    // Say device being used
-    cLog->LogDebugExSafe("Audio trying to initialise playback device '$'...",
-      cpDevice ? cpDevice : "<Default>");
-    // Open the device
-    ALC(cOal->InitDevice(cpDevice), "Failed to open al playback device!",
-      "Name", strDevice, "Index", stDevice);
-    // Reopen the device to set requested HRTF state and log the result
-    ALCL(cOal->InitHRTFOverride(), "Audio failed to reset HTRF function to $!",
-      StrFromBoolTF(cOal->FlagIsSet(AFL_HRTFREQ)));
-    // Create the context
-    ALC(cOal->InitContext(), "Failed to create al context!",
-      "Name", strDevice, "Index", stDevice);
-    // Have the context
-    cOal->Init();
+    } // Initialise the audio device and context
+    cOal->OalInit(strDevice.empty() ? nullptr : strDevice.data());
     // Allocate sources data and log error if invalid
     if(!SourceAlloc(cSources->stSources))
       cLog->LogWarningExSafe(
         "Source failed to preallocate $ sources ($ maximum)!",
-        cSources->stSources, cOal->GetMaxMonoSources());
+        cSources->stSources, cOal->OalGetMaxMonoSources());
     // Set parameters and check for errors
     AudioSetDistanceModel(AL_NONE);
     AudioSetPosition(0.0f, 0.0f, 0.0f);
     AudioSetVelocity(0.0f, 0.0f, 0.0f);
     AudioSetOrientation(0.0f, 0.0f, 1.0f, 0.0f, -1.0f, 0.0f);
+    // Log that we are initialised
+    cLog->LogDebugSafe("Audio context initialised.");
   }
   /* -- De-initialise the context ------------------------------------------ */
   void AudioDeInitContext()
-  { // De-initialise the context and re-init members
-    cOal->DeInit();
+  { // De-initialise the context and reinit members
+    cOal->OalDeInit();
     svPBDevices.clear();
     svCTDevices.clear();
   }
   /* -- Enumerate devices generic ------------------------------------------ */
   template<class ListType> requires StdHasDataSize<ListType>
-    void AudioEnumDevices(const StdStringView &svType, const ALenum eQueryType,
-      ListType &ltDevices)
+    void AudioEnumDevices(const StdStringView &ssvType,
+      const ALenum eQueryType, ListType &ltDevices)
   { // Log enumerations
-    cLog->LogDebugExSafe("Audio enumerating $ devices...", svType);
+    cLog->LogDebugExSafe("Audio enumerating $ devices...", ssvType);
     // For some reason, this call is sometimes failing, probably because
     // another process is enumerating the list, so we'll do a retry loop.
     // Try to grab list of playback devices three times before failing.
     for(size_t stIndex = 0; stIndex < 3; ++stIndex, StdSuspend())
     { // Get list of devices and break if succeeded
-      if(const char *cpList = cOal->GetNCString<const char*const>(eQueryType))
+      if(const char *cpList =
+        cOal->OalGetNullContextString<const char*const>(eQueryType))
       { // Parse the first item and if it is not empty?
         Next: const StdStringView &ssvRef = cpList;
         if(!ssvRef.empty())
@@ -334,35 +326,35 @@ class Audio :                          // Audio manager class
         ltDevices.shrink_to_fit();
         // Log enumerations and return
         return cLog->LogDebugExSafe("Audio found $ $ devices.",
-          ltDevices.size(), svType);
+          ltDevices.size(), ssvType);
       } // Report that the attempt failed
       cLog->LogWarningExSafe(
         "Audio attempt $ failed on $ device enumeration, retrying...",
-        stIndex + 1, svType);
+        stIndex + 1, ssvType);
     } // Problems, problems
-    cLog->LogWarningExSafe("Audio failed to access $ devices list.", svType);
+    cLog->LogWarningExSafe("Audio failed to access $ devices list.", ssvType);
   }
   /* -- Enumerate capture devices ------------------------------------------ */
   void AudioEnumCaptureDevices()
     { AudioEnumDevices("capture", ALC_CAPTURE_DEVICE_SPECIFIER, svCTDevices); }
   /* -- Enumerate playback devices ----------------------------------------- */
   void AudioEnumPlaybackDevices()
-    { cOal->DetectEnumerationMethod();
-      AudioEnumDevices("playback", cOal->GetQueryMethod(), svPBDevices); }
+    { cOal->OalDetectEnumerationMethod();
+      AudioEnumDevices("playback", cOal->OalGetQueryMethod(), svPBDevices); }
   /* -- Set distance model ------------------------------------------------- */
   void AudioSetDistanceModel(const ALenum eModel) const
-    { AL(cOal->SetDistanceModel(eModel),
+    { AL(cOal->OalSetDistanceModel(eModel),
         "Failed to set audio distance model!", "Model", eModel); }
   /* -- Set listener position ---------------------------------------------- */
   void AudioSetPosition(const ALfloat alfX, const ALfloat alfY,
     const ALfloat alfZ) const
-  { AL(cOal->SetListenerPosition(alfX, alfY, alfZ),
+  { AL(cOal->OalSetListenerPosition(alfX, alfY, alfZ),
       "Failed to set audio listener position!",
       "X", alfX, "Y", alfY, "Z", alfZ); }
   /* -- Set listener velocity ---------------------------------------------- */
   void AudioSetVelocity(const ALfloat alfX, const ALfloat alfY,
     const ALfloat alfZ) const
-  { AL(cOal->SetListenerVelocity(alfX, alfY, alfZ),
+  { AL(cOal->OalSetListenerVelocity(alfX, alfY, alfZ),
       "Failed to set audio velocity!",
       "X", alfX, "Y", alfY, "Z", alfZ); }
   /* -- Set listener orientation ------------------------------------------- */
@@ -372,19 +364,17 @@ class Audio :                          // Audio manager class
   { // Build orientation array and commit it
     const StdArray<const ALfloat, 6>
       aOr{ alfX1, alfY1, alfZ1, alfX2, alfY2, alfZ2 };
-    AL(cOal->SetListenerVectors(AL_ORIENTATION, aOr.data()),
+    AL(cOal->OalSetListenerVectors(AL_ORIENTATION, aOr.data()),
       "Failed to set audio orientation!",
       "X1", alfX1, "Y1", alfY1, "Z1", alfZ1,
       "X2", alfX2, "Y2", alfY2, "Z2", alfZ2);
   }
   /* -- Get current playback device ---------------------------------------- */
   const StdString AudioGetPbkDeviceById(const size_t stId) const
-  { // bail if value out of range
-    if(stId >= AudioGetNumPbkDevices())
-      XC("Specified audio playback device id out of range!",
-        "Index", stId, "Count", AudioGetNumPbkDevices());
-    // Return device
-    return svPBDevices[stId];
+  { // Return device name if in range else report error
+    if(stId < AudioGetNumPbkDevices()) return svPBDevices[stId];
+    XC("Specified audio playback device id out of range!",
+      "Index", stId, "Count", AudioGetNumPbkDevices());
   }
   /* -- Return devices ----------------------------------------------------- */
   const StrVector &AudioGetPbkDevices() const { return svPBDevices; }
@@ -393,12 +383,10 @@ class Audio :                          // Audio manager class
   size_t AudioGetNumPbkDevices() const { return svPBDevices.size(); }
   /* -- Get device information --------------------------------------------- */
   StdString AudioGetCapDevice(const size_t stId) const
-  { // bail if value out of range
-    if(stId >= AudioGetNumCapDevices())
-      XC("Specified audio capture device id out of range!",
-        "Index", stId, "Count", AudioGetNumCapDevices());
-    // Return device
-    return svCTDevices[stId];
+  { // Return device name if in range else report error
+    if(stId < AudioGetNumCapDevices()) return svCTDevices[stId];
+    XC("Specified audio capture device id out of range!",
+      "Index", stId, "Count", AudioGetNumCapDevices());
   }
   /* -- Get device information --------------------------------------------- */
   size_t AudioGetNumCapDevices() const { return svCTDevices.size(); }
@@ -409,7 +397,7 @@ class Audio :                          // Audio manager class
     // Set the signal to reinit (it will get unset when reinitialised)
     cOal->FlagSet(AFL_REINIT);
     // Send event to reinitialise audio
-    cEvtMain->Add(EMC_AUD_REINIT);
+    cEvtMain->EvtCoreAdd(EMC_AUD_REINIT);
     // Event sent
     return true;
   }
@@ -417,7 +405,7 @@ class Audio :                          // Audio manager class
   static void AudioStopAll() { VideoStop(); StreamStop(); SampleStop(); }
   /* -- Init --------------------------------------------------------------- */
   void AudioDeInit()
-  { // Ignore if class already de-initialised
+  { // Ignore if class already deinitialised
     if(IHNotDeInitialise()) return;
     // Log subsystem
     cLog->LogDebugSafe("Audio class shutting down...");
@@ -440,37 +428,38 @@ class Audio :                          // Audio manager class
   { // Class initialised
     IHInitialise();
     // Log subsystem
-    cLog->LogDebugSafe("Audio class starting up...");
+    cLog->LogDebugSafe("Audio class initialising...");
     // Init context and thread
     AudioInitContext();
     // Enable the audio device change event
-    ALC(cOal->SetEventCallback(
+    ALC(cOal->OalSetEventCallback(
       reinterpret_cast<ALCEVENTPROCTYPESOFT>(AudioOnEvent), this),
       "Failed to set system event callback!");
     // Start the monitoring thread
     AudioInitThread();
     // Log status
-    cLog->LogDebugSafe("Audio class started successfully.");
+    cLog->LogDebugSafe("Audio class initialised.");
   }
   /* -- Default constructor ------------------------------------- */ protected:
   Audio() :
     /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cAudio },         // Initialise global pointer
     InitHelper{ __FUNCTION__ },        // Initialise class name
     EvtMainRegAuto{ cEvtMain, {        // Initialise audio events
       { EMC_AUD_REINIT,    bind(&Audio::AudioOnReInit,           this, _1) },
       { EMC_AUD_PDUPDATED, bind(&Audio::AudioOnPbkDeviceUpdated, this, _1) },
       { EMC_AUD_CDUPDATED, bind(&Audio::AudioOnCapDeviceUpdated, this, _1) }
     } },
-    tAudThread{ "audio", STP_AUDIO },  // Initialise thread priority level
+    tThread{ "audio", STP_AUDIO },     // Initialise thread priority level
     cdDiscWait{ cd100MS },             // Initialise discrepency sleep time
     ctfThSysEvts{ bind(&Audio::AudioThreadMainSysEvents, this, _1) },
     ctfThNoSysEvts{ bind(&Audio::AudioThreadMainNoSysEvents, this, _1) },
     stDevice(StdNPos),                 // Chosen interface ID initialised later
     svPBDevices{ 10 },                 // Reserve 10 playback devices
     svCTDevices{ 10 },                 // Reserve 10 capture devices
-    lfOnUpdate{ "OnUpdate" }           // On update event
-    /* -- Set global pointer to static class ------------------------------- */
-    { cAudio = this; }
+    lfOnUpdate{ "OnAudUpdate" }        // On update event
+    /* -- No code ---------------------------------------------------------- */
+    {}
   /* -- Destructor --------------------------------------------------------- */
   DTORHELPER(~Audio, AudioDeInit())
   /* --------------------------------------------------------------- */ public:

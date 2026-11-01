@@ -9,17 +9,21 @@
 namespace IShaders {                   // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICommon::P;            using namespace ICVarDef::P;
-using namespace IFboCmd::P;            using namespace ILog::P;
-using namespace IOgl::P;               using namespace IShader::P;
-using namespace IShaderDef::P;         using namespace IStd::P;
-using namespace IString::P;            using namespace Lib::GlFW::Types;
+using namespace IFboCmd::P;            using namespace IGCHelper::P;
+using namespace ILog::P;               using namespace IOgl::P;
+using namespace IShader::P;            using namespace IShaderDef::P;
+using namespace IStd::P;               using namespace IString::P;
+using namespace LOgl::Types;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
-/* == Shader core class ==================================================== */
-struct ShaderCore;                     // Class prototype
+/* -- Class prototype and global ------------------------------------------- */
+class ShaderCore;                      // Class prototype
 static ShaderCore *cShaderCore = nullptr; // Pointer to global class
-struct ShaderCore                      // Actual body
-{ /* -- 3D shader references ----------------------------------------------- */
+/* -- Class body ----------------------------------------------------------- */
+class ShaderCore :                     // Members initially private
+  /* -- Base classes ------------------------------------------------------- */
+  GCHelper<ShaderCore>                 // Global pointer helper
+{ /* -- 3D shader references --------------------------------------- */ public:
   StdArray<Shader,9> sh3DBuiltIns;     // list of built-in 3D shaders
   Shader          &sh3D,               // Basic 3D transformation shader
                   &sh3DYCbCr601FR,     // 3D YCbCr Rec.601 full-range shader
@@ -195,7 +199,7 @@ struct ShaderCore                      // Actual body
       const GLint &iUniformId = shDest.GetUniformLocation(cpUniform);
       GLC("Failed to get uniform location from YCbCr shader!",
         "Variable", cpUniform, "Index", stIndex);
-      GL(cOgl->Uniform(iUniformId, static_cast<GLint>(stIndex)),
+      GL(cOgl->OglUniform(iUniformId, static_cast<GLint>(stIndex)),
         "Failed to set YCbCr uniform texture unit!",
         "Variable", cpUniform, "Index", stIndex, "Uniform", iUniformId);
     }
@@ -203,17 +207,17 @@ struct ShaderCore                      // Actual body
   /* ----------------------------------------------------------------------- */
   void Init3DYCbCrShaders()
   { // No colour keying (no transparency)
-    const StdStringView svNoKey = "texture(texCr,vec2(texcoordout)).a",
+    const StdStringView ssvNoKey = "texture(texCr,vec2(texcoordout)).a",
     // Colour keying code
-    svKey = "abs(colourout.r-rgb.r)<=colourout.a&&"
-            "abs(colourout.g-rgb.g)<=colourout.a&&"
-            "abs(colourout.b-rgb.b)<=colourout.a?0:1",
+    ssvKey = "abs(colourout.r-rgb.r)<=colourout.a&&"
+             "abs(colourout.g-rgb.g)<=colourout.a&&"
+             "abs(colourout.b-rgb.b)<=colourout.a?0:1",
     // BT.601 matrix code
-    sv601 = "1,1,1,0,-0.344,1.77,1.403,-0.714,0",
+    ssv601 = "1,1,1,0,-0.344,1.77,1.403,-0.714,0",
     // BT.709 matrix code
-    sv709 = "1.0,1.0,1.0,0.0,-0.18732,1.8556,1.5748,-0.46812,0.0",
+    ssv709 = "1.0,1.0,1.0,0.0,-0.18732,1.8556,1.5748,-0.46812,0.0",
     // Full-dynamic range code
-    svFull =
+    ssvFull =
       // Sample the Y, Cb, and Cr components from textures
       "ycbcr.x=texture(texY,vec2(texcoordout)).r*255.0;"
       "ycbcr.y=texture(texCb,vec2(texcoordout)).r*255.0;"
@@ -223,16 +227,15 @@ struct ShaderCore                      // Actual body
       "ycbcr.y=(ycbcr.y-128.0)/224.0;"
       "ycbcr.z=(ycbcr.z-128.0)/224.0;",
     // Partial-dynamic range code
-    svPartial =
+    ssvPartial =
       // Sample the Y, Cb, and Cr components from textures
       "ycbcr.x=texture(texY,vec2(texcoordout)).r;"
       "ycbcr.y=texture(texCb,vec2(texcoordout)).r-0.5;"
       "ycbcr.z=texture(texCr,vec2(texcoordout)).r-0.5;";
     // 3D YCbCr shader helper macro
 #define SHDR(r,rn,c,k,kn) \
-    Init3DYCbCrTemplate(sh3DYCbCr ## k ## c ## r ## R, \
-      "FRAG-3D YCbCr>" STR(r) STR(c) ">RGB" STR(k), \
-      sv ## rn, sv ## c, sv ## kn);
+    Init3DYCbCrTemplate(sh3DYCbCr##k##c##r##R, \
+      "FRAG-3D YCbCr>" STR(r) STR(c) ">RGB" STR(k), ssv##rn, ssv##c, ssv##kn)
     // Initialise the YCbCr to RGBA conversion shaders
     SHDR(F, Full,    601,  , NoKey);   // BT.601 (Full 0-255) unkeyed
     SHDR(P, Partial, 601,  , NoKey);   // BT.601 (Partial 16-235) unkeyed
@@ -271,21 +274,22 @@ struct ShaderCore                      // Actual body
   void ShadersDeInit()
   { // De-init built-in shaders
     cLog->LogDebugExSafe(
-      "ShaderCore de-initialising $ built-in 3D shader objects...",
+      "ShaderCore deinitialising $ built-in 3D shader objects...",
       sh3DBuiltIns.size());
     StdForEach(seq, sh3DBuiltIns.rbegin(), sh3DBuiltIns.rend(),
       [](Shader &shS) { shS.DeInit(); });
     cLog->LogDebugExSafe(
-      "ShaderCore de-initialising $ built-in 2D shader objects...",
+      "ShaderCore deinitialising $ built-in 2D shader objects...",
       sh2DBuiltIns.size());
     StdForEach(seq, sh2DBuiltIns.rbegin(), sh2DBuiltIns.rend(),
       [](Shader &shS) { shS.DeInit(); });
-    cLog->LogInfoExSafe("ShaderCore de-initialised $ built-in shader objects.",
+    cLog->LogInfoExSafe("ShaderCore deinitialised $ built-in shader objects.",
       sh3DBuiltIns.size() + sh2DBuiltIns.size());
   }
   /* -- Default constructor ------------------------------------- */ protected:
   ShaderCore() :
     /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cShaderCore },    // Initialise global pointer
     sh3D{ sh3DBuiltIns[0] },           sh3DYCbCr601FR{ sh3DBuiltIns[1] },
     sh3DYCbCr601PR{ sh3DBuiltIns[2] }, sh3DYCbCr709FR{ sh3DBuiltIns[3] },
     sh3DYCbCr709PR{ sh3DBuiltIns[4] }, sh3DYCbCrK601FR{ sh3DBuiltIns[5] },
@@ -301,8 +305,8 @@ struct ShaderCore                      // Actual body
       "round",                         // [3] Nearest whole number
       "roundEven"                      // [4] Nearest even number
     }}                                 // End of rounding strings list
-    /* -- Set global pointer to static class ------------------------------- */
-    { cShaderCore = this; }
+    /* -- No code ---------------------------------------------------------- */
+    {}
   /* -- Set rounding method for the shader ------------------------- */ public:
   CVarReturn SetSPRoundingMethod(const size_t stMethod)
   { // Return if specified value is outrageous!

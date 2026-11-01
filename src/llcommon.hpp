@@ -10,8 +10,8 @@
 /* ------------------------------------------------------------------------- */
 namespace Common {                     // Common namespace
 /* -- Dependencies --------------------------------------------------------- */
-using namespace IStd::P;               using namespace Lib::GlFW::Types;
-using namespace Lib::OpenAL::Types;
+using namespace IStd::P;               using namespace LOgl::Types;
+using namespace LOal::Types;
 /* -- Read a LString ------------------------------------------------------- */
 struct AgLCString { size_t stB; const char *cpD;
   explicit AgLCString(lua_State*const lS, const int iArg) :
@@ -165,12 +165,6 @@ struct AgAsset : public ArClass<Asset> {
 struct AcAsset : public ArClass<Asset> {
   explicit AcAsset(lua_State*const lS) :
     ArClass{LuaUtilClassCreateRef<Asset>(lS, cAssets)}{} };
-/* -- Get Ftf object ------------------------------------------------------- */
-using IFtf::P::Ftf;
-using IFtf::P::cFtfs;
-struct AgFtf : public ArClass<Ftf>
-  { explicit AgFtf(lua_State*const lS, const int iArg) :
-    ArClass{LuaUtilGetClassRef<Ftf>(lS, iArg, cFtfs)}{} };
 /* -- Get Texture object --------------------------------------------------- */
 using ITexture::P::Texture;
 using ITexture::P::cTextures;
@@ -183,18 +177,16 @@ using IFbo::P::cFbos;
 struct AgFbo : public ArClass<Fbo>
   { explicit AgFbo(lua_State*const lS, const int iArg) :
       ArClass{LuaUtilGetClassRef<Fbo>(lS, iArg, cFbos)}{} };
-/* -- Get Pcm object ------------------------------------------------------- */
-using IPcm::P::Pcm;
-using IPcm::P::cPcms;
-struct AgPcm : public ArClass<Pcm>
-  { explicit AgPcm(lua_State*const lS, const int iArg) :
-      ArClass{LuaUtilGetClassRef<Pcm>(lS, iArg, cPcms)}{} };
 /* -- Get Image object ----------------------------------------------------- */
 using IImage::P::Image;
 using IImage::P::cImages;
 struct AgImage : public ArClass<Image>
   { explicit AgImage(lua_State*const lS, const int iArg) :
       ArClass{LuaUtilGetClassRef<Image>(lS, iArg, cImages)}{} };
+/* -- Get Image object that is not locked ---------------------------------- */
+struct AgImageUnlocked : public ArClass<Image>
+  { explicit AgImageUnlocked(lua_State*const lS, const int iArg) :
+      ArClass{LuaUtilGetClassUnlockedRef<Image>(lS, iArg, cImages)}{} };
 /* -- Get Json object ------------------------------------------------------ */
 using IJson::P::Json;
 using IJson::P::cJsons;
@@ -209,7 +201,7 @@ struct AgTriangleId : public AgSizeTLGE {
 struct AgTextureId : public AgSizeTLGE {
   explicit AgTextureId(lua_State*const lS, const int iArg,
     const Texture &tCref) :
-      AgSizeTLGE{lS, iArg, 0, tCref.GetSubCount()}{} };
+      AgSizeTLGE{lS, iArg, 0, tCref.TextureGetSubCount()}{} };
 /* -- Read a volume value between 0 and 1 ---------------------------------- */
 struct AgVolume : public AgALfloatLG {
   explicit AgVolume(lua_State*const lS, const int iArg) :
@@ -221,7 +213,12 @@ struct AgFilterId : public AgIntegerLGE<IOgl::P::OglFilterEnum> {
 /* -- Other types ---------------------------------------------------------- */
 struct AgTextureDimension : public AgIntegerLG<GLsizei>
   { explicit AgTextureDimension(lua_State*const lS, const int iArg) :
-      AgIntegerLG{lS, iArg, 1, IOgl::P::cOgl->MaxTexSize<GLsizei>()}{} };
+      AgIntegerLG{lS, iArg, 1, IOgl::P::cOgl->OglMaxTexSize<GLsizei>()}{} };
+/* -- Read valid UTF-8 codepoint integer ----------------------------------- */
+using IUtfCodepoint::P::UtfCodepoint;
+struct AgCodepoint : public AgIntegerLGE<UtfCodepoint> {
+  explicit AgCodepoint(lua_State*const lS, const int iArg) :
+    AgIntegerLGE{ lS, iArg, 0, 0x110000 }{} };
 /* ------------------------------------------------------------------------- */
 }                                      // End of common namespace
 /* == EoF =========================================================== EoF == */

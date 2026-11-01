@@ -11,10 +11,10 @@ namespace ISocket {                    // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICert::P;              using namespace IClock::P;
 using namespace ICollector::P;         using namespace ICommon::P;
-using namespace ICrypt::P;             using namespace ICVar::P;
+using namespace ICrypt::P;             using namespace ICVars::P;
 using namespace ICVarDef::P;           using namespace ICVarLib::P;
 using namespace IError::P;             using namespace IEvtMain::P;
-using namespace IFlags::P;             using namespace ILockable::P;
+using namespace IFlags::P;             using namespace IGCHelper::P;
 using namespace ILog::P;               using namespace ILuaBase::P;
 using namespace ILuaEvt::P;            using namespace ILuaIdent::P;
 using namespace ILuaLib::P;            using namespace ILuaUtil::P;
@@ -22,33 +22,33 @@ using namespace IMemory::P;            using namespace IMetadata::P;
 using namespace IMutex::P;             using namespace IName::P;
 using namespace IParser::P;            using namespace IRefCtr::P;
 using namespace ISerial::P;            using namespace IStd::P;
-using namespace IString::P;            using namespace ISystem::P;
-using namespace ISysUtil::P;           using namespace IThread::P;
-using namespace IToken::P;             using namespace IUtil::P;
-using namespace IUtf::P;               using namespace Lib::OpenSSL;
+using namespace IStdLib::P;            using namespace IString::P;
+using namespace ISystem::P;            using namespace ISysUtil::P;
+using namespace IThread::P;            using namespace IToken::P;
+using namespace IUtil::P;              using namespace LSsl;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Connection flags ----------------------------------------------------- */
-BUILD_SECURE_FLAGS(Socket,
+BUILD_SECURE_FLAGS(unsigned, Socket,
   /* ----------------------------------------------------------------------- */
-  SS_NONE                   {Flag(0)}, // No flags?
-  SS_INITIALISING           {Flag(1)}, // Socket is initialising?
-  SS_ENCRYPTION             {Flag(2)}, // Socket is set to use encryption?
-  SS_CONNECTING             {Flag(3)}, // Socket is connecting?
-  SS_CONNECTED              {Flag(4)}, // Socket is connected?
-  SS_VHOST                  {Flag(5)}, // Socket connected with virtual host
-  SS_SENDREQUEST            {Flag(6)}, // Socket is sending request (HTTP)?
-  SS_REPLYWAIT              {Flag(7)}, // Socket waiting for reply (HTTP)?
-  SS_DOWNLOADING            {Flag(8)}, // Socket is downloading (HTTP)?
-  SS_UPGRADED               {Flag(9)}, // Socket is upgraded (WEBSOCKET)?
-  SS_CLOSEDBYSERVER        {Flag(10)}, // Socket was closed by server?
-  SS_CLOSEDBYCLIENT        {Flag(11)}, // Socket was closed by server?
-  SS_DISCONNECTING         {Flag(12)}, // Socket is disconnecting?
-  SS_STANDBY               {Flag(13)}, // Socket on standby (disconnected)?
+  SS_NONE             {SocketFlag[0]}, // No flags?
+  SS_INITIALISING     {SocketFlag[1]}, // Socket is initialising?
+  SS_ENCRYPTION       {SocketFlag[2]}, // Socket is set to use encryption?
+  SS_CONNECTING       {SocketFlag[3]}, // Socket is connecting?
+  SS_CONNECTED        {SocketFlag[4]}, // Socket is connected?
+  SS_VHOST            {SocketFlag[5]}, // Socket connected with virtual host
+  SS_SENDREQUEST      {SocketFlag[6]}, // Socket is sending request (HTTP)?
+  SS_REPLYWAIT        {SocketFlag[7]}, // Socket waiting for reply (HTTP)?
+  SS_DOWNLOADING      {SocketFlag[8]}, // Socket is downloading (HTTP)?
+  SS_UPGRADED         {SocketFlag[9]}, // Socket is upgraded (WEBSOCKET)?
+  SS_CLOSEDBYSERVER  {SocketFlag[10]}, // Socket was closed by server?
+  SS_CLOSEDBYCLIENT  {SocketFlag[11]}, // Socket was closed by server?
+  SS_DISCONNECTING   {SocketFlag[12]}, // Socket is disconnecting?
+  SS_STANDBY         {SocketFlag[13]}, // Socket on standby (disconnected)?
   /* ----------------------------------------------------------------------- */
-  SS_EVENTERROR            {Flag(13)}, // Set if error with event callback?
-  SS_READPACKET            {Flag(14)}, // Socket read a packet (not ever set)?
-  SS_PONG                  {Flag(15)}  // Pong from WebSocket?
+  SS_EVENTERROR      {SocketFlag[13]}, // Set if error with event callback?
+  SS_READPACKET      {SocketFlag[14]}, // Socket read a packet (not ever set)?
+  SS_PONG            {SocketFlag[15]}  // Pong from WebSocket?
 );/* == Socket collector class for collector data and custom variables ===== */
 CTOR_BEGIN(Sockets, Socket, CLHelperUnsafe,
 /* -- Internal registry values for http data ------------------------------- **
@@ -69,7 +69,6 @@ const StdStringView ssvRX;             // "RX" string
 const StdStringView ssvTX;             // "TX" string
 StdStringView      ssvCipher12;        // Ciphers for TLSv1.2 from CVar
 StdStringView      ssvCipher13;        // Ciphers for TLSv1.3+ from CVar
-StdStringView      ssvUserAgent;       // User agent string from CVar
 AtomicInt          aiOCSP;             // Use OCSP (0=Off;1=On;2=Strict)
 AtomicSizeT        astBufferSize;      // Default recv/send buffer size
 AtomicDouble       adRecvTimeout;      // Receive packet timeout
@@ -86,7 +85,6 @@ private LuaEvtMaster<Socket,LuaEvtTypeAsync<Socket>>);
 CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
   public LuaEvtSlave<Socket,2>,        // Need to store two references
-  public Lockable,                     // Lua garbage collector instruction
   public RefCtrMaster<>,               // Ref counter to protect LUA callbacks
   public SocketFlags,                  // Socket flags
   private MutexLock                    // Reader mutex
@@ -97,17 +95,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     Memory         mData;              // Memory block
   };/* --------------------------------------------------------------------- */
   using PacketList = StdList<Packet>;  // list of blocks
-  /* ----------------------------------------------------------------------- */
-  enum OpCode : unsigned               // Websocket packet op codes
-  { /* --------------------------------------------------------------------- */
-    OC_NONE      = static_cast<unsigned>(-1),
-    OC_FRAG      = 0x0,                // Fragmented packet
-    OC_TEXT      = 0x1,                // UTF-8 Text packet
-    OC_BINARY    = 0x2,                // Binary text packet
-    OC_CLOSE     = 0x8,                // Close the connection request
-    OC_PING      = 0x9,                // Ping the client test
-    OC_PONG      = 0xA                 // Server ACK the ping client test.
-  };/* -- OpenSSL core variables ------------------------------------------- */
+  /* -- OpenSSL core variables --------------------------------------------- */
   BIO             *bioPtr;             // OpenSSL socket, blank socket
   SSL_CTX         *sslctxPtr;          // OpenSSL context
   SSL             *sslPtr;             // OpenSSL descriptor
@@ -119,7 +107,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
                    tWriter;            // Thread for sockwrite operations
   Mutex            mWriter;            // For condition variable
   bool             bUnlock;            // Condition variable unblocker
-  condition_variable cvWriter;         // Waiting for write/terminate event
+  StdCondVar       cvWriter;           // Waiting for write/terminate event
   /* -- Other variables ---------------------------------------------------- */
   unsigned         uPort;              // The port number to connect to
   AtomicInt        aiError,            // Socket error
@@ -145,8 +133,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
                    acdDisconnected;    // Time socket was disconnected
   /* -- Do internal log ---------------------------------------------------- */
   template<typename StrType, typename ...VarArgs>
-    void SocketLog(const LHLevel lhlSeverity, StrType &&strFormat,
-      VarArgs &&...vaArgs)
+    void SocketLog(const LHLevel lhlSeverity,
+      StrType &&strFormat, VarArgs &&...vaArgs)
   { // If parameters are specified then cater to them
     if constexpr(sizeof...(VarArgs) > 0)
       cLog->LogExSafe(lhlSeverity, "Socket $<$> $", Serial(), NameGet(),
@@ -158,8 +146,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
   }
   /* -- Internal log ------------------------------------------------------- */
   template<typename StrType, typename ...VarArgs>
-    void SocketLogSafe(const LHLevel lhlSeverity, StrType &&strFormat,
-      VarArgs &&...vaArgs)
+    void SocketLogSafe(const LHLevel lhlSeverity,
+      StrType &&strFormat, VarArgs &&...vaArgs)
   { // Return if we don't have this level
     if(cLog->LogNotHasLevel(lhlSeverity)) return;
     // Synchronise access to data while we log details
@@ -169,19 +157,20 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
   }
   /* -- Internal log ------------------------------------------------------- */
   template<typename StrType, typename ...VarArgs>
-    void SocketLogUnsafe(const LHLevel lhlSeverity, StrType &&strFormat,
-    VarArgs &&...vaArgs)
+    void SocketLogUnsafe(const LHLevel lhlSeverity,
+      StrType &&strFormat, VarArgs &&...vaArgs)
   { // Return if we don't have this level else write formatted string to log
     if(cLog->LogNotHasLevel(lhlSeverity)) return;
     SocketLog(lhlSeverity, StdForward<StrType>(strFormat),
       StdForward<VarArgs>(vaArgs)...);
   }
   /* -- Initialise static error (no openssl error) ------------------------- */
-  ThreadStatus SetErrorStatic(const StdString &strReason, const bool bSet)
+  ThreadFlagsType SocketSetErrorStatic(const StdString &strReason,
+    const bool bSet)
   { // Show reason in log
     SocketLogUnsafe(LH_WARNING, "error: $", strReason);
     // Forget any error if disconnecting or disconnected
-    if(!bSet || IsDisconnectingOrDisconnected()) return TS_ERROR;
+    if(!bSet || SocketIsDisconnectingOrDisconnected()) return TS_ERROR;
     // Set our own error code
     aiError = -1;
     // Set the error as the reason
@@ -190,7 +179,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     return TS_ERROR;
   }
   /* -- Set aborted connection --------------------------------------------- */
-  ThreadStatus SetAborted()
+  ThreadFlagsType SocketSetAborted()
   { // Clear errors
     ERR_clear_error();
     // Connection aborted message
@@ -203,11 +192,11 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     return TS_ERROR;
   }
   /* -- Socket initial connect failed cleanup function --------------------- */
-  ThreadStatus SetError(const StdString &strReason)
+  ThreadFlagsType SocketSetError(const StdString &strReason)
   { // If socket was not forcefully closed by us
-    if(!IsDisconnectedByClient())
+    if(!SocketIsDisconnectedByClient())
     { // If disconnecting or disconnected? Show reason in log
-      if(IsDisconnectingOrDisconnected())
+      if(SocketIsDisconnectingOrDisconnected())
         SocketLogUnsafe(LH_WARNING, "error: $", strReason);
       // Not disconnecting or disconnected?
       else
@@ -220,10 +209,10 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     return TS_ERROR;
   }
   /* -- Read socket -------------------------------------------------------- */
-  size_t SockRead(char *cpData, const size_t stSize)
+  size_t SocketRead(char *cpData, const size_t stSize)
   { // If thread should exit
     if(tReader.ThreadShouldExit() || tWriter.ThreadShouldExit())
-       return static_cast<size_t>(SetAborted());
+       return static_cast<size_t>(SocketSetAborted());
     // Wait for new packet, storing bytes read and compare result
     switch(const size_t stRead = static_cast<size_t>
       (BIO_read(bioPtr, cpData, static_cast<int>(stSize))))
@@ -235,29 +224,29 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
         return static_cast<size_t>(TS_ERROR);
       } // Did the operation fail? Set error and clean up
       case StdMaxUInt:
-        return static_cast<size_t>(IsDisconnectedByClient() ?
-          SetAborted() : SetErrorSafe("Read error or timeout!"));
+        return static_cast<size_t>(SocketIsDisconnectedByClient() ?
+          SocketSetAborted() : SocketSetErrorSafe("Read error or timeout!"));
       // Did openssl fail? Set error and clean up
       case static_cast<size_t>(-2):
-        return static_cast<size_t>(SetErrorSafe("Not implemented!"));
+        return static_cast<size_t>(SocketSetErrorSafe("Not implemented!"));
       // We read data. Incrememnt counter
       default:
         // Increment received bytes and packet counters
         aullRX += stRead;
         ++aullRXp;
-        cParent->aullRX += stRead;
-        ++cParent->aullRXp;
+        ctParent.aullRX += stRead;
+        ++ctParent.aullRXp;
         // Set last received timestamp
-        acdRead = cmHiRes.GetEpochTime();
+        acdRead = cmHiRes.ClockGetEpochTime();
         // Return bytes read
         return stRead;
     }
   }
   /* -- Write socket ------------------------------------------------------- */
-  size_t SockWrite(const char *cpData, const size_t stSize)
+  size_t SocketWrite(const char *cpData, const size_t stSize)
   { // If thread should exit
     if(tReader.ThreadShouldExit() || tWriter.ThreadShouldExit())
-      return static_cast<size_t>(SetAborted());
+      return static_cast<size_t>(SocketSetAborted());
     // Wait to write new packet, storing bytes written and compare result
     switch(const size_t stWritten = static_cast<size_t>
       (BIO_write(bioPtr, cpData, static_cast<int>(stSize))))
@@ -265,38 +254,41 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
       case 0:
       { // Server closed the connection so return that the server closed
         FlagSet(SS_CLOSEDBYSERVER);
-        return static_cast<size_t>(SetErrorStaticSafe("EOF from server!"));
+        return static_cast<size_t>(
+          SocketSetErrorStaticSafe("EOF from server!"));
       } // Did the operation fail? Disconnect with error
       case StdMaxUInt:
-        return static_cast<size_t>(SetErrorSafe("Send error or timeout!"));
+        return static_cast<size_t>(
+          SocketSetErrorSafe("Send error or timeout!"));
       // Other error? Set error and clean up
       case static_cast<size_t>(-2):
-        return static_cast<size_t>(SetErrorSafe("Not implemented!"));
+        return static_cast<size_t>(SocketSetErrorSafe("Not implemented!"));
       // We wrote data.
       default:
         // Increment sent bytes and packet counters
         aullTX += stWritten;
         ++aullTXp;
-        cParent->aullTX += stWritten;
-        ++cParent->aullTXp;
+        ctParent.aullTX += stWritten;
+        ++ctParent.aullTXp;
         // Set last sent timestamp
-        acdWrite = cmHiRes.GetEpochTime();
+        acdWrite = cmHiRes.ClockGetEpochTime();
         // Make sure we sent the same bytes as requested. This should never
         // happen, but if we did? Return the number of bytes written
         if(stWritten == stSize) return stWritten;
         // Log the error we did not send enough bytes
         return static_cast<size_t>
-          (SetErrorSafe(StrFormat("Sent only $ of $!", stWritten, stSize)));
+          (SocketSetErrorSafe(StrFormat("Sent only $ of $!",
+            stWritten, stSize)));
     }
   }
   /* -- Write string to socket --------------------------------------------- */
-  size_t SockWrite(const StdString &strStr)
-    { return SockWrite(strStr.data(), strStr.size()); }
+  size_t SocketWrite(const StdString &strStr)
+    { return SocketWrite(strStr.data(), strStr.size()); }
   /* -- Write memory block class to socket --------------------------------- */
-  size_t SockWrite(const MemConst &mcSrc)
-    { return SockWrite(mcSrc.MemPtr<char>(), mcSrc.MemSize()); }
+  size_t SocketWrite(const MemConst &mcSrc)
+    { return SocketWrite(mcSrc.MemPtr<char>(), mcSrc.MemSize()); }
   /* -- Convert packet to memblock for LUA API ----------------------------- */
-  double GetPacket(Memory &mDest, PacketList &plData, size_t &stS)
+  double SocketGetPacket(Memory &mDest, PacketList &plData, size_t &stS)
   { // Get first top packet and move data to memblock supplied by caller
     Packet &pData = plData.front();
     mDest.MemSwap(pData.mData);
@@ -310,43 +302,43 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     return ClockGetCount<duration<double>>(ctpEnd.time_since_epoch());
   }
   /* -- Packet management -------------------------------------------------- */
-  static void FlushPackets(PacketList &plList, size_t &stTotal)
+  static void SocketFlushPackets(PacketList &plList, size_t &stTotal)
     { plList.clear(); stTotal = 0; }
   /* -- Flush all stored packets ------------------------------------------- */
-  void FlushPackets()
+  void SocketFlushPackets()
   { // Setup lists we want to flush
     struct PacketListRef { PacketList &plList; size_t &stTotal; };
     using PacketListArray = StdArray<const PacketListRef, 2>;
     const PacketListArray plaData{ { { plRX, stRX }, { plTX, stTX } } };
     // Flush each list and total value
     for(const PacketListRef &plrItem : plaData)
-      FlushPackets(plrItem.plList, plrItem.stTotal);
+      SocketFlushPackets(plrItem.plList, plrItem.stTotal);
   }
   /* -- Packet management -------------------------------------------------- */
-  void PushData(PacketList &plList, size_t &stTotal, const char*const cpData,
-    const size_t stSize)
+  void SocketPushData(PacketList &plList, size_t &stTotal,
+    const char*const cpData, const size_t stSize)
   { // Insert a new entry into the specified packet list
-    plList.push_back({ cmHiRes.GetTime(), { stSize, cpData } });
+    plList.push_back({ cmHiRes.ClockGetTime(), { stSize, cpData } });
     // Increase counter for bytes processed
     stTotal += stSize;
   }
   /* -- Send raw data ------------------------------------------------------ */
-  void Send(const char *cpData, const size_t stSize)
+  void SocketSend(const char *cpData, const size_t stSize)
   { // Bail if not connected
-    if(!IsConnected())
+    if(!SocketIsConnected())
       XC("Send on unconnected socket!", "Address", strAddr, "Port", uPort);
     // Add buffer to queue
-    PushData(plTX, stTX, cpData, stSize);
+    SocketPushData(plTX, stTX, cpData, stSize);
     // Unblock writer thread
-    WriteUnblock();
+    SocketWriteUnblock();
   }
   /* -- Send data as other types ------------------------------------------- */
-  void Send(const MemConst &mcPacket)
-    { Send(mcPacket.MemPtr<char>(), mcPacket.MemSize()); }
-  void SendString(const StdStringView &ssvData)
-    { Send(ssvData.data(), ssvData.size()); }
+  void SocketSend(const MemConst &mcPacket)
+    { SocketSend(mcPacket.MemPtr<char>(), mcPacket.MemSize()); }
+  void SocketSendString(const StdStringView &ssvData)
+    { SocketSend(ssvData.data(), ssvData.size()); }
   /* ----------------------------------------------------------------------- */
-  void SetAddressAndCipher(const StdStringView &ssvAddress,
+  void SocketSetAddressAndCipher(const StdStringView &ssvAddress,
     const unsigned &uNPort, const StdStringView &ssvCipher)
   { // OK set address and port
     strAddr = ssvAddress;
@@ -356,7 +348,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     strRealHost.clear();
     strIP.clear();
     // Default specified? Use defaults from both cvars
-    if(cParent->ssvCipherDefault == ssvCipher)
+    if(ctParent.ssvCipherDefault == ssvCipher)
     { // Setup <=TLSv1.2 ciphers
       strCipherList = cSockets->ssvCipher12;
       // Setup TLSv1.3 ciphers
@@ -374,7 +366,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
       { // Set TLSv1.3 cipher suite
         const StdStringView &ssvSuite = tsvData.front();
         strCipherSuite =
-          ssvSuite == cParent->ssvCipherDefault ?
+          ssvSuite == ctParent.ssvCipherDefault ?
             cSockets->ssvCipher13 : ssvSuite;
         // Set <=TLSv1.2 cipher list
         strCipherList = cSockets->ssvCipher12;
@@ -384,11 +376,11 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
       case 2:
       { // Set TLSv1.3 cipher suite
         const StdStringView &ssvSuite = tsvData.front();
-        strCipherSuite = ssvSuite == cParent->ssvCipherDefault ?
+        strCipherSuite = ssvSuite == ctParent.ssvCipherDefault ?
           cSockets->ssvCipher13 : ssvSuite;
         // Set <= TLSv1.2 cipher list
         const StdStringView &ssvList = tsvData[1];
-        strCipherList = ssvList == cParent->ssvCipherDefault ?
+        strCipherList = ssvList == ctParent.ssvCipherDefault ?
           cSockets->ssvCipher12 : ssvList;
         // Done
         break;
@@ -399,7 +391,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     }
   }
   /* -- Disconnect the socket ---------------------------------------------- */
-  void FinishDisconnect()
+  void SocketFinishDisconnect()
   { // Lock mutex to prevent data race
     MutexCall([this](){
       // Have BIO socket pointer?
@@ -419,23 +411,23 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
       if(sslctxPtr) { SSL_CTX_free(sslctxPtr); sslctxPtr = nullptr; }
     });
     // Don't log if we're already disconnected
-    if(IsDisconnected()) return;
+    if(SocketIsDisconnected()) return;
     // Set standby status
-    AddStatus(SS_STANDBY, acdDisconnected);
+    SocketAddStatus(SS_STANDBY, acdDisconnected);
     // Return if socket was never connected
     if(FlagIsClear(SS_CONNECTED)) return;
     // Decrement connection count
-    --cParent->astConnected;
+    --ctParent.astConnected;
     // Report disconnection and statistics to log
     SocketLogUnsafe(LH_DEBUG, "disconnected (RX:$/$;TX:$/$).",
-      GetRXpkt(), GetRX(), GetTXpkt(), GetTX());
+      SocketGetRXpkt(), SocketGetRX(), SocketGetTXpkt(), SocketGetTX());
   }
   /* -- Compact all packets into single packet ----------------------------- */
-  void Compact(Memory &mDest, PacketList &plData, size_t &stX)
+  void SocketCompact(Memory &mDest, PacketList &plData, size_t &stX)
   { // Bail if no packets, but 0 bytes will still be allocated
     if(plData.empty()) { mDest.MemInitBlank(); return; }
     // If zero size just flush all the empty packets and return
-    if(!stX) { mDest.MemInitBlank(); return FlushPackets(plData, stX); }
+    if(!stX) { mDest.MemInitBlank(); return SocketFlushPackets(plData, stX); }
     // Resize memblock to hold all data
     mDest.MemInitBlank(stX);
     // Size of buffers is now zero
@@ -455,24 +447,26 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     while(!plData.empty());
   }
   /* -- Create connection with select used to monitor for timeout ---------- */
-  ThreadStatus DoConnect()
+  ThreadFlagsType SocketDoConnect()
   { // Set hostname (always returns 1).
-    if(CryptBIOSetConnHostname(bioPtr, GetAddressAndPort().data()) != 1)
-      return SetErrorSafe("Resolve failed!");
+    if(CryptBIOSetConnHostname(bioPtr, SocketGetAddressAndPort().data()) != 1)
+      return SocketSetErrorSafe("Resolve failed!");
     // Log and do secure connection
     SocketLogSafe(LH_DEBUG, "$connecting to '$'...",
-      IsSecure() ? "securely " : cCommon->CommonBlankStr(),
-      GetAddressAndPort());
+      SocketIsSecure() ? "securely " : cCommon->CommonBlankStr(),
+      SocketGetAddressAndPort());
     // Set connecting flag. Do send an event for this
-    AddStatus(SS_CONNECTING, acdConnect);
+    SocketAddStatus(SS_CONNECTING, acdConnect);
     // Abort if requested
-    if(tReader.ThreadShouldExit()) return SetAborted();
+    if(tReader.ThreadShouldExit()) return SocketSetAborted();
     // Try to connect and if failed?
-    if(BIO_do_connect(bioPtr) != 1) return SetErrorSafe("Connect failed!");
+    if(BIO_do_connect(bioPtr) != 1)
+      return SocketSetErrorSafe("Connect failed!");
     // Abort if requested
-    if(tReader.ThreadShouldExit()) return SetAborted();
+    if(tReader.ThreadShouldExit()) return SocketSetAborted();
     // Set descriptor and set error if failed
-    if(!UpdateDescriptor()) return SetErrorSafe("Lost descriptor!");
+    if(!SocketUpdateDescriptor())
+      return SocketSetErrorSafe("Lost descriptor!");
     // Get and check pointer to address data
     if(const BIO_ADDR*const baData = CryptBIOGetConnAddress(bioPtr))
     { // Setup query commands for host and IP data
@@ -497,14 +491,14 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
           MutexCall([&adCmd, &apAddr](){ adCmd.strDest = apAddr.cpPtr; });
       }
     } // No IP address detected for some reason
-    else return SetErrorSafe("No address found!");
+    else return SocketSetErrorSafe("No address found!");
     // Set a flag if address and host are not the same
     if(strRealHost != strIP) FlagSet(SS_VHOST);
     // Show connected ip address
-    SocketLogSafe(LH_DEBUG, "connected to '$'.", GetIPAddress());
+    SocketLogSafe(LH_DEBUG, "connected to '$'.", SocketGetIPAddress());
     // Set socket read and send timeout
     switch(cSystem->SetSocketTimeout(aiFd,
-      cParent->adRecvTimeout, cParent->adSendTimeout))
+      ctParent.adRecvTimeout, ctParent.adSendTimeout))
     { // Success
       case 0: break;
       // Failed so just log message
@@ -521,18 +515,18 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
         SocketLogSafe(LH_WARNING, "unknown error setting socket timeouts!");
         break;
     } // Until thread says to terminate
-    if(tReader.ThreadShouldExit()) return SetAborted();
+    if(tReader.ThreadShouldExit()) return SocketSetAborted();
     // Return success if the handshake succeeded or process error
     return BIO_do_handshake(bioPtr) == 1 ?
-      TS_OK : SetErrorSafe("Handshake failed!");
+      TS_OK : SocketSetErrorSafe("Handshake failed!");
   }
   /* -- OCSP verification result ------------------------------------------- */
-  int OCSPVerificationResponse(SSL*const sslCbPtr)
+  int SocketOCSPVerificationResponse(SSL*const sslCbPtr)
   { // Allocate memory for response and get size of response. We actually need
     // the response to not be nullptr too or there is no response
     const unsigned char *cpResp = nullptr;
     const long lLength = SSL_get_tlsext_status_ocsp_resp(sslCbPtr, &cpResp);
-    if(lLength != -1 && UtfIsCStringValid(cpResp))
+    if(lLength != -1 && StdIsCStringValid(cpResp))
     { // Got a response so make sure it is freed on leaving the scope
       using OcspResponsePtr = StdUniquePtr<ocsp_response_st,
         function<decltype(OCSP_RESPONSE_free)>>;
@@ -548,10 +542,10 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     // The callback when used on the client side should return a negative value
     // on error; 0 if the response is not acceptable (in which case the
     // handshake will fail) or a positive value if it is acceptable.
-    return cParent->aiOCSP >= 2 ? 0 : 1;
+    return ctParent.aiOCSP >= 2 ? 0 : 1;
   }
   /* -- Socket initial connect function ------------------------------------ */
-  ThreadStatus InitialConnect()
+  ThreadFlagsType SocketInitialConnect()
   { // Initialise the status flags
     FlagReset(SS_INITIALISING);
     // Reset counters and timers
@@ -559,28 +553,28 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     acdConnect = acdConnected = acdRead = acdWrite =
       acdDisconnect = acdDisconnected = cd0;
     // Flush packets in all buffers
-    FlushPackets();
+    SocketFlushPackets();
     // If want TLS encryption?
     if(!strCipherSuite.empty() || !strCipherList.empty())
     { // Set encryption flag. Do not send a LUA event for this
       FlagSet(SS_ENCRYPTION);
       // Setup new TLS client context
       sslctxPtr = SSL_CTX_new(TLS_client_method());
-      if(!sslctxPtr) return SetErrorSafe("Init TLS failed!");
+      if(!sslctxPtr) return SocketSetErrorSafe("Init TLS failed!");
       // Set cipher options
       if(!strCipherSuite.empty())
         if(!SSL_CTX_set_ciphersuites(sslctxPtr, strCipherSuite.data()))
-          return SetErrorStaticSafe("Invalid cipher suite!");
+          return SocketSetErrorStaticSafe("Invalid cipher suite!");
       // Set ciphers supported, and if failed? Just show warning
       if(!strCipherList.empty())
         if(!SSL_CTX_set_cipher_list(sslctxPtr, strCipherList.data()))
-          return SetErrorStaticSafe("Invalid cipher list!");
+          return SocketSetErrorStaticSafe("Invalid cipher list!");
       // Set context to release buffers as we don't reuse the contexts
       SSL_CTX_set_mode(sslctxPtr, SSL_MODE_RELEASE_BUFFERS);
       // Set our shared certificate store if we have one
-      if(cParent->CertsIsStoreAvailable() &&
-        !CryptSSLCtxSet1VerifyCertStore(sslctxPtr, cParent->CertsGetStore()))
-          return SetErrorStaticSafe("Cert store failure!");
+      if(ctParent.CertsIsStoreAvailable() &&
+        !CryptSSLCtxSet1VerifyCertStore(sslctxPtr, ctParent.CertsGetStore()))
+          return SocketSetErrorStaticSafe("Cert store failure!");
       // Setup verification, make a new verification context and if succeded?
       using X509VerifyParamPtr = StdUniquePtr<X509_VERIFY_PARAM,
         function<decltype(X509_VERIFY_PARAM_free)>>;
@@ -635,22 +629,22 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
         return TS_ERROR;
       } // Done setting up verification. Now create socket
       bioPtr = BIO_new_ssl_connect(sslctxPtr);
-      if(!bioPtr) return SetErrorSafe("Failed to create BIO socket!");
+      if(!bioPtr) return SocketSetErrorSafe("Failed to create BIO socket!");
       // Try to get ssl pointer from socket
       if(CryptBIOGetSSL(bioPtr, &sslPtr) < 1)
-        return SetErrorSafe("No SSL ptr from BIO!");
-      if(!sslPtr) return SetErrorSafe("Get SSL ptr failed!");
+        return SocketSetErrorSafe("No SSL ptr from BIO!");
+      if(!sslPtr) return SocketSetErrorSafe("Get SSL ptr failed!");
       // Client mode
       BIO_set_ssl_mode(bioPtr, 1);
       // OCSP verification option enabled?
-      if(cParent->aiOCSP >= 1)
+      if(ctParent.aiOCSP >= 1)
       { // Setup OCSP verification
         if(!SSL_set_tlsext_status_type(sslPtr, TLSEXT_STATUSTYPE_ocsp))
           SocketLogSafe(LH_WARNING, "failed to setup OCSP verification!");
         // Set callback and argument
         int(*fCB)(SSL*,void*) = [](SSL*const sO, void*const vpS)->int
           { return reinterpret_cast<Socket*>(vpS)->
-              OCSPVerificationResponse(sO); };
+              SocketOCSPVerificationResponse(sO); };
         if(!CryptSSLCtxSetTlsExtStatusCb(sslctxPtr, fCB))
           SocketLogSafe(LH_WARNING,
             "failed to setup OCSP verification callback!");
@@ -660,9 +654,9 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
               "failed to setup OCSP verification argument!");
       } // Set SNI hostname. Some sites break if this is not set
       if(!CryptSSLSetTlsExtHostName(sslPtr, strAddr.data()))
-        return SetErrorStaticSafe("Init TLS SNI hostname failed!");
+        return SocketSetErrorStaticSafe("Init TLS SNI hostname failed!");
       // Log and do secure connection
-      if(DoConnect() == TS_ERROR) return TS_ERROR;
+      if(SocketDoConnect() == TS_ERROR) return TS_ERROR;
       // This is the size of the temporary string buffer (ssl needs int)
       const int iLen = 128;
       // Make a buffer of that size. Shouldn't really statically allocate it.
@@ -681,7 +675,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
           SocketLogUnsafe(LH_DEBUG, "cipher is '$'.", strCipher);
         });
       } // Get cipher failed? Log failure
-      else return SetErrorSafe("negotiated an invalid TLS cipher!");
+      else return SocketSetErrorSafe("negotiated an invalid TLS cipher!");
       // Get server certificate
       if(const X509*const xCert = SSL_get0_peer_certificate(sslPtr))
       { // Get certificate subject and if successful? Log subject line. OpenSSL
@@ -705,12 +699,13 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
         // Anything else?
         default:
         { // Find error code if the error code information is not found?
-          const Certs::X509ErrConstIt xeciIt{ cParent->CertsGetError(stRes) };
-          if(cParent->CertsIsNotErrorValid(xeciIt))
+          const Certs::X509ErrConstIt xeciIt{ ctParent.CertsGetError(stRes) };
+          if(ctParent.CertsIsNotErrorValid(xeciIt))
           { // Return success if user wants to bypass it
-            if(cParent->CertsIsNotX509BypassFlagSet(1, 0x8000000000000000ULL))
+            if(ctParent.CertsIsNotX509BypassFlagSet(1, 0x8000000000000000ULL))
             { // Set error and return status
-              SetErrorStaticSafe(StrAppend("X509_V_ERR_UNKNOWN_", stRes));
+              SocketSetErrorStaticSafe(
+                StrAppend("X509_V_ERR_UNKNOWN_", stRes));
               return TS_ERROR;
             } // Log the warning and return success
             SocketLogSafe(LH_WARNING,
@@ -722,10 +717,10 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
             // Build error code
             const StdString strErr{ StrAppend("X509_V_ERR_", xeiData.cpErr) };
             // Return success if user wants to bypass it
-            if(cParent->CertsIsNotX509BypassFlagSet(
+            if(ctParent.CertsIsNotX509BypassFlagSet(
                  xeiData.stBank, xeiData.ullFlag))
             { // Set error and return status
-              SetErrorStaticSafe(strErr);
+              SocketSetErrorStaticSafe(strErr);
               return TS_ERROR;
             } // Log the warning and return success
             SocketLogSafe(LH_WARNING,
@@ -739,18 +734,18 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     else
     { // Create socket and bail out if failed
       bioPtr = BIO_new(BIO_s_connect());
-      if(!bioPtr) return SetErrorSafe("Failed to create BIO socket!");
+      if(!bioPtr) return SocketSetErrorSafe("Failed to create BIO socket!");
       // Log and do insecure connection
-      if(DoConnect() == TS_ERROR) return TS_ERROR;
+      if(SocketDoConnect() == TS_ERROR) return TS_ERROR;
     } // Now connected
-    AddStatus(SS_CONNECTED, acdConnected);
+    SocketAddStatus(SS_CONNECTED, acdConnected);
     // Increase connected count
-    ++cParent->astConnected;
+    ++ctParent.astConnected;
     // Successful connect
     return TS_OK;
   }
   /* -- Writer thread notification ----------------------------------------- */
-  void WriteUnblock()
+  void SocketWriteUnblock()
   { // Acquire unique lock
     mWriter.MutexCall([this](){
       // Unblock variable
@@ -787,466 +782,9 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     // Call for writer thread to terminate
     tWriter.ThreadSetExit();
     // Unblock writer thread so that it may terminate cleanly
-    WriteUnblock();
+    SocketWriteUnblock();
     // Wait for thread to terminate and deinit
-    tWriter.ThreadStop();
     tWriter.ThreadDeInit();
-  }
-  /* -- Web socket main thread function reusing temporary buffer ----------- */
-  ThreadStatus WebSocketMain(Memory &mDest)
-  { // Check for upgrade status and return error if not found
-    const ParserStringVolConstIt psvciIt{ GetRegistryIterator("Upgrade") };
-    if(psvciIt == psvRegistry.cend())
-      return SetErrorStaticSafe("Missing upgrade header!");
-    // Must be websocket
-    if(psvciIt->second != "websocket")
-      return SetErrorStaticSafe(
-        StrAppend("Invalid upgrade protocol '$'!", psvciIt->second));
-    // Create a thread to write data requests
-    tWriter.ThreadInit(StrAppend("websocketwriter:", Serial()),
-      bind(&Socket::SockWebWriteThreadMain, this, _1), this);
-    // Set upgraded status and dispatch event
-    AddStatus(SS_UPGRADED);
-    // Websocket packet op codes
-    enum OpCode uOpCode = OC_NONE;
-    // Websocket packet read modes
-    enum ReadMode : unsigned { RM_HEADER, RM_SMALL_PAYLOAD,
-      RM_LARGE_PAYLOAD, RM_PAYLOAD } uMode = RM_HEADER;
-    // Current buffer position and required bytes
-    size_t stRequired  = 2, // Bytes required in buffer
-           stPLTotal   = 0, // Payload size
-           stPLCurrent = 0; // Payload progress
-    bool bFinal = false;    // Is final websocket packet?
-    PacketList plTemp;      // Packets in current header
-    ClkDuration cdPing;     // Ping time
-    // Loop until thread should terminate
-    while(tReader.ThreadShouldNotExit())
-    { // Current buffer position and bytes read
-      size_t stTRead = 0;
-      // We need more bytes to required or fill the buffer?
-      Read: for(size_t stRead = 0;
-                stTRead < stRequired && stTRead < mDest.MemSize();
-                stTRead += stRead)
-      { // Wait for new payload and return if error or quit requested
-        const size_t stAmount = mDest.MemSize() - stTRead;
-        stRead = SockRead(mDest.MemRead(stTRead, stAmount), stAmount);
-        if(stRead == static_cast<size_t>(TS_ERROR)) return TS_ERROR;
-        if(tReader.ThreadShouldExit()) return TS_OK;
-      } // Calculate any extra data we read
-      size_t stExtra = stTRead > stRequired ? stTRead - stRequired : 0;
-      // What section of the data are we on?
-      switch(uMode)
-      { // Payload?
-        case RM_PAYLOAD: Payload:
-        { // Put payload straight into packets
-          const size_t stPLPktSize = stTRead - stExtra;
-          PushData(plTemp, stPLCurrent,
-            mDest.MemRead(0, stPLPktSize), stPLPktSize);
-          // Check opcode
-          switch(uOpCode)
-          { // Normal data?
-            case OC_TEXT: case OC_BINARY: case OC_FRAG:
-            { // Keep reading data if we're not done yet
-              stRequired -= stPLPktSize;
-              if(stRequired) continue;
-              // Ignore if not final packet
-              if(!bFinal) break;
-              // Lock access to the packet list
-              MutexCall([this, &plTemp, stPLTotal](){
-                // Move packets to main packet list
-                plRX.splice(plRX.end(), plTemp);
-                // Set total size
-                stRX += stPLTotal;
-              });
-              // Tell client that we have data ready
-              DispatchEvent(SS_READPACKET);
-              // Break to reset counters
-              break;
-            } // Ping? event?
-            case OC_PING:
-            { // Save ping time
-              cdPing = cmHiRes.GetEpochTime();
-              // Compact data segments and send it back
-              Memory mTemp;
-              Compact(mTemp, plTemp, stPLCurrent);
-              // Send bytes not supported
-              if(mTemp.MemIsEmpty()) Send(mTemp);
-              // Done
-              break;
-            } // Pong! event? Ignore packet data.
-            case OC_PONG:
-            { // Send pong event
-              DispatchEvent(SS_PONG);
-              // Clear packet data
-              plTemp.clear();
-              // Done
-              break;
-            } // Close the connection? Do it.
-            case OC_CLOSE: plTemp.clear(); return TS_OK;
-            // Unsupported opcode?
-            default: plTemp.clear();
-              return SetErrorStaticSafe(
-                StrAppend("Invalid opcode 0x", StdIOSHex, uOpCode));
-          } // Reset to header mode
-          uMode = RM_HEADER;
-          // Reset op code function
-          uOpCode = OC_NONE;
-          // Reset payload values
-          stPLCurrent = stPLTotal = 0;
-          // Set required bytes for a header
-          stRequired = 2;
-          // If we don't have extra data? Wait for more data
-          if(!stExtra) continue;
-          // Shift data left
-          mDest.MemMove(0, mDest.MemRead(stPLPktSize, stExtra), stExtra);
-          // Set bytes unprocessed
-          stTRead = stExtra;
-          // We don't have enough for a header yet? Wait for more
-          if(stTRead < stRequired) goto Read;
-          // We have enough for a header so set extra data size
-          stExtra = stTRead - stRequired;
-          // Fall through to process header
-          [[fallthrough]];
-        } // Waiting for header?
-        case RM_HEADER:
-        { // Get bits 0 to 7 and 8 to 15
-          const unsigned uFirst = mDest.MemReadInt<uint8_t>(),
-                         uSecond = mDest.MemReadInt<uint8_t>(1);
-          // Throw error if reserved bits are set
-          if(uFirst & 0x40 || uFirst & 0x20 || uFirst & 0x10)
-            return SetErrorStaticSafe("Reserved headers set!");
-          // Server should not send a mask (bit 8)
-          if(uSecond & 0x80) return SetErrorStaticSafe("Mask bit set!");
-          // Set if a final packet (bit 0)
-          bFinal = (uFirst & 0x80) != 0;
-          // Set the opcode (bit 4-7)
-          uOpCode = static_cast<OpCode>(uFirst & 0x0F);
-          // Get initial payload value (bits 9 to 15)
-          stPLTotal = uSecond & 0x7F;
-          // Compare payload value
-          switch(stPLTotal)
-          { // Payload is small? (126 bytes)
-            case 126:
-            { // Set small payload expected next
-              uMode = RM_SMALL_PAYLOAD;
-              // Need two bytes next
-              const size_t stRequiredNext = 2;
-              // If we don't have extra data? Wait for more data
-              if(!stExtra) { stRequired = stRequiredNext; continue; }
-              // Shift data left
-              mDest.MemMove(0, mDest.MemRead(stRequired, stExtra), stExtra);
-              // Set next requirement
-              stRequired = stRequiredNext;
-              // Set bytes unprocessed
-              stTRead = stExtra;
-              // We don't have enough for a header yet? Wait for more
-              if(stTRead < stRequired) goto Read;
-              // We have enough for a header so set extra data size
-              stExtra = stTRead - stRequired;
-              // Process small payload immediately
-              goto SmallPayload;
-            } // Payload is large? (127 bytes)
-            case 127:
-            { // Set large payload expected next
-              uMode = RM_LARGE_PAYLOAD;
-              // Need eight bytes next
-              const size_t stRequiredNext = 8;
-              // If we don't have extra data? Wait for more data
-              if(!stExtra) { stRequired = stRequiredNext; continue; }
-              // Shift data left
-              mDest.MemMove(0, mDest.MemRead(stRequired, stExtra), stExtra);
-              // Set next requirement
-              stRequired = stRequiredNext;
-              // Set bytes unprocessed
-              stTRead = stExtra;
-              // We don't have enough for a header yet? Wait for more
-              if(stTRead < stRequired) goto Read;
-              // We have enough for a header so set extra data size
-              stExtra = stTRead - stRequired;
-              // Process large payload immediately
-              goto LargePayload;
-            } // Payload is tiny? (<126 bytes) break to process payload
-            default: break;
-          } // Done
-          break;
-        } // Waiting for small payload size?
-        case RM_SMALL_PAYLOAD: SmallPayload:
-        { // Update actual payload size
-          stPLTotal = static_cast<size_t>((mDest.MemReadInt<uint8_t>(0) << 8) |
-                                           mDest.MemReadInt<uint8_t>(1));
-          // Now process payload
-          break;
-        } // Waiting for large payload size?
-        case RM_LARGE_PAYLOAD: LargePayload:
-        { // Calculate 64-bit size of payload
-          uint64_t ullPayload = 0;
-          for(size_t stIndex = 0; stIndex < 8; ++stIndex)
-            ullPayload = (ullPayload << 8) |
-              mDest.MemReadInt<uint8_t>(stIndex);
-          // Let's be sensible and deny above 4GB payloads for now
-          if(ullPayload > 0xFFFFFFFF)
-            return SetErrorStaticSafe(
-              StrAppend("Payload $ too big", StdIOSHex, ullPayload));
-          // Now process payload
-          break;
-        } // Should never get here
-        default: return SetErrorStaticSafe("Invalid mode!");
-      } // Set payload mode
-      uMode = RM_PAYLOAD;
-      // Expecting the payload size next
-      const size_t stRequiredNext = stPLTotal;
-      // If we don't have extra data? Wait for more data
-      if(!stExtra) { stRequired = stRequiredNext; continue; }
-      // Shift data left
-      mDest.MemMove(0, mDest.MemRead(stRequired, stExtra), stExtra);
-      // Set next requirement
-      stRequired = stRequiredNext;
-      // Set bytes unprocessed
-      stTRead = stExtra;
-      // We don't have enough for a header yet? Wait for more
-      if(stTRead < stRequired) goto Read;
-      // We have enough for a header so set extra data size
-      stExtra = stTRead - stRequired;
-      // Process actual payload data immediately
-      goto Payload;
-    } // Thread should terminate
-    return TS_OK;
-  }
-  /* -- HTTP Socket main thread function ----------------------------------- */
-  ThreadStatus HTTPMain()
-  { // Connect and send http request and break loop if failed.
-    if(InitialConnect() == TS_ERROR) return TS_ERROR;
-    // Check if websocket
-    enum { HTTP, HTTP_HEAD, WEBSOCKET } eMode;
-    { // Check for websocket key and if we have it
-      ParserStringVolIt psvciIt{ GetRegistryIterator("Sec-WebSocket-Key") };
-      if(psvciIt != psvRegistry.cend())
-      { // Create base 64 key
-        psvciIt->second.assign(CryptMBtoB64(CryptRandomBlock(16)));
-        // Set mode
-        eMode = WEBSOCKET;
-        // Remove request method from registry so it doesn't accidentally get
-        // sent as a header.
-        psvciIt = GetRegistryIterator(cParent->strRegVarMETHOD);
-        if(psvciIt != psvRegistry.cend()) psvRegistry.erase(psvciIt);
-      } // Set normal HTTP request or HEAD request
-      else eMode = GetRegistry(cParent->strRegVarMETHOD) == "HEAD" ?
-                     HTTP_HEAD : HTTP;
-    } // Set sending request status event
-    AddStatus(SS_SENDREQUEST);
-    { // Get resource requested
-      const StdString strReq{ StdMove(GetRegistry(cParent->strRegVarREQ)) };
-      // Get body requested
-      const StdString strBody{ StdMove(GetRegistry(cParent->strRegVarBODY)) };
-      // Get the request headers to be sent
-      const StdString strHdrs{
-        StdMove(psvRegistry.ParserImplodeEx(": ", cCommon->CommonCrLf())) };
-      // Build entire packet to send
-      const StdString strPk{
-        StrAppend(strReq, strHdrs, cCommon->CommonCrLf(), strBody) };
-      // Write the full request to the server and return if failed
-      if(SockWrite(strPk) == static_cast<size_t>(TS_ERROR)) return TS_ERROR;
-      // Set sent request status event and log the event
-      AddStatus(SS_REPLYWAIT);
-      SocketLogSafe(LH_DEBUG, "request of $ bytes sent...",
-        strPk.size());
-    } // Content read and content-length
-    size_t stContentRead = 0, stContentLength = 0;
-    // Initialise memory for response headers
-    StdReserved<StdString> strHeaders{ 1024 };
-    // Allocate memory for read buffer
-    Memory mDest{ cParent->astBufferSize };
-    // Expecting reponse headers? and connection closed status
-    bool bHeaders = true;
-    // Begin monitoring for reply and break if thread should exit
-    while(tReader.ThreadShouldNotExit())
-    { // Wait for data from connected server
-      const size_t stRead = SockRead(mDest.MemPtr<char>(), mDest.MemSize());
-      // Connection error or server closed connection?
-      if(stRead == static_cast<size_t>(TS_ERROR))
-      { // If we were waiting for headers still?
-        if(bHeaders) return SetErrorSafe("Response failed!");
-        // We were downloading so if there was a content length?
-        if(stContentLength)
-        { // Read the correct number of bytes? Or we're just doing a HEAD req?
-          // Log that the download was successful.
-          if(stContentRead == stContentLength || eMode == HTTP_HEAD)
-            SocketLogSafe(LH_DEBUG, "download successful.");
-          // We did not get the correct number of bytes? Set error code.
-          else return
-            SetErrorSafe(StrFormat("Download failed at $ bytes!",
-              stContentRead));
-        } // There was no content length? Just log the bytes downloaded
-        else SocketLogSafe(LH_DEBUG, "downloaded $ bytes.", stContentRead);
-        // We're done with the connection
-        return TS_OK;
-      } // Not processing headers?
-      if(!bHeaders)
-      { // Not processing headers? Processing content? Increment content read
-        stContentRead += stRead;
-        // Push data into RX list. Truncate bytes read if we have a content
-        // length and the we read past the content length.
-        PushDataSafe(plRX, stRX, mDest.MemPtr<char>(),
-          stContentLength && stContentRead > stContentLength ?
-            stRead - static_cast<size_t>(stContentLength - stContentRead) :
-            stRead);
-        // Have content length and at EOF? Log it
-        if(stContentLength && stContentRead == stContentLength)
-        { // All downloaded
-          SocketLogSafe(LH_DEBUG, "download complete.");
-          // So below scopes can jump here
-          return TS_OK;
-        } // Wait for next packet, thread abort or server disconnect.
-        continue;
-      } // Make string view of response which could contain binary chars
-      StdStringView ssvResp{ mDest.MemPtr<char>(), stRead };
-      // Find end of headers marker and if we do not have it yet?
-      const size_t stEnd = ssvResp.find(cCommon->CommonCrLf2());
-      if(stEnd == StdNPos)
-      { // Check for binary data and if we found binary data? Bail out!
-        if(!ValidHeaderPacket(ssvResp))
-          return SetErrorStaticSafe("Binary code in headers");
-        // Add to full headers string
-        strHeaders += ssvResp;
-        // Wait for next packet
-        continue;
-      } // Ok we got the headers. Collect data.
-      bHeaders = false;
-      // Get cut off point between headers to data and if we got it?
-      const size_t stInitial = ssvResp.size() - (stEnd + 4);
-      if(stInitial > 0)
-      { // Push data into RX list
-        PushDataSafe(plRX, stRX, mDest.MemRead(stEnd+4), stInitial);
-        // Increment content read
-        stContentRead += stInitial;
-        // Truncate extra bytes
-        ssvResp = { mDest.MemPtr<char>(), stEnd };
-      } // Check for binary code in the last packet returned? Bail out!
-      if(!ValidHeaderPacket(ssvResp))
-        return SetErrorStaticSafe("Binary code in headers!");
-      // Add rest of response to headers
-      strHeaders += ssvResp;
-      // Build output headers list by exploding header string
-      psvRegistry.ParserReInit(strHeaders, cCommon->CommonCrLf(), ':');
-      if(psvRegistry.empty()) return SetErrorStaticSafe("No response!");
-      // Done with the headers string
-      strHeaders.clear();
-      strHeaders.shrink_to_fit();
-      // Find initial reponse (should be #0 set by VARS class)
-      const StrNCStrMapConstIt
-        vlR{ GetRegistryIterator(cParent->strRegVarRESPONSE) };
-      if(vlR == psvRegistry.cend()) return SetErrorStaticSafe("Bad response!");
-      // Split into words. We should have got at least three words
-      const TokenStrView tsvWords{ vlR->second, cCommon->CommonSpace() };
-      if(tsvWords.size() < 3) return SetErrorStaticSafe("Unknown response!");
-      // Get protocol and if it is not valid?
-      const StdStringView &ssvProtoRecv = tsvWords.front();
-      if(ssvProtoRecv != "HTTP/1.0" && ssvProtoRecv != "HTTP/1.1")
-        return SetErrorStaticSafe(
-          StrFormat("Bad protocol '$'!", ssvProtoRecv));
-      // Get http status code string and if not a valid number?
-      const StdStringView &ssvStatus = tsvWords[1];
-      if(!StrIsInt(ssvStatus))
-        return SetErrorStaticSafe(StrFormat("Bad status '$'!", ssvStatus));
-      // Convert to integer and if valid?
-      const size_t stStatus = StrToNum<size_t>(ssvStatus);
-      if(stStatus < 100 || stStatus > 999)
-        return SetErrorStaticSafe(
-          StrFormat("Bad status code '$'!", ssvStatus));
-      // If the status code is anything but an error? Log successful code
-      if(stStatus < 400) SocketLogSafe(LH_DEBUG, "status code $.", ssvStatus);
-      // Error status code? Log error status code
-      else SocketLogSafe(LH_WARNING, "status error $!", ssvStatus);
-      // If connection upgrade required? Handle websocket if requested else
-      // throw an error because the socket might be left in a waiting state
-      // which our client expects the server to close the connection.
-      if(stStatus == 101)
-        return eMode == WEBSOCKET ? WebSocketMain(mDest):
-          SetErrorStaticSafe("Not upgrading");
-      // Add protocol and status code to registry so guest can read them
-      // without having to perform any special string operations
-      psvRegistry.ParserPushOrUpdatePair(cParent->strRegVarPROTO,
-        StdString{ ssvProtoRecv });
-      psvRegistry.ParserPushOrUpdatePair(cParent->strRegVarCODE,
-        StdString{ ssvStatus });
-      // We have to lock the TX list since a LUA function can read this
-      MutexCall([this](){
-        // Enumerate registry entries
-        for(const StrNCStrMapPair &sncsmpPair : psvRegistry)
-        { // Get items and push into TX since we're not using it anymore. Make
-          // sure to include the null-terminator so we can use StdStringView
-          // for when LUA grabs the list.
-          PushData(plTX, stTX,
-            StrToLowCaseRef(UtilToNonConst(sncsmpPair.first)).data(),
-            sncsmpPair.first.size() + 1);
-          PushData(plTX, stTX, sncsmpPair.second.data(),
-            sncsmpPair.second.size() + 1);
-        }
-      });
-      // If we got a content type?
-      const StrNCStrMapConstIt sncsmciType{
-        GetRegistryIterator("content-type") };
-      if(sncsmciType != psvRegistry.cend())
-        SocketLogSafe(LH_DEBUG, "content type is '$'.", sncsmciType->second);
-      // Should get content length
-      const StrNCStrMapConstIt sncsmciLen{
-        GetRegistryIterator("content-length") };
-      if(sncsmciLen != psvRegistry.cend())
-      { // Get reference to string and if it's not valid?
-        const StdString &strVal = sncsmciLen->second;
-        if(!StrIsInt(strVal))
-        { // Assume zero, safe to continue and log the warning
-          stContentLength = 0;
-          SocketLogSafe(LH_WARNING, "invalid content length!");
-        } // Valid content-length
-        else
-        { // Convert length string to integer and log the length
-          stContentLength = StrToNum<size_t>(strVal);
-          SocketLogSafe(LH_DEBUG, "content length is $ bytes.",
-            stContentLength);
-        } // Set downloading status
-        AddStatus(SS_DOWNLOADING);
-        // If we already got enough bytes from the header packet?
-        if(stInitial == stContentLength)
-          SocketLogSafe(LH_DEBUG, "downloaded resource in one packet.");
-        // If we got too many bytes? treat it as completed anyway
-        else if(stInitial > stContentLength)
-          SocketLogSafe(LH_WARNING, "downloaded resource ($ bytes excess)!",
-            stInitial - stContentLength);
-        // Keep waiting for data
-        else continue;
-        // Success
-        return TS_OK;
-      } // No content length and connection not closed
-      else
-      { // Set zero content length and downloading flag
-        stContentLength = 0;
-        AddStatus(SS_DOWNLOADING);
-      } // Wait for next packet, thread abort or server disconnect
-    } // Got here because the thread was aborted
-    return SetAborted();
-  }
-  /* -- Socket http connection --------------------------------------------- */
-  ThreadStatus SocketHTTPThreadMain(Thread &)
-  { // Return code
-    ThreadStatus tsReturn;
-    // Capture exceptions and switch to thiscall
-    try { tsReturn = HTTPMain(); }
-    // Exception occurred?
-    catch(const StdException &eReason)
-    { // Report error
-      cLog->LogErrorExSafe("(SOCKET HTTP THREAD EXCEPTION) $", eReason);
-      // Set error message
-      tsReturn = SetErrorStaticSafe(eReason.what());
-    } // If we're a websocket then stop the writer thread
-    SocketTerminateWriteThread();
-    // Clear connection and clean-up
-    SendDisconnect();
-    FinishDisconnect();
-    // Required to stop memory leak
-    OPENSSL_thread_stop();
-    // Return status
-    return tsReturn;
   }
   /* -- Return if there are TX packets available --------------------------- */
   bool IsTXPacketAvailable()
@@ -1255,9 +793,10 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
   const MemConst &GetOldestTXPacketSafe()
     { return MutexCall([this]()->MemConst&{ return plTX.front().mData; }); }
   /* -- Pop oldest TX packet ----------------------------------------------- */
-  void PopOldestTXPacketSafe() { MutexCall([this](){ plTX.pop_front(); }); }
+  void SocketPopOldestTXPacketSafe()
+    { MutexCall([this](){ plTX.pop_front(); }); }
   /* -- Wait for more data ------------------------------------------------- */
-  void SockWriteWaitForMoreData()
+  void SocketWriteWaitForMoreData()
   { // Setup lock for condition variable
     mWriter.MutexUniqueCall([this](UniqueLock &ulLock){
       // Wait for new data to write
@@ -1267,250 +806,114 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
       bUnlock = false;
     });
   }
-  /* -- Socket write manager ----------------------------------------------- */
-  ThreadStatus SockWebWriteManager()
-  { // Block until requested to exit
-    while(tWriter.ThreadShouldNotExit())
-    { // For each packet waiting to be written
-      while(IsTXPacketAvailable())
-      { // Get oldest available TX packet
-        const MemConst &mcPacket = GetOldestTXPacketSafe();
-        // Calculate payload size and if one byte?
-        Memory mPayload;
-        // What is the size of the memory
-        switch(mcPacket.MemSize())
-        { // Empty?
-          case 0:
-            // Send PONG packet
-            mPayload.MemInitSafe(6);
-            mPayload.MemWriteInt<uint8_t>(0, 0x80 | OC_PONG);
-            mPayload.MemWriteInt<uint8_t>(1, 0x80);
-            // Proceed to write the packet
-            break;
-          // One byte?
-          case 1:
-            // Treat as normal packet if is value zero because who needs to
-            // send a single null byte to a websocket? We'll reuse it as PING.
-            if(mcPacket.MemReadInt<uint8_t>(0)) goto SmallPacket;
-            // Send PING packet
-            mPayload.MemInitSafe(6);
-            mPayload.MemWriteInt<uint8_t>(0, 0x80 | OC_PING);
-            mPayload.MemWriteInt<uint8_t>(1, 0x80);
-            // Proceed to write the packet
-            break;
-          // Anything else?
-          default: SmallPacket:
-            // Typedef for mask data
-            using MaskData = StdArray<uint8_t, 4>;
-            // Small payload size?
-            if(mcPacket.MemSize() < 125)
-            { // Setup header
-              mPayload.MemInitBlank(6 + mcPacket.MemSize());
-              mPayload.MemWriteInt<uint8_t>(0, 0x80 | OC_TEXT);
-              mPayload.MemWriteInt<uint8_t>(1, 0x80 |
-                mcPacket.MemSize<uint8_t>());
-              // Setup random masking key
-              const MaskData ucaMask{ CryptRandom<MaskData>() };
-              mPayload.MemWrite(2, ucaMask.data(), ucaMask.size());
-              // Mask original packet data into the payload
-              for(size_t stIndex = 0; stIndex < mcPacket.MemSize(); ++stIndex)
-                mPayload.MemWriteInt<uint8_t>(6 + stIndex,
-                  mcPacket.MemReadInt<uint8_t>(stIndex) ^
-                    ucaMask[stIndex % 4]);
-            } // Medium payload size?
-            else if(mcPacket.MemSize() <= 65535)
-            { // Setup header
-              mPayload.MemInitBlank(8 + mcPacket.MemSize());
-              mPayload.MemWriteInt<uint8_t>(0, 0x80 | OC_TEXT);
-              mPayload.MemWriteInt<uint8_t>(1, 0x80 | 126);
-              mPayload.MemWriteInt<uint8_t>(2,
-                (mcPacket.MemSize() >> 8) & 0xFF);
-              mPayload.MemWriteInt<uint8_t>(3, mcPacket.MemSize() & 0xFF);
-              // Setup random masking key
-              const MaskData ucaMask{ CryptRandom<MaskData>() };
-              mPayload.MemWrite(4, ucaMask.data(), ucaMask.size());
-              // Mask original packet data into the payload
-              for(size_t stIndex = 0; stIndex < mcPacket.MemSize(); ++stIndex)
-                mPayload.MemWriteInt<uint8_t>(8 + stIndex,
-                  mcPacket.MemReadInt<uint8_t>(stIndex) ^
-                    ucaMask[stIndex % 4]);
-            } // Large payload size?
-            else
-            { // Setup header
-              mPayload.MemInitBlank(13 + mcPacket.MemSize());
-              mPayload.MemWriteInt<uint8_t>(0, 0x80 | OC_TEXT);
-              mPayload.MemWriteInt<uint8_t>(1, 0x80 | 127);
-              for(size_t stIndex = 7;
-                         stIndex != static_cast<size_t>(-1);
-                       --stIndex)
-                mPayload.MemWriteInt<uint8_t>((mcPacket.MemSize() >>
-                  (9 * stIndex)) & 0xFF);
-              // Setup random masking key
-              const MaskData ucaMask{ CryptRandom<MaskData>() };
-              mPayload.MemWrite(9, ucaMask.data(), ucaMask.size());
-              // Mask original packet data into the payload
-              for(size_t stIndex = 0; stIndex < mcPacket.MemSize(); ++stIndex)
-                mPayload.MemWriteInt<uint8_t>(13 + stIndex,
-                  mcPacket.MemReadInt<uint8_t>(stIndex) ^
-                    ucaMask[stIndex % 4]);
-            } // Done
-            break;
-        } // Send it, and kill thread on error
-        if(SockWrite(mPayload) == static_cast<size_t>(TS_ERROR))
-          return TS_ERROR;
-        // Subtract total bytes counter and pop the packet we just sent
-        stTX -= mcPacket.MemSize();
-        PopOldestTXPacketSafe();
-      } // Wait for more data or exit request
-      SockWriteWaitForMoreData();
-    } // Sucesss
-    return TS_OK;
-  }
-  /* -- WebSocket write thread --------------------------------------------- */
-  ThreadStatus SockWebWriteThreadMain(Thread &)
-  { // Return code
-    ThreadStatus tsReturn;
-    // Capture exceptions and execute the manager
-    try { tsReturn = SockWebWriteManager(); }
-    // exception occured?
-    catch(const StdException &eReason)
-    { // Report error
-      cLog->LogErrorExSafe("(WEBSOCKET WRITE THREAD EXCEPTION) $", eReason);
-      // Set error message
-      tsReturn = SetErrorStaticSafe(eReason.what());
-    } // Force close the socket if the reader thread isn't already exiting
-    SendDisconnect();
-    // Required to stop memory leak
-    OPENSSL_thread_stop();
-    // Return exit code
-    return tsReturn;
-  }
-  /* -- Socket write manager ----------------------------------------------- */
-  ThreadStatus SockWriteManager()
-  { // Block until requested to exit
-    while(tWriter.ThreadShouldNotExit())
-    { // For each packet waiting to be written
-      while(IsTXPacketAvailable())
-      { // Get oldest available TX packet, send it, and kill thread on error
-        const MemConst &mcPacket = GetOldestTXPacketSafe();
-        if(SockWrite(mcPacket) == static_cast<size_t>(TS_ERROR))
-          return TS_ERROR;
-        // Subtract total bytes counter and pop the packet we just sent
-        stTX -= mcPacket.MemSize();
-        PopOldestTXPacketSafe();
-      } // Wait for more data or exit request
-      SockWriteWaitForMoreData();
-    } // Sucesss
-    return TS_OK;
-  }
   /* -- Socket write thread ------------------------------------------------ */
-  ThreadStatus SockWriteThreadMain(Thread &)
+  ThreadFlagsType SocketWriteThreadMain(Thread &)
   { // Return code
-    ThreadStatus tsReturn;
+    ThreadFlagsType tftReturn;
     // Capture exceptions and execute the manager
-    try { tsReturn = SockWriteManager(); }
+    try { tftReturn = SocketWriteManager(); }
     // exception occured?
     catch(const StdException &eReason)
     { // Report error
       cLog->LogErrorExSafe("(SOCKET WRITE THREAD EXCEPTION) $", eReason);
       // Set error message
-      tsReturn = SetErrorStaticSafe(eReason.what());
+      tftReturn = SocketSetErrorStaticSafe(eReason.what());
     } // Force close the socket if the reader thread isn't already exiting
-    SendDisconnect();
+    SocketSendDisconnect();
     // Required to stop memory leak
     OPENSSL_thread_stop();
     // Return exit code
-    return tsReturn;
+    return tftReturn;
   }
   /* -- Dispatch an event -------------------------------------------------- */
-  void DispatchEvent(const SocketFlagsConst &evtId, auto &&...aArgs)
+  void SocketDispatchEvent(const SocketFlagsConst &evtId, auto &&...aArgs)
   { // Signal events handler to execute event callback on the next frame.
     // Add the event to the event store so we can remove the event when the
     // destructor is called before the event is called.
     LuaEvtDispatch(evtId.FlagGet(), StdForward<decltype(aArgs)>(aArgs)...);
   }
   /* -- Socket read manager ------------------------------------------------ */
-  ThreadStatus SockReadManager()
+  ThreadFlagsType SocketReadManager()
   { // Create a thread to write data requests
     tWriter.ThreadInit(StrAppend("socketwriter:", Serial()),
-      bind(&Socket::SockWriteThreadMain, this, _1), this);
+      bind(&Socket::SocketWriteThreadMain, this, _1), this);
     // Try to connect and if it didn't fail kill the thread
-    if(InitialConnect() == TS_ERROR) return TS_ERROR;
+    if(SocketInitialConnect() == TS_ERROR) return TS_ERROR;
     // Create read transfer buffer
-    Memory mDest{ cParent->astBufferSize };
+    Memory mDest{ ctParent.astBufferSize };
     // Loop until thread should terminate
     while(tReader.ThreadShouldNotExit())
     { // Wait for new data to be read and kill thread on error
-      const size_t stRead = SockRead(mDest.MemPtr<char>(), mDest.MemSize());
+      const size_t stRead = SocketRead(mDest.MemPtr<char>(), mDest.MemSize());
       if(stRead == static_cast<size_t>(TS_ERROR)) return TS_ERROR;
       // Push data block into list ready for LUA to collect
-      PushDataSafe(plRX, stRX, mDest.MemPtr<char>(), stRead);
+      SocketPushDataSafe(plRX, stRX, mDest.MemPtr<char>(), stRead);
       // Send read event
-      DispatchEvent(SS_READPACKET);
+      SocketDispatchEvent(SS_READPACKET);
     } // Thread should terminate
     return TS_OK;
   }
   /* -- Socket read thread ------------------------------------------------- */
-  ThreadStatus SockReadThreadMain(Thread &)
+  ThreadFlagsType SocketReadThreadMain(Thread &)
   { // Return code
-    ThreadStatus tsReturn;
+    ThreadFlagsType tftReturn;
     // Capture exceptions
-    try { tsReturn = SockReadManager(); }
+    try { tftReturn = SocketReadManager(); }
     // Exception occured?
     catch(const StdException &eReason)
     { // Report error
       cLog->LogErrorExSafe("(SOCKET THREAD EXCEPTION) $", eReason);
       // Set error message
-      tsReturn = SetErrorStaticSafe(eReason.what());
+      tftReturn = SocketSetErrorStaticSafe(eReason.what());
     } // Stop writer thread
     SocketTerminateWriteThread();
     // Clear connection and clean-up
-    SendDisconnect();
-    FinishDisconnect();
+    SocketSendDisconnect();
+    SocketFinishDisconnect();
     // Required to stop memory leak
     OPENSSL_thread_stop();
     // Return status
-    return tsReturn;
+    return tftReturn;
   }
   /* -- Error occured in event so start cleaning up ------------------------ */
-  void EventError()
+  void SocketEventError()
   { // Add error flag
     FlagSet(SS_EVENTERROR);
     // Disconnect the socket and clean up
-    SendDisconnectAndWait();
+    SocketSendDisconnectAndWait();
     // Clear the references and state so no more exceptions/events occur
     LuaEvtDeInit();
   }
   /* -- Update file descriptor --------------------------------------------- */
-  bool UpdateDescriptor()
+  bool SocketUpdateDescriptor()
   { // Update descriptor
     aiFd = CryptBIOGetFd(bioPtr);
     // Return if succeeded
     return aiFd != -1;
   }
   /* ----------------------------------------------------------------------- */
-  const StdString &GetAddressAndPort() const { return strAddrPort; }
-  StdString GetIPAddressAndPort() const
-    { return StrAppend(GetIPAddress(), ':', GetPort()); }
+  const StdString &SocketGetAddressAndPort() const { return strAddrPort; }
+  StdString SocketGetIPAddressAndPort() const
+    { return StrAppend(SocketGetIPAddress(), ':', SocketGetPort()); }
   const StdString &GetErrorStr() const { return strError; }
   /* ----------------------------------------------------------------------- */
-  double GetPacketXSafe(Memory &mbD, PacketList &plList, size_t &stX,
+  double SocketGetPacketXSafe(Memory &mbD, PacketList &plList, size_t &stX,
     const StdStringView &ssvKind)
   { // Synchronise access to packet list
     return MutexCall([this, &mbD, &plList, &stX, &ssvKind]()->double
     { // Not empty? Return top memory block else through error
       if(plList.empty()) return 0.0;
       // Get last packet, log the transfer and return the time
-      const double dTime = GetPacket(mbD, plList, stX);
+      const double dTime = SocketGetPacket(mbD, plList, stX);
       SocketLogUnsafe(LH_DEBUG, "sent $ bytes $ to guest.",
         mbD.MemSize(), ssvKind);
       return dTime;
     });
   }
   /* ----------------------------------------------------------------------- */
-  size_t GetXQCountSafe(const PacketList &plList)
+  size_t SocketGetXQCountSafe(const PacketList &plList)
     { return MutexCall([&plList](){ return plList.size(); }); }
-  void CompactXSafe(Memory &mbD, PacketList &plList, size_t &stX,
+  void SocketCompactXSafe(Memory &mbD, PacketList &plList, size_t &stX,
     const StdStringView ssvKind)
   { // Synchronise socket access
     MutexCall([this, &mbD, &plList, &stX, &ssvKind]()
@@ -1518,85 +921,92 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
       if(plList.empty()) return;
       // Get packet count and compact all of them into this memory and log
       const size_t stCount = plList.size();
-      Compact(mbD, plList, stX);
+      SocketCompact(mbD, plList, stX);
       SocketLogUnsafe(LH_DEBUG, "sent $ bytes of $ $ to guest.",
         mbD.MemSize(), stCount, ssvKind);
     });
   }
   /* -- Events status ------------------------------------------------------ */
-  bool IsConnected() const { return FlagIsSet(SS_CONNECTED); }
-  bool IsDisconnected() const { return FlagIsSet(SS_STANDBY); }
-  bool IsDisconnecting() const { return FlagIsSet(SS_DISCONNECTING); }
-  bool IsDisconnectingOrDisconnected() const
-    { return IsDisconnecting() || IsDisconnected(); }
-  bool IsDisconnectedByClient() { return FlagIsSet(SS_CLOSEDBYCLIENT); }
+  bool SocketIsConnected() const { return FlagIsSet(SS_CONNECTED); }
+  bool SocketIsDisconnected() const { return FlagIsSet(SS_STANDBY); }
+  bool SocketIsDisconnecting() const { return FlagIsSet(SS_DISCONNECTING); }
+  bool SocketIsDisconnectingOrDisconnected() const
+    { return SocketIsDisconnecting() || SocketIsDisconnected(); }
+  bool SocketIsDisconnectedByClient() { return FlagIsSet(SS_CLOSEDBYCLIENT); }
+  /* -- Includes (too big to fit in here) ---------------------------------- */
+#include "sockweb.hpp"                 // Include websocket client code inline
+#include "sockhttp.hpp"                // Include http client code inline
   /* --------------------------------------------------------------- */ public:
-  bool IsSecure() const { return FlagIsSet(SS_ENCRYPTION); }
+  bool SocketIsSecure() const { return FlagIsSet(SS_ENCRYPTION); }
   int GetFD() const { return aiFd; }
   int GetError() const { return aiError; }
   /* -- Connection data ---------------------------------------------------- */
-  const StdString &GetAddress() const { return strAddr; }
-  const StdString GetAddressSafe()
-    { return MutexCall([this](){ return GetAddress(); }); }
-  const unsigned &GetPort() const { return uPort; }
-  unsigned GetPortSafe() { return MutexCall([this](){ return GetPort(); }); }
-  const StdString &GetIPAddress() const { return strIP; }
-  StdString GetIPAddressSafe()
-    { return MutexCall([this](){ return GetIPAddress(); }); }
-  StdString GetAddressAndPortSafe()
-    { return MutexCall([this](){ return GetAddressAndPort(); }); }
-  StdString GetIPAddressAndPortSafe()
-    { return MutexCall([this](){ return GetIPAddressAndPort(); }); }
-  const StdString &GetRealHost() const { return strRealHost; }
-  StdString GetRealHostSafe()
-    { return MutexCall([this](){ return GetRealHost(); }); }
+  const StdString &SocketGetAddress() const { return strAddr; }
+  const StdString SocketGetAddressSafe()
+    { return MutexCall([this](){ return SocketGetAddress(); }); }
+  const unsigned &SocketGetPort() const { return uPort; }
+  unsigned SocketGetPortSafe()
+    { return MutexCall([this](){ return SocketGetPort(); }); }
+  const StdString &SocketGetIPAddress() const { return strIP; }
+  StdString SocketGetIPAddressSafe()
+    { return MutexCall([this](){ return SocketGetIPAddress(); }); }
+  StdString SocketGetAddressAndPortSafe()
+    { return MutexCall([this](){ return SocketGetAddressAndPort(); }); }
+  StdString SocketGetIPAddressAndPortSafe()
+    { return MutexCall([this](){ return SocketGetIPAddressAndPort(); }); }
+  const StdString &SocketGetRealHost() const { return strRealHost; }
+  StdString SocketGetRealHostSafe()
+    { return MutexCall([this](){ return SocketGetRealHost(); }); }
   const StdString &GetCipher() const { return strCipher; }
   StdString GetCipherSafe()
     { return MutexCall([this](){ return GetCipher(); }); }
   StdString GetErrorStrSafe()
     { return MutexCall([this](){ return GetErrorStr(); }); }
   /* -- RX packets --------------------------------------------------------- */
-  uint64_t GetRX() const { return aullRX; }
-  uint64_t GetRXpkt() const { return aullRXp; }
-  size_t GetRXQCount() const { return plRX.size(); }
-  size_t GetRXQCountSafe() { return GetXQCountSafe(plRX); }
-  double GetPacketRXSafe(Memory &mbD)
-    { return GetPacketXSafe(mbD, plRX, stRX, cSockets->ssvRX); }
-  void CompactRXSafe(Memory &mbD)
-    { CompactXSafe(mbD, plRX, stRX, cSockets->ssvRX); }
+  uint64_t SocketGetRX() const { return aullRX; }
+  uint64_t SocketGetRXpkt() const { return aullRXp; }
+  size_t SocketGetRXQCount() const { return plRX.size(); }
+  size_t SocketGetRXQCountSafe() { return SocketGetXQCountSafe(plRX); }
+  double SocketGetPacketRXSafe(Memory &mbD)
+    { return SocketGetPacketXSafe(mbD, plRX, stRX, cSockets->ssvRX); }
+  void SocketCompactRXSafe(Memory &mbD)
+    { SocketCompactXSafe(mbD, plRX, stRX, cSockets->ssvRX); }
   /* -- TX packets --------------------------------------------------------- */
-  uint64_t GetTX() const { return aullTX; }
-  uint64_t GetTXpkt() const { return aullTXp; }
-  size_t GetTXQCount() const { return plTX.size(); }
-  size_t GetTXQCountSafe() { return GetXQCountSafe(plTX); }
-  double GetPacketTXSafe(Memory &mbD)
-    { return GetPacketXSafe(mbD, plTX, stTX, cSockets->ssvTX); }
-  void CompactTXSafe(Memory &mbD)
-    { CompactXSafe(mbD, plTX, stTX, cSockets->ssvTX); }
+  uint64_t SocketGetTX() const { return aullTX; }
+  uint64_t SocketGetTXpkt() const { return aullTXp; }
+  size_t SocketGetTXQCount() const { return plTX.size(); }
+  size_t SocketGetTXQCountSafe() { return SocketGetXQCountSafe(plTX); }
+  double SocketGetPacketTXSafe(Memory &mbD)
+    { return SocketGetPacketXSafe(mbD, plTX, stTX, cSockets->ssvTX); }
+  void SocketCompactTXSafe(Memory &mbD)
+    { SocketCompactXSafe(mbD, plTX, stTX, cSockets->ssvTX); }
   /* ----------------------------------------------------------------------- */
-  ThreadStatus SetErrorSafe(const StdString &strS)
-    { return MutexCall([this, &strS](){ return SetError(strS); }); }
-  ThreadStatus SetErrorStaticSafe(const StdString &strS, const bool bS=true)
-    { return MutexCall([this, &strS, bS]()
-        { return SetErrorStatic(strS, bS); }); }
-  void PushDataSafe(PacketList &blD, size_t &stX, const char *cpData,
+  ThreadFlagsType SocketSetErrorSafe(const StdString &strS)
+    { return MutexCall([this, &strS](){ return SocketSetError(strS); }); }
+  ThreadFlagsType SocketSetErrorStaticSafe(const StdString &strS,
+    const bool bS = true)
+  { return MutexCall([this, &strS, bS]()
+      { return SocketSetErrorStatic(strS, bS); }); }
+  void SocketPushDataSafe(PacketList &blD, size_t &stX, const char *cpData,
     const size_t stS)
       { MutexCall([this, &blD, &stX, cpData, stS](){
-          PushData(blD, stX, cpData, stS);}); }
-  void SendSafe(const MemConst &mcPacket)
-    { MutexCall([this, &mcPacket](){ Send(mcPacket); }); }
-  void SendStringSafe(const StdStringView &ssvData)
-    { MutexCall([this, &ssvData](){ SendString(ssvData); }); }
+          SocketPushData(blD, stX, cpData, stS);}); }
+  void SocketSendSafe(const MemConst &mcPacket)
+    { MutexCall([this, &mcPacket](){ SocketSend(mcPacket); }); }
+  void SocketSendStringSafe(const StdStringView &ssvData)
+    { MutexCall([this, &ssvData](){ SocketSendString(ssvData); }); }
   /* -- Get timers --------------------------------------------------------- */
-  ClkTimePoint GetTConnect() const { return ClkTimePoint{ acdConnect }; }
-  ClkTimePoint GetTConnected() const { return ClkTimePoint{ acdConnected }; }
-  ClkTimePoint GetTRead() const { return ClkTimePoint{ acdRead }; }
-  ClkTimePoint GetTWrite() const { return ClkTimePoint{ acdWrite }; }
-  ClkTimePoint GetTDisconnect() const { return ClkTimePoint{ acdDisconnect }; }
-  ClkTimePoint GetTDisconnected() const
+  ClkTimePoint SocketGetTConnect() const { return ClkTimePoint{ acdConnect }; }
+  ClkTimePoint SocketGetTConnected() const
+    { return ClkTimePoint{ acdConnected }; }
+  ClkTimePoint SocketGetTRead() const { return ClkTimePoint{ acdRead }; }
+  ClkTimePoint SocketGetTWrite() const { return ClkTimePoint{ acdWrite }; }
+  ClkTimePoint SocketGetTDisconnect() const
+    { return ClkTimePoint{ acdDisconnect }; }
+  ClkTimePoint SocketGetTDisconnected() const
     { return ClkTimePoint{ acdDisconnected }; }
   /* -- Set a new callback ------------------------------------------------- */
-  void SetNewCallback(const lua_State*const lS) { LuaEvtInitEx(lS, 1); }
+  void SocketSetNewCallback(const lua_State*const lS) { LuaEvtInitEx(lS, 1); }
   /* -- Async thread event callback (called by LuaEvtMaster) ------------- */
   void LuaEvtCallbackAsync(const EvtMainEvent &emeEvent) try
   { // Get reference to string vector and we need three parameters
@@ -1637,13 +1047,13 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     else SocketLogSafe(LH_ERROR,
       "not enough event params ($)", emaArgs.size());
     // Done
-    return EventError();
+    return SocketEventError();
   } // Exception occured? Cleanup and rethrow exception
-  catch(const StdException &) { EventError(); throw; }
+  catch(const StdException &) { SocketEventError(); throw; }
   /* -- Send request to disconnect ----------------------------------------- */
-  bool SendDisconnectAndWait()
+  bool SocketSendDisconnectAndWait()
   { // Send disconnect to socket
-    SendDisconnect();
+    SocketSendDisconnect();
     // Have read thread running?
     if(tReader.ThreadIsJoinable())
     { // Tell the thread to stop and wait for it. The end of the thread should
@@ -1652,35 +1062,35 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
       // Success
       return true;
     } // Cleanup the disconnect
-    FinishDisconnect();
+    SocketFinishDisconnect();
     // Nothing closed really
     return false;
   }
   /* -- Get connection status ---------------------------------------------- */
-  void AddStatus(const SocketFlagsConst &ssNS)
+  void SocketAddStatus(const SocketFlagsConst &ssNS)
   { // Ignore if this status is already set
     if(FlagIsSet(ssNS)) return;
     // Add status flag and send event to lua event callback
     FlagSet(ssNS);
     // Send as normal if not finishing up
-    DispatchEvent(ssNS);
+    SocketDispatchEvent(ssNS);
   }
   /* -- Get connection status and update a timestamp ----------------------- */
-  void AddStatus(const SocketFlagsConst &ssNS, AtomicClkDuration &duDest)
+  void SocketAddStatus(const SocketFlagsConst &ssNS, AtomicClkDuration &duDest)
   { // Set the timestamp. We cannot have an StdAtomic<ClkTimePoint> so we have
     // to store the time point as a duration instead. :-(
-    duDest = cmHiRes.GetEpochTime();
+    duDest = cmHiRes.ClockGetEpochTime();
     // Set the event
-    AddStatus(ssNS);
+    SocketAddStatus(ssNS);
   }
   /* -- Convert socket headers list to a table ----------------------------- */
-  void HeadersToTable(lua_State*const lS)
+  void SocketHeadersToTable(lua_State*const lS)
   { // This function can only be called if we don't have a write thread
     if(tWriter.ThreadIsJoinable()) return;
     // Lock access to packet list
     MutexCall([this, lS]{
       // Return if there are packets and divisble by 2
-      const size_t stCount = GetTXQCount();
+      const size_t stCount = SocketGetTXQCount();
       if(!stCount || stCount % 2) return LuaBasePushTable(lS);
       // Create the table, we're creating non-indexed key/value pairs
       LuaUtilPushObject(lS, stCount / 2);
@@ -1704,17 +1114,17 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     });
   }
   /* -- Send request to disconnect ----------------------------------------- */
-  bool SendDisconnect()
+  bool SocketSendDisconnect()
   { // Ignore if already disconnecting
-    if(IsDisconnectingOrDisconnected()) return false;
+    if(SocketIsDisconnectingOrDisconnected()) return false;
     // If the connection was closed by the server then it's a clean exit
     SocketLogSafe(LH_DEBUG, "disconnecting...");
     // Disconnecting
-    AddStatus(SS_DISCONNECTING, acdDisconnect);
+    SocketAddStatus(SS_DISCONNECTING, acdDisconnect);
     // Lock access to packet list
     return MutexCall([this](){
       // If we have a BIO and there is no fd? (i.e. stuck in BIO_do_connect)
-      if(bioPtr && aiFd == -1) UpdateDescriptor();
+      if(bioPtr && aiFd == -1) SocketUpdateDescriptor();
       // If socket is open?
       if(aiFd != -1)
       { // Closed by us if not closed by server
@@ -1734,122 +1144,52 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     });
   }
   /* -- Init connection ---------------------------------------------------- */
-  void Connect(lua_State*const lS, const StdStringView &ssvName,
+  void SocketConnect(lua_State*const lS, const StdStringView &ssvName,
     const StdStringView &ssvAddress, const unsigned uNPort,
     const StdStringView &ssvCipher)
   { // Initialise name
     NameSet(ssvName);
     // Set address and port and TLS cipher
-    SetAddressAndCipher(ssvAddress, uNPort, ssvCipher);
+    SocketSetAddressAndCipher(ssvAddress, uNPort, ssvCipher);
     // Init LUA references
     LuaEvtInitEx(lS);
     // Initialise thread and start the connection process
     tReader.ThreadInit(StrAppend("socketreader:", Serial()),
-      bind(&Socket::SockReadThreadMain, this, _1), this);
-  }
-  /* -- Init --------------------------------------------------------------- */
-  void HTTPRequest(lua_State*const lS, const StdStringView &ssvName,
-    const StdStringView &ssvCipher,  const StdStringView &ssvAddress,
-    const unsigned uNPort, const StdStringView &ssvRequest,
-    const StdStringView &ssvMethod, const StdStringView &ssvHeaders,
-    const StdStringView &ssvBody)
-  { // Initialise name
-    NameSet(ssvName);
-    // Request must begin with a forward slash
-    if(ssvRequest.front() != '/')
-      XC("Resource is invalid!", "Resource", ssvRequest);
-    // Set address and TLS cipher
-    SetAddressAndCipher(ssvAddress, uNPort, ssvCipher);
-    // Initialise registry with headers
-    psvRegistry.ParserReInit(StdString{ ssvHeaders },
-      cCommon->CommonLf(), ':');
-    // Push default user agent if not specified already
-    psvRegistry.ParserPushIfNotExist("User-Agent", cSockets->ssvUserAgent);
-    // Chosen method
-    StdStringView ssvChosenMethod;
-    // Check for websocket method
-    if(ssvMethod == "WS")
-    { // Set GET mathod back
-      ssvChosenMethod = "GET";
-      // Set required websocket headers
-      psvRegistry.ParserPushOrUpdatePairs({
-        // Websocket required headers
-        { "Connection", "Upgrade, close" },
-        { "Sec-WebSocket-Key", "" },
-        { "Sec-WebSocket-Version", "13" },
-        { "Upgrade", "websocket" }
-      });
-    } // Not a wegbsocket
-    else
-    { // Set chosen method
-      ssvChosenMethod = ssvMethod;
-      // Disable keep-alive, we don't support it (yet?).
-      psvRegistry.ParserPushPair("Connection", "close");
-    } // Find if the request contains a bookmark fragment
-    const size_t stFrag = ssvRequest.find('#');
-    // Format the request
-    StdResized<StdString> strRequest
-      { ssvChosenMethod.size() + ssvRequest.size() + 12 };
-    if(stFrag == StdNPos) strRequest.assign(ssvRequest);
-    else strRequest.assign(ssvRequest.substr(0, stFrag));
-    // Start building registry for connector thread
-    psvRegistry.ParserPushOrUpdatePairs({
-      // Push the source address
-      { "Host", strAddrPort },
-      // Push the formulated request line. Remove the right hand fragment from
-      // the URL if neccesary.
-      { cParent->strRegVarREQ, StrFormat("$ $ HTTP/1.0\r\n",
-          ssvChosenMethod, StrUrlEncodeSpaces(strRequest())) },
-      // Push method because we need to check if this is a HEAD request and
-      // thus to know when to expect no output.
-      { cParent->strRegVarMETHOD, StdString{ ssvChosenMethod } },
-    });
-    // Body specified?
-    if(!ssvBody.empty()) psvRegistry.ParserPushOrUpdatePairs({
-      // Add length of body text
-      { "Content-Length", StrFromNum(ssvBody.size()) },
-      // Add body text
-      { cParent->strRegVarBODY, StdString{ ssvBody } }
-    });
-    // Init LUA references
-    LuaEvtInitEx(lS);
-    // Initialse thread and start the connection process
-    tReader.ThreadInit(StrAppend("sockethttp:", Serial()),
-      bind(&Socket::SocketHTTPThreadMain, this, _1), this);
+      bind(&Socket::SocketReadThreadMain, this, _1), this);
   }
   /* -- Constructor -------------------------------------------------------- */
   Socket() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperSocket{ cSockets, this },  // Register in collector
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     LuaEvtSlave{ this,EMC_MP_SOCKET }, // Socket async events init
     SocketFlags{ SS_STANDBY },         // Initially on standby
     bioPtr(nullptr),                   // Invalid bio (openssl)
     sslctxPtr(nullptr),                // Invalid ssl context (openssl)
     sslPtr(nullptr),                   // Invalid ssl (openssl)
-    aullRX(0), aullTX(0),              // No RX or TX bytes
-    aullRXp(0), aullTXp(0),            // No RX or TX packets
+    aullRX{ 0 }, aullTX{ 0 },          // No RX or TX bytes
+    aullRXp{ 0 }, aullTXp{ 0 },        // No RX or TX packets
     tReader{ STP_LOW },                // Low priority reader thread
     tWriter{ STP_LOW },                // Low priority writer thread
     bUnlock(false),                    // Block sock writer thread
     uPort(0),                          // No port
-    aiError(0),                        // No error
-    aiFd(-1),                          // Invalid file descriptor
+    aiError{ 0 },                      // No error
+    aiFd{ -1 },                        // Invalid file descriptor
     stRX(0), stTX(0)                   // No RX or TX packets in queue
     /* --------------------------------------------------------------------- */
     {}
   /* -- Destructor --------------------------------------------------------- */
   DTORHELPER(~Socket,
     // Send disconnect to socket
-    SendDisconnect();
+    SocketSendDisconnect();
     // Have read thread running? Tell the thread to stop and wait for it. The
     // end of the thread should call FinishDisconnect() already.
     if(tReader.ThreadIsJoinable()) tReader.ThreadStopNoThrow();
     // Cleanup the disconnect
-    FinishDisconnect();
+    SocketFinishDisconnect();
   )
 };/* ----------------------------------------------------------------------- */
-static void DestroyAllSockets()
+static void SocketDestroyAll()
 { // No sockets? Ignore
   if(cSockets->empty()) return;
   // Close all connections and report status
@@ -1860,24 +1200,7 @@ static void DestroyAllSockets()
     cSockets->size());
 }
 /* ------------------------------------------------------------------------- */
-static void DeInitSockets()
-{ // Deregister event so callbacks cannot fire
-  cEvtMain->Unregister(EMC_MP_SOCKET);
-  // Close all socket
-  DestroyAllSockets();
-}
-/* ------------------------------------------------------------------------- */
-static void InitSockets()
-{ // The operating systems sockets API needs to be initialised here because
-  // we do not want it initialising during connection in other threads as other
-  // connections and threads may not wait for initialisation (*cough* Windows)
-  // and just fail. This fixes that so the sockets are ready to use on demand.
-  // This could be an OpenSSL bug really where they really should be locking
-  // other connections when sockets API intiialisation is needed.
-  BIO_sock_init();
-}
-/* ------------------------------------------------------------------------- */
-CTOR_END(Sockets, Socket, SOCKET, InitSockets(), DeInitSockets(),,
+CTOR_END(Sockets, Socket, SOCKET, BIO_sock_init(), SocketDestroyAll(),,
   /* -- Initialisers ------------------------------------------------------- */
   LuaEvtMaster{ EMC_MP_SOCKET },       // Setup async socket event
   strRegVarREQ{ "\001" },              // Init reg key name for request data
@@ -1888,9 +1211,9 @@ CTOR_END(Sockets, Socket, SOCKET, InitSockets(), DeInitSockets(),,
   strRegVarRESPONSE{ "\255" "0" },     // " for http response string
   ssvCipherDefault{ "-" },             // Default cipher
   ssvRX{ "RX" }, ssvTX{ "TX" },        // RX and TX strings
-  aullRX(0), aullTX(0),                // Init received and sent bytes
-  aullRXp(0), aullTXp(0),              // Init received and sent packets
-  astConnected(0)                      // Init sockets connected
+  aullRX{ 0 }, aullTX{ 0 },            // Init received and sent bytes
+  aullRXp{ 0 }, aullTXp{ 0 },          // Init received and sent packets
+  astConnected{ 0 }                    // Init sockets connected
 ) /* ======================================================================= */
 static size_t SocketWaitAsync()
 { // No sockets? Ignore
@@ -1899,7 +1222,7 @@ static size_t SocketWaitAsync()
   cLog->LogDebugExSafe("Sockets waiting to close $ connections...",
     cSockets->size());
   const ssize_t stClosed = count_if(cSockets->begin(), cSockets->end(),
-    [](Socket*const sCptr) { return sCptr->SendDisconnectAndWait(); });
+    [](Socket*const sCptr) { return sCptr->SocketSendDisconnectAndWait(); });
   cLog->LogInfoExSafe("Sockets reset $ of $ connections!",
     stClosed, cSockets->size());
   // Return number of connections reset
@@ -1913,7 +1236,7 @@ static size_t SocketReset()
   cLog->LogDebugExSafe("Sockets closing $ connections...",
     cSockets->size());
   const ssize_t stClosed = count_if(cSockets->begin(), cSockets->end(),
-    [](Socket*const sCptr) { return sCptr->SendDisconnect(); });
+    [](Socket*const sCptr) { return sCptr->SocketSendDisconnect(); });
   cLog->LogInfoExSafe("Sockets reset $ of $ connections!",
     stClosed, cSockets->size());
   // Return number of connections reset
@@ -1950,8 +1273,6 @@ static CVarReturn SocketAgentModified(const StdString &strN, StdString &strV)
       cMetadata->MetadataGetShortTitle(), cMetadata->MetadataGetVersion());
   // Not empty to use user value instead
   else strV = strN;
-  // Set string view
-  cSockets->ssvUserAgent = strV;
   // We changed the value so return that
   return ACCEPT_HANDLED;
 }

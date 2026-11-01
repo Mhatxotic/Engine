@@ -11,9 +11,9 @@ namespace IMask {                      // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace IBit::P;               using namespace ICollector::P;
 using namespace IDim::P;               using namespace IDir::P;
-using namespace IError::P;             using namespace IImage::P;
-using namespace IImageData::P;         using namespace IImageDef::P;
-using namespace ILockable::P;          using namespace ILog::P;
+using namespace IError::P;             using namespace IGCHelper::P;
+using namespace IImage::P;             using namespace IImageDef::P;
+using namespace IImageSlot::P;         using namespace ILog::P;
 using namespace ILuaIdent::P;          using namespace ILuaLib::P;
 using namespace IMemory::P;            using namespace IName::P;
 using namespace ISerial::P;            using namespace IStd::P;
@@ -25,12 +25,11 @@ namespace P {                          // Start of public module namespace
 CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
   public MemoryVector,                 // Slots for each mask
-  public Lockable,                     // Lua garbage collector instruction
   public DimInt                        // Size of mask image
 { /* -- Variables ---------------------------------------------------------- */
   size_t           stAlloc;            // Size of all mask bitmaps in array
   /* -- Two masks overlap? ----------------------------------------- */ public:
-  bool IsCollide(const size_t stSourceId, const int iSrcX, const int iSrcY,
+  bool MaskIsCollide(const size_t stSourceId, const int iSrcX, const int iSrcY,
     const Mask &mCdest, const size_t stDestId, const int iDestX,
     const int iDestY) const
   { // Caculate distances and lengths between both bounds
@@ -65,7 +64,7 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     return false;
   }
   /* -- Two masks overlap with raycasting? --------------------------------- */
-  bool Raycast(const size_t stSourceId, const int iSrcX, const int iSrcY,
+  bool MaskIsRaycast(const size_t stSourceId, const int iSrcX, const int iSrcY,
     const Mask &mCdest, const size_t stDestId, const int iFromX,
     const int iFromY, int &iToX, int &iToY) const
   { // Make calculations
@@ -81,7 +80,7 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     // Iterations
     for(;iN > 0; --iN)
     { // Check collision and return if found? Set last good position
-      if(IsCollide(stSourceId, iSrcX, iSrcY, mCdest, stDestId, iX, iY))
+      if(MaskIsCollide(stSourceId, iSrcX, iSrcY, mCdest, stDestId, iX, iY))
         { iToX = iLX; iToY = iLY; return true; }
       // Check for errors
       else if(iError > 0) { iLX = iX; iX += iXinc; iError -= iDY; }
@@ -91,7 +90,7 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     return false;
   }
   /* -- Copy specified mask into this one ---------------------------------- */
-  void Copy(const size_t stDestId, const Mask &mCsrc,
+  void MaskCopy(const size_t stDestId, const Mask &mCsrc,
     const size_t stSourceId, const int iDestX, const int iDestY)
   { // Caculate distances and lengths between both bounds
     const int
@@ -122,7 +121,7 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     }
   }
   /* -- Merge specified mask into this one --------------------------------- */
-  void Merge(const Mask &mCsrc, const size_t stSourceId,
+  void MaskMerge(const Mask &mCsrc, const size_t stSourceId,
     const int iDestX, const int iDestY)
   { // Caculate distances and lengths between both bounds
     const int
@@ -148,7 +147,7 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     }
   }
   /* -- Erase specified mask into this one --------------------------------- */
-  void Erase(const size_t stDestId)
+  void MaskErase(const size_t stDestId)
   { // Bail if out of bounds
     if(DimGetWidth() <= 0 || DimGetHeight() <= 0) return;
     // Get bit mask surfaces for both masks
@@ -163,7 +162,7 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     }
   }
   /* -- Fill specified mask ------------------------------------------------ */
-  void Fill(const int iDX, const int iDY, const int iW, const int iH)
+  void MaskFill(const int iDX, const int iDY, const int iW, const int iH)
   { // Calculate distances and lengths between both bounds
     const int
       iXMax2 = iDX + iW,                iYMax2 = iDY + iH,
@@ -184,7 +183,7 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     }
   }
   /* -- Clear specified mask ----------------------------------------------- */
-  void Clear(const int iDX, const int iDY, const int iW, const int iH)
+  void MaskClear(const int iDX, const int iDY, const int iW, const int iH)
   { // Caculate distances and lengths between both bounds
     const int
       iXMax2 = iDX + iW,               iYMax2 = iDY + iH,
@@ -200,12 +199,11 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     { // Calculate destination position
       const int iDestYPos = iY * DimGetWidth();
       // Enumerate X-axis positions and fill the bits
-      for(int iX = iXMin; iX < iXMax; ++iX)
-        BitClear(cpD, iDestYPos + iX);
+      for(int iX = iXMin; iX < iXMax; ++iX) BitClear(cpD, iDestYPos + iX);
     }
   }
   /* -- Init --------------------------------------------------------------- */
-  void InitBlank(const StdStringView &ssvName, const unsigned uWidth,
+  void MaskInitBlank(const StdStringView &ssvName, const unsigned uWidth,
     const unsigned uHeight)
   { // Check dimension parameters
     if(!uWidth || !uHeight ||
@@ -222,23 +220,23 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     DimSet(static_cast<int>(uWidth), static_cast<int>(uHeight));
   }
   /* -- Init filled mask --------------------------------------------------- */
-  void InitOne(const StdStringView &ssvName, const unsigned uWidth,
+  void MaskInitOne(const StdStringView &ssvName, const unsigned uWidth,
     const unsigned uHeight)
   { // Initialise new mask memory
-    InitBlank(ssvName, uWidth, uHeight);
+    MaskInitBlank(ssvName, uWidth, uHeight);
     // Now fill it with 1's
-    back().MemFill<uint64_t>(0xFFFFFFFFFFFFFFFF);
+    back().MemFill<uint64_t>(0xFFFFFFFFFFFFFFFFULL);
   }
   /* -- Init cleared mask -------------------------------------------------- */
-  void InitZero(const StdStringView &ssvName, const unsigned uWidth,
+  void MaskInitZero(const StdStringView &ssvName, const unsigned uWidth,
     const unsigned uHeight)
   { // Initialise new mask memory
-    InitBlank(ssvName, uWidth, uHeight);
+    MaskInitBlank(ssvName, uWidth, uHeight);
     // Now fill it with zero's
     back().MemFill();
   }
   /* -- Dump a tile to disk ------------------------------------------------ */
-  void Dump(const size_t stId, const StdStringView &ssvFile) const
+  void MaskDump(const size_t stId, const StdStringView &ssvFile) const
   { // Get source slot
     const MemConst &mcSrc = (*this)[stId];
     // Copy the slot because the image init moves it
@@ -248,11 +246,9 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     // Setup raw image
     const Image imOut{ ssvFile, StdMove(mDst), DimGetWidth<unsigned>(),
       DimGetHeight<unsigned>(), BD_BINARY };
-    // Capture exceptions
-    try
-    { // Save bitmap to PNG
-      imOut.SaveFile(imOut.NameGet(), 0, IFMT_PNG);
-    } // exception occured?
+    // Capture exceptions and save bitmap to PNG
+    try { imOut.ImageSaveFile(imOut.NameGet(), 0, IFMT_PNG); }
+    // exception occured?
     catch(const StdException &)
     { // Close the file and delete it
       DirFileUnlink(imOut.NameGet());
@@ -261,12 +257,12 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     }
   }
   /* -- Initialise from an Image class ------------------------------------- */
-  void InitFromImage(Image &imC, const unsigned uTileWidth,
+  void MaskInitImage(Image &imC, const unsigned uTileWidth,
     const unsigned uTileHeight)
   { // Set texture name
     NameSet(imC.NameGet());
     // Must have slots
-    if(imC.IsNoSlots())
+    if(imC.ImageDataIsNoSlots())
       XC("No data in image object!", "Name", NameGet());
     // Check dimensions. We're also working with ints for sizes so we have
     // to limit the size to signed int range so check for that too.
@@ -276,12 +272,14 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
         XC("Invalid tile dimensions!",
           "Name", NameGet(), "Width", uTileWidth, "Height", uTileHeight);
     // Get first image slot and show error as we are not reversing this.
-    ImageSlot &bData = imC.GetSlots().front();
+    ImageSlot &bData = imC.ImageDataGetSlots().front();
     // Check bit depth
-    if(imC.GetBitsPerPixel() != 1)
+    if(imC.ImageDataGetBitsPerPixel() != 1)
       XC("Image is not monochrome!",
-        "Name",   NameGet(),            "Width",        bData.DimGetWidth(),
-        "Height", bData.DimGetHeight(), "BitsPerPixel", imC.GetBitsPerPixel());
+        "Name",         NameGet(),
+        "Width",        bData.DimGetWidth(),
+        "Height",       bData.DimGetHeight(),
+        "BitsPerPixel", imC.ImageDataGetBitsPerPixel());
     // Check image dimensions too. Again we're dealing with ints!
     if(!bData.DimIsSet() ||
       UtilIntWillOverflow<int>(bData.DimGetWidth()) ||
@@ -323,7 +321,7 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     // Get source buffer
     const unsigned char*const ucpS = bData.MemPtr<unsigned char>();
     // If bitmap is reversed?
-    if(imC.IsReversed())
+    if(imC.ImageDataIsReversed())
     { // Get height and width minus one.
       const size_t stTHeightM1 = stTHeight - 1;
       // Start iterating rows from the bottom
@@ -376,17 +374,17 @@ CTOR_BEGIN_DUO(Masks, Mask, CLHelperUnsafe, ICHelperUnsafe),
     // Tell log what we did
     cLog->LogInfoExSafe("Mask created $ ($x$) tiles from a $x$ $ bitmask.",
       size(), stTWidth, stTHeight, stWidth, stHeight,
-      imC.IsReversed() ? "reversed" : "non-reversed");
+      imC.ImageDataIsReversed() ? "reversed" : "non-reversed");
     // Set new size and tile size
     DimSet(static_cast<int>(stTWidth), static_cast<int>(stTHeight));
   }
   /* -- Get size of all masks ---------------------------------------------- */
-  size_t GetAlloc() const { return stAlloc; }
+  size_t MaskGetAlloc() const { return stAlloc; }
   /* -- Constructor -------------------------------------------------------- */
   Mask() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperMask{ cMasks, this },      // Register this object in collector
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     stAlloc(0)                         // Uninitialised allocated size
     /* -- No code ---------------------------------------------------------- */
     {}

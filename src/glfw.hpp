@@ -7,30 +7,33 @@
 ** ========================================================================= */
 #pragma once                           // Only one incursion allowed
 /* ------------------------------------------------------------------------- */
-namespace IGlFW {                      // Start of module namespace
+namespace IGlFW {                      // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICommon::P;            using namespace IError::P;
 using namespace IEvtWin::P;            using namespace IEvtMain::P;
-using namespace IGlFWBase::P;          using namespace IGlFWUtil::P;
-using namespace IGlFWCursor::P;        using namespace IGlFWWindow::P;
-using namespace IHelper::P;            using namespace ILog::P;
-using namespace IStd::P;               using namespace IString::P;
-using namespace IToken::P;             using namespace ISysUtil::P;
-using namespace IUtil::P;              using namespace Lib::GlFW;
+using namespace IGCHelper::P;          using namespace IGlFWBase::P;
+using namespace IGlFWUtil::P;          using namespace IGlFWCursor::P;
+using namespace IGlFWWindow::P;        using namespace IHelper::P;
+using namespace ILog::P;               using namespace IStd::P;
+using namespace IString::P;            using namespace IToken::P;
+using namespace ISysUtil::P;           using namespace IUtil::P;
+using namespace LOgl;
 /* ------------------------------------------------------------------------- */
 using CursorStandard = StdArray<GlFWCursor, CUR_MAX>;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Public typedefs ------------------------------------------------------ */
 using GlFWIconVector = StdVector<GLFWimage>; // Vector of GLFW image handles
-/* ========================================================================= */
+/* -- Class prototype and global ------------------------------------------- */
 class GlFW;                            // Class prototype
 static GlFW *cGlFW = nullptr;          // Pointer to global class
-class GlFW :                           // Root engine class
+/* -- Class body ----------------------------------------------------------- */
+class GlFW :                           // Members initially private
   /* -- Base classes ------------------------------------------------------- */
+  GCHelper<GlFW>,                      // Global pointer helper
   public InitHelper,                   // Initialisation helper
   public GlFWWindow,                   // GLFW window class
-  private CursorStandard               // Standard cursors list
+  CursorStandard                       // Standard cursors list
 { /* -- Private variables and functions ------------------------------------ */
   unsigned         uErrorLevel;        // Ignore further glfw errors
   const StdStringView ssvIntVersion;   // Internal (headers) version number
@@ -50,24 +53,24 @@ class GlFW :                           // Root engine class
   void GlFWOnMonitorChanged(GLFWmonitor*const mAffected, const int iAction) try
   { // Send event to process monitor which has to unsuspend the engine thread
     if(iAction == GLFW_CONNECTED)
-      cEvtWin->Execute(EWC_WIN_MONITOR,
+      cEvtWin->EvtCoreExecute(EWC_WIN_MONITOR,
         GlFWGetMonitorName(mAffected), nullptr);
     // Anything but connected means the name is invalid
     else if(iAction == GLFW_DISCONNECTED)
-      cEvtWin->Execute(EWC_WIN_MONITOR,
+      cEvtWin->EvtCoreExecute(EWC_WIN_MONITOR,
         nullptr, GlFWGetMonitorUserPointer<void*>(mAffected));
     // Invalid event
     else
-    { // Log invalid event and ask engine thread to quit and re-init window
+    { // Log invalid event and ask engine thread to quit and reinit window
       cLog->LogWarningExSafe("GlFW got invalid monitor change action of 0x$$!",
         StdIOSHex, iAction);
-      cEvtMain->RequestQuitThread();
+      cEvtMain->EvtMainRequestQuitThread();
     }
   } // Exceptions we have to handle since func could be in a thread GlFW owns.
   catch(const StdException &e)
-  { // Write error and ask engine thread to quit and re-init window
+  { // Write error and ask engine thread to quit and reinit window
     cLog->LogWarningExSafe("GlFW monitor event exception: $", e.what());
-    cEvtMain->RequestQuitThread();
+    cEvtMain->EvtMainRequestQuitThread();
   }
   /* -- Error handler prototype (full body at bottom) ---------------------- */
   static void GlFWOnHandleErrorStatic(int, const char*const);
@@ -105,9 +108,9 @@ class GlFW :                           // Root engine class
   /* -- DeInitialise all standard cursors ---------------------------------- */
   void GlFWDeInitCursors()
   { // Enumerate each created cursor and deinitialise it (NOT destroy it)
-    cLog->LogDebugExSafe("GlFW de-initialising $ standard cursors...", size());
+    cLog->LogDebugExSafe("GlFW deinitialising $ standard cursors...", size());
     for(GlFWCursor &gcObj : *this) gcObj.CursorDeInit();
-    cLog->LogInfoExSafe("GlFW de-initialised $ standard cursors.", size());
+    cLog->LogInfoExSafe("GlFW deinitialised $ standard cursors.", size());
   }
   /* -- Initialise all standard cursors ------------------------------------ */
   void GlFWInitCursors()
@@ -147,8 +150,8 @@ class GlFW :                           // Root engine class
   void GlFWDeInit()
   { // Ignore if class not initialised
     if(IHNotDeInitialise()) return;
-    // Report de-initialisation attempt
-    cLog->LogDebugSafe("GlFW subsystem de-initialising...");
+    // Report deinitialisation attempt
+    cLog->LogDebugSafe("GlFW class deinitialising...");
     // Destroy window if created
     this->WinDeInit();
     // Clear monitor change callback
@@ -159,13 +162,13 @@ class GlFW :                           // Root engine class
     glfwTerminate();
     // Delete error handler
     glfwSetErrorCallback(nullptr);
-    // Report de-initialisation successful
-    cLog->LogInfoSafe("GlFW subsystem de-initialised.");
+    // Report deinitialisation successful
+    cLog->LogInfoSafe("GlFW class deinitialised.");
   }
   /* -- Initialiser -------------------------------------------------------- */
   void GlFWInit()
   { // Report initialisation attempt
-    cLog->LogDebugSafe("GlFW subsystem initialising...");
+    cLog->LogDebugSafe("GlFW class initialising...");
     // Setup custom allocator
     const GLFWallocator gaInfo{ GlFWAlloc, GlFWReAlloc, GlFWFree, this };
     glfwInitAllocator(&gaInfo);
@@ -187,16 +190,16 @@ class GlFW :                           // Root engine class
     // Set monitor change callback
     GlFWSetMonitorCallback(GlFWOnMonitorChangedStatic);
     // Report initialisation successful
-    cLog->LogInfoSafe("GlFW subsystem initialised.");
+    cLog->LogInfoSafe("GlFW class initialised.");
   }
   /* -- Destructor ---------------------------------------------- */ protected:
   DTORHELPER(~GlFW, GlFWDeInit())
   /* -- Constructor -------------------------------------------------------- */
   GlFW() :                             // Default constructor (No arguments)
     /* -- Initialisers ----------------------------------------------------- */
+    GCHelper{ this, &cGlFW },          // Initialise global pointer
     InitHelper{ __FUNCTION__ },        // Set class function name
-    /* --------------------------------------------------------------------- */
-#define CURSOR(x) GlFWCursor{ GLFW_ ## x ## _CURSOR }
+#define CURSOR(x) GlFWCursor{ GLFW_##x##_CURSOR }
     CursorStandard{{                   // Define standard cursors
       CURSOR(ARROW),                   // [00] GLFW_ARROW_CURSOR
       CURSOR(CROSSHAIR),               // [01] GLFW_CROSSHAIR_CURSOR
@@ -212,17 +215,15 @@ class GlFW :                           // Root engine class
       CURSOR(VRESIZE)                  // [11] GLFW_VRESIZE_CURSOR
     }},                                // Should have specified CUR_MAX cursors
 #undef CURSOR                          // Done with this macro
-    /* --------------------------------------------------------------------- */
     uErrorLevel(0),                    // No errors occured
     ssvIntVersion{                     // Init internal version number
       STR(GLFW_VERSION_MAJOR) "."      // (?.x.x) Major
       STR(GLFW_VERSION_MINOR) "."      // (x.?.x) Minor
       STR(GLFW_VERSION_REVISION)       // (x.x.?) Revision
     },
-    /* --------------------------------------------------------------------- */
     bRawMouseSupported(false)          // Raw mouse support is detected soon
-    /* -- Set global pointer to static class ------------------------------- */
-    { cGlFW = this; }
+    /* -- No code ---------------------------------------------------------- */
+    {}
 };/* ----------------------------------------------------------------------- */
 /* -- Process a glfw error ------------------------------------------------- */
 void GlFW::GlFWOnHandleErrorStatic(int iCode, const char*const cpDesc)

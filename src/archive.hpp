@@ -15,15 +15,15 @@ using namespace ICommon::P;            using namespace ICollector::P;
 using namespace ICrypt::P;             using namespace ICVarDef::P;
 using namespace IDir::P;               using namespace IError::P;
 using namespace IEvtMain::P;           using namespace IFileMap::P;
-using namespace IFlags::P;             using namespace ILockable::P;
+using namespace IFlags::P;             using namespace IGCHelper::P;
 using namespace ILog::P;               using namespace ILuaIdent::P;
 using namespace ILuaLib::P;            using namespace IPSplit::P;
 using namespace IMemory::P;            using namespace IMutex::P;
 using namespace IName::P;              using namespace ISerial::P;
 using namespace IStd::P;               using namespace IStdLib::P;
 using namespace IString::P;            using namespace ISystem::P;
-using namespace ISysUtil::P;           using namespace IUtf::P;
-using namespace Lib::SevenZip;
+using namespace ISysUtil::P;           using namespace IUtfDecoder::P;
+using namespace L7z;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Public typedefs ------------------------------------------------------ */
@@ -39,20 +39,19 @@ CTOR_BEGIN_ASYNC(Archives, Archive, CLHelperSafe,
   static void Free(ISzAllocPtr, void*const vpAddress)
     { StdFree(vpAddress); }
 );/* ----------------------------------------------------------------------- */
-BUILD_FLAGS(Archive,                   // Archive flags
+BUILD_FLAGS(unsigned, Archive,         // Archive flags
   /* ----------------------------------------------------------------------- */
-  AE_STANDBY                {Flag(0)}, // Archive on standby?
-  AE_FILEOPENED             {Flag(1)}, // Archive file handle opened?
-  AE_SETUPL2R               {Flag(2)}, // Allocated look2read structs?
-  AE_ARCHIVEINIT            {Flag(3)}  // Allocated archive structs?
+  AE_STANDBY         {ArchiveFlag[0]}, // Archive on standby?
+  AE_FILEOPENED      {ArchiveFlag[1]}, // Archive file handle opened?
+  AE_SETUPL2R        {ArchiveFlag[2]}, // Allocated look2read structs?
+  AE_ARCHIVEINIT     {ArchiveFlag[3]}  // Allocated archive structs?
 );/* ----------------------------------------------------------------------- */
 CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
   public AsyncLoaderArchive,           // Async manager for off-thread loading
-  public Lockable,                     // Lua garbage collect instruction
   public ArchiveFlags,                 // Archive initialisation flags
-  private MutexLock,                   // Mutex for condition variable
-  private condition_variable           // Waiting for async ops to complete
+  MutexLock,                           // Mutex for condition variable
+  StdCondVar                           // Waiting for async ops to complete
 { /* -- Private Variables -------------------------------------------------- */
   AtomicSizeT      astInUse;           // API in use reference count
   /* ----------------------------------------------------------------------- */
@@ -104,7 +103,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
       // failed
       if(const int iCode = SzArEx_Extract(&csaeRef, &cltrRef.vt, uSrcId,
          &uBlockIndex, &ucpData, &stUncompressed, &stOffset, &stCompressed,
-         &cParent->isaData, &cParent->isaData))
+         &ctParent.isaData, &ctParent.isaData))
         XC("Failed to extract file",
           "Archive", NameGet(), "File", ssvFile,
           "Index",   uSrcId,    "Code", iCode,
@@ -140,7 +139,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
       Memory mData{ stCompressed,
         reinterpret_cast<void*>(ucpData + stOffset) };
       // Free the data that was allocated by LZMA as we had to copy it
-      cParent->isaData.Free(nullptr, reinterpret_cast<void*>(ucpData));
+      ctParent.isaData.Free(nullptr, reinterpret_cast<void*>(ucpData));
       // Return newly added item
       FileMap fmFile{ ssvFile, StdMove(mData), ArchiveGetCreatedTime(uSrcId),
         ArchiveGetModifiedTime(uSrcId) };
@@ -153,13 +152,13 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
     catch(...)
     { // Free the block if it was allocated and rethrow the error
       if(ucpData)
-        cParent->isaData.Free(nullptr, reinterpret_cast<void*>(ucpData));
+        ctParent.isaData.Free(nullptr, reinterpret_cast<void*>(ucpData));
       throw;
     }
   }
   /* -- Free the decopmression buffer if it was created -------------------- */
   void ArchiveCleanupLookToRead(CLookToRead2 &cltrRef)
-    { if(cltrData.buf) ISzAlloc_Free(&cParent->isaData, cltrRef.buf); }
+    { if(cltrData.buf) ISzAlloc_Free(&ctParent.isaData, cltrRef.buf); }
   /* -- Initialise Look2Read structs --------------------------------------- */
   void ArchiveSetupLookToRead(CFileInStream &cfisRef, CLookToRead2 &cltrRef)
   { // Setup vtables and stream pointers
@@ -168,11 +167,11 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
     cltrRef.realStream = &cfisRef.vt;
     // Need to allocate transfer buffer in later LZMA.
     cltrRef.buf = reinterpret_cast<Byte*>
-      (ISzAlloc_Alloc(&cParent->isaData, cParent->stExtractBufSize));
+      (ISzAlloc_Alloc(&ctParent.isaData, ctParent.stExtractBufSize));
     if(!cltrData.buf)
       XC("Error allocating buffer for archive!",
-        "Archive", NameGet(), "Bytes", cParent->stExtractBufSize);
-    cltrRef.bufSize = cParent->stExtractBufSize;
+        "Archive", NameGet(), "Bytes", ctParent.stExtractBufSize);
+    cltrRef.bufSize = ctParent.stExtractBufSize;
     // Initialise look2read structs. On p7zip, the buffer allocation is already
     // done for us.
     LookToRead2_INIT(&cltrRef)
@@ -254,7 +253,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
         { // Open new archive and throw error if it failed
           if(const int iCode = ArchiveOpenFile(&cfisData2.file))
             XC("Failed to open archive!",
-              "Archive", NameGet(),      "Index", suimciIt->second,
+              "Archive", NameGet(),       "Index", suimciIt->second,
               "File",    suimciIt->first, "Code",  iCode,
               "Reason",  CodecGetLzmaErrString(iCode));
           // Custom start position specified
@@ -262,7 +261,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
              cSystem->SeekFile(ArchiveCFISToOSHandle(cfisData),
                ullArchPos) != ullArchPos)
             XC("Failed to seek in archive!",
-              "Archive", NameGet(),      "Index",    suimciIt->second,
+              "Archive", NameGet(),       "Index",    suimciIt->second,
               "File",    suimciIt->first, "Position", ullArchPos);
           // Load archive
           ArchiveSetupLookToRead(cfisData2, cltrData2);
@@ -270,9 +269,9 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
           SzArEx_Init(&csaeData2);
           // Initialise archive database and if failed, just log it
           if(const int iCode = SzArEx_Open(&csaeData2,
-            &cltrData2.vt, &cParent->isaData, &cParent->isaData))
+            &cltrData2.vt, &ctParent.isaData, &ctParent.isaData))
               XC("Failed to load archive!",
-                "Archive", NameGet(),      "Index", suimciIt->second,
+                "Archive", NameGet(),       "Index", suimciIt->second,
                 "File",    suimciIt->first, "Code",  iCode,
                 "Reason",  CodecGetLzmaErrString(iCode));
           // Decompress the buffer using our duplicated handles
@@ -281,7 +280,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
           // Clean up look to read
           ArchiveCleanupLookToRead(cltrData2);
           // Free memory
-          SzArEx_Free(&csaeData2, &cParent->isaData);
+          SzArEx_Free(&csaeData2, &ctParent.isaData);
           // Close archive
           if(File_Close(&cfisData2.file))
             cLog->LogWarningExSafe("Archive failed to close archive '$': $!",
@@ -293,7 +292,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
         { // Clean up look to read
           ArchiveCleanupLookToRead(cltrData2);
           // Free memory
-          SzArEx_Free(&csaeData2, &cParent->isaData);
+          SzArEx_Free(&csaeData2, &ctParent.isaData);
           // Close archive
           if(File_Close(&cfisData2.file))
             cLog->LogWarningExSafe("Archive failed to close archive '$': $!",
@@ -303,7 +302,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
         } // Extract block
       } // Extract and return decompressed file
       else return ArchiveExtract(strFile, uSrcId, cltrData, csaeData);
-    }, try_to_lock);
+    }, StdTryToLock);
   }
   /* -- Loads a file from archive by filename ------------------------------ */
   FileMap ArchiveExtract(const StdStringView &ssvFile)
@@ -317,7 +316,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
   bool ArchiveFileExists(const StdStringView &ssvFile) const
     { return ArchiveGetFileIterator(ssvFile) != suimFiles.cend(); }
   /* -- Loads the specified archive ---------------------------------------- */
-  void AsyncReady(FileMap &)
+  bool AsyncReady(FileMap &)
   { // Open archive and throw and show errno if it failed
     if(const int iCode = ArchiveOpenFile(&cfisData.file))
       XCS("Error opening archive!", "Archive", NameGet(), "Code", iCode);
@@ -340,11 +339,14 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
     // Init lzma data
     SzArEx_Init(&csaeData);
     FlagSet(AE_ARCHIVEINIT);
-    // Initialise archive database and if failed, just log it
+    // Initialise archive database and if failed?
     if(const int iCode = SzArEx_Open(&csaeData, &cltrData.vt,
-       &cParent->isaData, &cParent->isaData))
-      return cLog->LogWarningExSafe("Archive '$' not opened with code $ ($)!",
-        NameGet(), iCode, CodecGetLzmaErrString(iCode));
+       &ctParent.isaData, &ctParent.isaData))
+    { // Log the error and free the memory
+      cLog->LogWarningExSafe("Archive '$' not opened with $<$>!",
+        NameGet(), CodecGetLzmaErrString(iCode), iCode);
+      return true;
+    }
     // Alocate memory for quick access via index vector. 7-zip won't tell us
     // how many files and directories there are individually so we'll reserve
     // memory for the maximum amount of entries in the 7-zip file. We'll shrink
@@ -397,18 +399,22 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
         ArchiveGetNumDirsString());
     // Archive is empty?
     else cLog->LogWarningExSafe("Archive loaded empty '$'!", NameGet());
+    // Do not free memory
+    return false;
   }
   /* -- Loads archive synchronously at specified position ------------------ */
-  void InitFromFile(const StdStringView &ssvFile, const uint64_t ullPosition)
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+  void InitFromFile(StrType &&strFile, const uint64_t ullPosition)
   { // Store position and set filename without filename checking
     ullArchPos = ullPosition;
-    SyncInitFileDisk(ssvFile);
+    SyncInitFileDisk(StdForward<StrType>(strFile), "archivefs");
   }
   /* -- Default constructor ------------------------------------------------ */
   Archive() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperArchive{ cArchives },      // Initialise collector with this obj
-    SerialSlave{ cParent->Serial() },  // Initialise identification number
+    SerialSlave{ ctParent.Serial() },  // Initialise identification number
     AsyncLoaderArchive{ this,          // Initialise async collector
       EMC_MP_ARCHIVE },                // " our archive async event
     ArchiveFlags{ AE_STANDBY },        // Set default archive flags
@@ -438,7 +444,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
       MutexUniqueCall([this](UniqueLock &ulLock){
         wait(ulLock, [this]{ return !astInUse; }); });
     } // Free archive structs if allocated
-    if(FlagIsSet(AE_ARCHIVEINIT)) SzArEx_Free(&csaeData, &cParent->isaData);
+    if(FlagIsSet(AE_ARCHIVEINIT)) SzArEx_Free(&csaeData, &ctParent.isaData);
     // Memory allocated? Free memory allocated for buffer
     if(FlagIsSet(AE_SETUPL2R)) ArchiveCleanupLookToRead(cltrData);
     // Close archive handle
@@ -446,7 +452,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
       cLog->LogWarningExSafe("Archive failed to close archive '$': $!",
         NameGet(), SysError());
     // Log shutdown
-    cLog->LogInfoExSafe("Archive unloaded '$' successfully.", NameGet());
+    cLog->LogInfoExSafe("Archive unloaded '$'.", NameGet());
   )
 };/* ----------------------------------------------------------------------- */
 CTOR_END_ASYNC_NOFUNCS(Archives, Archive, ARCHIVE, ARCHIVE, // Finish collector
@@ -464,13 +470,15 @@ static bool ArchiveFileExists(const StdStringView &ssvFile)
   });
 }
 /* -- Create and check a dynamic archive ----------------------------------- */
-static Archive *ArchiveInitNew(const StdString &strFile, const size_t stSize=0)
+  template<class StrType>
+    requires StdIsStrOrCStr<StrType>
+static Archive *ArchiveInitNew(StrType &&strFile, const size_t stSize = 0)
 { // Dynamically create the archive. The pointer is recorded in the parent
   // Archives collector class. Load the archive and return archive if there are
   // entries inside it.
   using ArchivePtr = StdUniquePtr<Archive>;
   ArchivePtr apClass{ new Archive };
-  apClass->InitFromFile(strFile, stSize);
+  apClass->InitFromFile(StdForward<StrType>(strFile), stSize);
   return !apClass->ArchiveGetFileList().empty() ||
     !apClass->ArchiveGetDirList().empty() ? apClass.release() : nullptr;
 }
@@ -523,7 +531,7 @@ static CVarReturn ArchiveScan(const char*const cpType, const StdString &ssvDir,
     // Dynamically create the archive. The pointer is recorded in the parent
     // and is referenced from there when loading other files. If succeeded?
     if(const Archive*const aPtr =
-      ArchiveInitNew({ StrAppend(ssvDir, dempPair.first) }))
+      ArchiveInitNew(StrAppend(ssvDir, dempPair.first)))
     { // Add counters to grand totals
       stFiles += aPtr->ArchiveGetFileList().size();
       stDirs += aPtr->ArchiveGetDirList().size();
