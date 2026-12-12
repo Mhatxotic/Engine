@@ -114,8 +114,9 @@ struct ConLibBase
   const CoreFlagsConst cfcRequired;    // Required core flags
   const ConCbFunc      ccfFunc;        // Callback function
   /* -- Initialiser constructor -------------------------------------------- */
-  ConLibBase(const StrType &strNName, unsigned uNMinimum, unsigned uNMaximum,
-    const CoreFlagsConst cfcNRequired, const ConCbFunc &ccfNFunc) :
+  ConLibBase(const StrType &strNName, const unsigned uNMinimum,
+    const unsigned uNMaximum, const CoreFlagsConst cfcNRequired,
+    const ConCbFunc ccfNFunc) :
     /* -- Initialisers ----------------------------------------------------- */
     strName{strNName},                 uMinimum(uNMinimum),
     uMaximum(uNMaximum),               cfcRequired(cfcNRequired),

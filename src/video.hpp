@@ -1052,8 +1052,6 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
         while(VideoHandleAudioVideo() && !stFWaiting);
       // Video only? Loop until we get a frame
       else while(VideoHandleVideoOnly() && !stFWaiting);
-      // Force frame to draw because it will be set to skip due to a/v sync
-      faData[stFActive].bDraw = true;
     } // Force frame to draw because it will be set to skip due to a/v sync
     faData[stFActive].bDraw = true;
     // Render the frame

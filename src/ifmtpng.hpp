@@ -115,7 +115,7 @@ class CodecPNG :                       // Members initially private
     pwC.Meta("Author", cMetadata->MetadataGetAuthor());
     pwC.Meta("Title",
       StrAppend(cMetadata->MetadataGetTitle(), " Exported Image" ));
-    pwC.Meta("Contributor", StrFormat("$ with $ ($ by $)",
+    pwC.Meta("Contributor", StrFormat("$ ($ by $)",
       cOgl->OglGetRenderer(), cOgl->OglGetVersion(), cOgl->OglGetVendor()));
     pwC.Meta("Copyright", cMetadata->MetadataGetCopyright());
     pwC.Meta("Creation Time",
