@@ -25,4 +25,4 @@ We have a non-standard layout for includes to help keep compiler output messages
 | `theora/` | [Theora](https://github.com/xiph/theora) | Linux can use built in headers. |
 | `zlib/` | [Z-Lib](https://github.com/madler/zlib) | Linux can use built in headers. |
 
-## Copyright © 2006-2026 Mhatxotic Design. All Rights Reserved.
+## Copyright © 2006-2027 Mhatxotic Design. All Rights Reserved.

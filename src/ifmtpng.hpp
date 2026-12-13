@@ -126,7 +126,7 @@ class CodecPNG :                       // Members initially private
     pwC.Meta("Publisher", StrFormat("$ ($) v$.$.$.$ ($-bit $)",
       cSystem->ENGName(), cSystem->ENGBuildType(), cSystem->ENGMajor(),
       cSystem->ENGMinor(), cSystem->ENGBuild(), cSystem->ENGRevision(),
-      cSystem->ENGBits(), cSystem->ENGTarget(), cSystem->ENGAuthor()));
+      StdBits, cSystem->ENGTarget(), cSystem->ENGAuthor()));
     pwC.Meta("Source", cMetadata->MetadataGetWebsite());
     pwC.Meta("Version", cMetadata->MetadataGetVersion());
     // Create vector array to hold pointers to each scanline

@@ -328,7 +328,7 @@ LLFUNC(GetVersion, 12,
   LuaUtilPushExtStr(lS, cSystem->ENGName());
   LuaUtilPushExtStr(lS, cSystem->ENGAuthor());
   LuaUtilPushVar(lS, cSystem->ENGMajor(), cSystem->ENGMinor(),
-    cSystem->ENGBuild(), cSystem->ENGRevision(), cSystem->ENGBits(),
+    cSystem->ENGBuild(), cSystem->ENGRevision(), StdBits,
     cSystem->ENGBuildType());
   LuaUtilPushExtStr(lS, cSystem->ENGTarget());
   LuaUtilPushExtStr(lS, cSystem->ENGCompiled());

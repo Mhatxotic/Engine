@@ -165,7 +165,6 @@ class SysVersion :
   const StdString &ENGLoc() const { return smdEng.GetLoc(); }
   const StdString &ENGName() const { return smdEng.GetDesc(); }
   const StdString &ENGVersion() const { return smdEng.GetVersion(); }
-  unsigned ENGBits() const { return sizeof(void*)<<3; }
   unsigned ENGBuild() const { return smdEng.GetBuild(); }
   unsigned ENGMajor() const { return smdEng.GetMajor(); }
   unsigned ENGMinor() const { return smdEng.GetMinor(); }

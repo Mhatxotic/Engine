@@ -5,4 +5,4 @@ The **engine** also contains very strong cryptographic technologies which [might
 
 The **engine** *source code* and *repository* are supplied for **reference only** so people (**guest** authors and **end** users) can confidently trust the projects that are made with it and try to help us improve the engine if necessary. However, it is also now public as a result so we cannot stop anyone from doing what they want with it. Our hope is that if you **only** do good things with this engine, then it would be greatly appreciated if you could be as so kind as to credit us and help improve the engine source code farther or send any positive form of gratitude as you see fit.
 
-## Copyright © 2006-2026 Mhatxotic Design. All Rights Reserved.
+## Copyright © 2006-2027 Mhatxotic Design. All Rights Reserved.

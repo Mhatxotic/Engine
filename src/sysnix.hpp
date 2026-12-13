@@ -298,7 +298,7 @@ class SysCore :
   /* -- Enum modules ------------------------------------------------------- */
   SysModMap EnumModules()
   { // Make verison string
-    StdString strVersion{ StrAppend(sizeof(void*)*8, "-bit version") };
+    StdString strVersion{ StrAppend(StdBits, "-bit version") };
     // Mod list
     SysModMap smmMap;
     smmMap.emplace(make_pair(0UL, SysModule{ GetExeName(), VER_MAJOR,
@@ -323,7 +323,7 @@ class SysCore :
       tsvVersion.empty()    ? 0 : StrToNum<unsigned>(tsvVersion[0]),
       tsvVersion.size() < 2 ? 0 : StrToNum<unsigned>(tsvVersion[1]),
       tsvVersion.size() < 3 ? 0 : StrToNum<unsigned>(tsvVersion[2]),
-      sizeof(void*)<<3, StdMove(strCode), DetectElevation(), false };
+      StdBits, StdMove(strCode), DetectElevation(), false };
   }
   /* ----------------------------------------------------------------------- */
   ExeData GetExecutableData() { return { 0, 0, false, false }; }

@@ -40,15 +40,17 @@ using PFStrings = LookupArray<TH_PF_NFORMATS>;
 const PFStrings    pfStrings;          // Pixel format strings list
 double             dAudioBufferSize;   // Default audio buffer size
 size_t             stIOBufferSize;     // Default IO buffer size
-double             dDeadband;,,        // Maximum drift before pitch change
+double             dDeadband;          // Maximum drift before pitch change
+const StdStringView svTheora;          // Theora name label
+const StdStringView svVorbis;,,        // Vorbis name label
 /* -- Derived classes ------------------------------------------------------ */
 private LuaEvtMaster<Video, LuaEvtTypeParam<Video>>); // Lua event
 /* ------------------------------------------------------------------------- */
 BUILD_FLAGS(unsigned, Video,           // Video flags
   /* ----------------------------------------------------------------------- */
   FL_NONE              {VideoFlag[0]}, // No flags set?
-  FL_THEORA            {VideoFlag[1]}, // Have a theora stream?
-  FL_VORBIS            {VideoFlag[2]}, // Have a vorbis stream?
+  FL_THEORA            {VideoFlag[1]}, // Have a Theora stream?
+  FL_VORBIS            {VideoFlag[2]}, // Have a Vorbis stream?
   FL_GLINIT            {VideoFlag[3]}, // Video output initialised?
   FL_KEYED             {VideoFlag[4]}, // Video is keyed?
   FL_FDR               {VideoFlag[5]}, // Video is full dynamic range?
@@ -66,8 +68,8 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   public AsyncLoaderVideo,             // Asynchronous laoding of videos
   public LuaEvtSlave<Video>,           // Lua asynchronous events
   public VideoFlags,                   // Video settings flags
-  private Interval,                    // Frame playback timing helper
-  private MutexLock                    // mutex for uploading data
+  Interval,                            // Frame playback timing helper
+  MutexLock                            // mutex for uploading data
 { /* -- Typedefs ----------------------------------------------------------- */
   struct YCbCr                         // Y/Cb/Cr plane data
   { /* -- Public variables ------------------------------------------------- */
@@ -176,17 +178,17 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     // EOF or buffer invalid so return error
     return true;
   }
-  /* -- Rewind the theora stream ------------------------------------------- */
+  /* -- Rewind the Theora stream ------------------------------------------- */
   void VideoDoRewind()
   { // Rewind video to start
     fmFile.FileMapRewind();
-    // Tell theora we reset the video position
+    // Tell Theora we reset the video position
     if(FlagIsSet(FL_THEORA))
       VideoSetParameter<ogg_int64_t>(TH_DECCTL_SET_GRANPOS, 0);
-    // Reset Vorbis dsp as required by documentation
+    // Reset Vorbis DSP as required by documentation
     if(FlagIsSet(FL_VORBIS)) vorbis_synthesis_restart(&vdsData);
   }
-  /* -- Rewind the theora stream and reset variables ----------------------- */
+  /* -- Rewind the Theora stream and reset variables ----------------------- */
   void VideoDoRewindAndReset()
   { // Rewind video to start
     VideoDoRewind();
@@ -196,13 +198,13 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     // Reset counters
     adVideoTime = adAudioTime = dDrift = aldAudioBuffer = 0.0;
   }
-  /* -- Set theora decoder control ----------------------------------------- */
+  /* -- Set Theora decoder control ----------------------------------------- */
   template<typename IntType = int>
     requires StdIsIntegral<IntType>
   int VideoSetParameter(const int iVariable, IntType itValue)
     { return th_decode_ctl(tdcPtr, iVariable,
         reinterpret_cast<void*>(&itValue), sizeof(itValue)); }
-  /* -- Get theora decoder value ------------------------------------------- */
+  /* -- Get Theora decoder value ------------------------------------------- */
   template<typename IntType = int>
     requires StdIsIntegral<IntType>
   IntType VideoGetParameter(const int iVariable) const
@@ -236,7 +238,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     { // If frames are available, but we're way behind the video?
       ALfloat **alfpaPCM;
       if(const int iFrames = vorbis_synthesis_pcmout(&vdsData, &alfpaPCM))
-      { // Tell vorbis how much we read
+      { // Tell Vorbis how much we read
         vorbis_synthesis_read(&vdsData, iFrames);
         // Set audio time
         adAudioTime = vorbis_granule_time(&vdsData, vdsData.granulepos);
@@ -244,7 +246,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
         bParsed = true;
         // No need to do anymore if there is no source
         if(VideoIsSourceUnavailable()) break;
-        // Convert vorbis frames to correct type dealing with memory
+        // Convert Vorbis frames to correct type dealing with memory
         const size_t stFrames = static_cast<size_t>(iFrames),
           // Get number of channels as size_t
           stChannels = static_cast<size_t>(VideoGetChannels());
@@ -318,7 +320,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
               // Submits vorbis_block for assembly into the final PCM audio
               if(vorbis_synthesis_blockin(&vdsData, &vbData) == OV_EINVAL)
                 cLog->LogWarningExSafe(
-                  "Video '$' vorbis synthesis failed!", NameGet());
+                  "Video '$' Vorbis synthesis failed!", NameGet());
               // See if there is more audio
               break;
             // If the packet is not an audio packet?
@@ -328,7 +330,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
             // Unknown error
             default: XC("Unknown audio synthesis result!",
                        "Name", NameGet(), "Result", iR2);
-          } // See if there is more vorbis packets
+          } // See if there is more Vorbis packets
           continue;
         // If we are out of sync and there is a gap in the data?
         case -1: break;
@@ -463,7 +465,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     // If enough audio buffered and time is moving? Thread can breathe a little
     if(aldAudioBuffer >= aldAudBufMax && VideoGetAudioTime() >= 0.0)
       StdSuspend(cd10MS);
-    // Parse and render more vorbis data and if we didn't?
+    // Parse and render more Vorbis data and if we didn't?
     else if(!VideoParseAndRenderVorbisData())
     { // Try to load more raw data and return if we're at the end of file
       if(LoadRawData()) return false;
@@ -514,7 +516,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     if((VideoIsSourceUnavailable() || aldAudioBuffer < aldAudBufMax) &&
       VideoParseAndRenderVorbisData())
         bAudioParsed = true;
-    // Have theora stream and we've got enough audio buffered?
+    // Have Theora stream and we've got enough audio buffered?
     if(aldAudioBuffer >= aldAudBufMax)
     { // If it is not time to process a frame yet?
       if(CIIsNotTriggered())
@@ -616,7 +618,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
         // Get data
         th_img_plane &tipD = yccFrame.tipP;
         // Set unpack row length because of how the image data is formatted
-        // by the vorbis api
+        // by the Vorbis api
         cOgl->OglSetUnpackRowLength(tipD.stride);
         // Now upload the image data to opengl, the memory is already
         // pre-allocated
@@ -671,13 +673,13 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     fmFile.FileMapSwap(fmData);
     // Ok, Ogg parsing. The idea here is we have a bitstream that is made up of
     // Ogg pages. The libogg sync layer will find them for us. There may be
-    // pages from several logical streams interleaved; we find the first theora
+    // pages from several logical streams interleaved; we find the first Theora
     // stream and ignore any others. Then we pass the pages for our stream to
     // the libogg stream layer which assembles our original set of packets out
     // of them. It's the packets that libtheora actually knows how to handle.
     // Start up Ogg stream synchronization layer
     ogg_sync_init(&osysData);
-    // Init supporting Theora and vorbis structures needed in header parsing
+    // Init supporting Theora and Vorbis structures needed in header parsing
     th_comment_init(&tcData);
     th_info_init(&tiData);
     vorbis_comment_init(&vcData);
@@ -699,10 +701,10 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
         case 0:
         { // If we're end of file then it wasn't a valid stream
           if(fmFile.FileMapIsEOF())
-            XC("Not a valid ogg/theora stream!", "Name", NameGet());
+            XC("Not a valid ogg/Theora stream!", "Name", NameGet());
           // Try to rebuffer more data and throw error if error reading
           if(VideoDoIOBuffer())
-            XC("Read ogg/theora stream error!",
+            XC("Read ogg/Theora stream error!",
               "Name", NameGet(), "Reason", StrFromErrNo());
           // Done
           break;
@@ -717,19 +719,21 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
             bDone = true;
             // Break all loops
             break;
-          } // Init stream
+          } // Init stream and try another stream state if failed
           ogg_stream_state ossTest;
-          ogg_stream_init(&ossTest, ogg_page_serialno(&opgData));
+          if(ogg_stream_init(&ossTest, ogg_page_serialno(&opgData))) break;
+          // Add completed page to bitstream
           ogg_stream_pagein(&ossTest, &opgData);
+          // Assemble the data packet for output to the codec decoding engine
           ogg_stream_packetout(&ossTest, &opkData);
-          // Try Theora. If it is theora -- save this stream state
+          // Try Theora. If it is Theora -- save this stream state
           if(!iGotTheoraPage &&
-            th_decode_headerin(&tiData, &tcData, &tsiPtr, &opkData) >= 0)
-              { ostsTheora = ossTest; iGotTheoraPage = 1; }
-          // Not Theora, try Vorbis. If it is vorbis -- save this stream state
+              th_decode_headerin(&tiData, &tcData, &tsiPtr, &opkData) >= 0)
+            { ostsTheora = ossTest; iGotTheoraPage = 1; }
+          // Not Theora, try Vorbis. If it is Vorbis? save this stream state
           else if(!iGotVorbisPage &&
-            vorbis_synthesis_headerin(&viData, &vcData, &opkData) == 0)
-              { ostsVorbis = ossTest; iGotVorbisPage = 1; }
+              vorbis_synthesis_headerin(&viData, &vcData, &opkData) == 0)
+            { ostsVorbis = ossTest; iGotVorbisPage = 1; }
           // Whatever it is, we don't care about it
           else ogg_stream_clear(&ossTest);
           // Fall through to break
@@ -746,9 +750,9 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     // We're expecting more header packets
     while((iGotTheoraPage && iGotTheoraPage < 3) ||
           (iGotVorbisPage && iGotVorbisPage < 3))
-    { // look for further theora headers
+    { // look for further Theora headers
       while(iGotTheoraPage && iGotTheoraPage < 3)
-      { // Is not a valid theora packet? Ignore. Might be a vorbis packet
+      { // Is not a valid Theora packet? Ignore. Might be a Vorbis packet
         if(ogg_stream_packetout(&ostsTheora, &opkData) != 1) break;
         // decode the headers
         if(!th_decode_headerin(&tiData, &tcData, &tsiPtr, &opkData))
@@ -756,9 +760,9 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
             "Name", NameGet());
         // Got the page
         ++iGotTheoraPage;
-      } // Look for further vorbis headers
+      } // Look for further Vorbis headers
       while(iGotVorbisPage && iGotVorbisPage < 3)
-      { // Is not a valid theora packet? Ignore. Might be a vorbis packet
+      { // Is not a valid Theora packet? Ignore. Might be a Vorbis packet
         if(ogg_stream_packetout(&ostsVorbis, &opkData) != 1) break;
         // decode the headers
         if(vorbis_synthesis_headerin(&viData, &vcData, &opkData))
@@ -794,7 +798,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       // Allocate a new one and throw error if not allocated
       tdcPtr = th_decode_alloc(&tiData, tsiPtr);
       if(!tdcPtr)
-        XC("Error creating theora decoder context!",
+        XC("Error creating Theora decoder context!",
           "Name", NameGet());
       // Calculate FPS of video
       dFPS = static_cast<double>(tiData.fps_numerator) /
@@ -810,8 +814,8 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
          VideoGetFrameHeight() > uMaxTexSize)
         XC("The currently active graphics device does not support a "
           "texture size that would fit the video dimensions!",
-          "Name", NameGet(),       "Width", VideoGetFrameWidth(),
-          "Height",     VideoGetFrameHeight(), "Limit", uMaxTexSize);
+          "Name",   NameGet(),             "Width", VideoGetFrameWidth(),
+          "Height", VideoGetFrameHeight(), "Limit", uMaxTexSize);
       // Verify colour space
       switch(VideoGetColourSpace())
       { // Valid colour spaces
@@ -854,12 +858,12 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       if(VideoGetChannels() < 1 || VideoGetChannels() > 2)
         XC("Video playback channel count of not supported!",
           "Name", NameGet(), "Channels", VideoGetChannels());
-      // Initialise vorbis synthesis
+      // Initialise Vorbis synthesis
       if(vorbis_synthesis_init(&vdsData, &viData))
-        XC("Failed to initialise vorbis synthesis!", "Name", NameGet());
-      // Initialise vorbis block
+        XC("Failed to initialise Vorbis synthesis!", "Name", NameGet());
+      // Initialise Vorbis block
       if(vorbis_block_init(&vdsData, &vbData))
-        XC("Failed to initialise vorbis block!", "Name", NameGet());
+        XC("Failed to initialise Vorbis block!", "Name", NameGet());
       // Calculate memory required for buffering audio and verify the size
       // since we don't know if someone's sending us dodgy bitrate values
       const double dMem =
@@ -909,14 +913,14 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       viData.bitrate_nominal, StrToBits(viData.bitrate_nominal),
       viData.bitrate_lower, StrToBits(viData.bitrate_lower),
       viData.bitrate_window, StrToBits(viData.bitrate_window));
-    // Parse vorbis comments and if not empty? Enumerate and log each one
+    // Parse Vorbis comments and if not empty? Enumerate and log each one
     if(cLog->LogHasLevel(LH_DEBUG))
     { // Prepare data for lists
       using ListPair = StdPair<const StdStringView&, StrNCStrMap&>;
       using Lists = StdArray<const ListPair, 2>;
-      static const StdStringView svTheora{ "Theora" }, svVorbis{ "Vorbis" };
-      const Lists lLists{ { { svTheora, sncsmThMetaData },
-                            { svVorbis, sncsmVoMetaData } } };
+      const Videos &vParent = ICHelperVideo::ctParent;
+      const Lists lLists{ { { vParent.svTheora, sncsmThMetaData },
+                            { vParent.svVorbis, sncsmVoMetaData } } };
       // Write Theora comments iv available
       for(const ListPair lpPair : lLists)
       { // Ignore if empty else log metadata for specified list
@@ -930,9 +934,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     } // Set stopped
     FlagSet(FL_STOP);
     // Set new callback function for async thread since we're reusing it
-    AsyncGetThread().CollectorUnregister();
-    AsyncGetThread().ThreadInit(bind(&Video::VideoThreadMain, this, _1));
-    AsyncGetThread().CollectorRegister();
+    AsyncGetThread().ThreadReassign(bind(&Video::VideoThreadMain, this, _1));
     // FileMap references the 'Memory' base class so don't free it
     return false;
   }
@@ -993,7 +995,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   }
   /* -- Stop and unload audio buffers -------------------------------------- */
   void VideoStopAudioAndUnloadBuffers()
-  { // Ignore if no source or no vorbis stream
+  { // Ignore if no source or no Vorbis stream
     if(VideoIsSourceUnavailable()) return;
     // Stop from playing so all buffers are unqueued and wait for stop
     // then unqueue and delete the buffer
@@ -1195,14 +1197,14 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   { // Set program depending on the specified parameters
     shpProgram = VideoGetFDR() ? (VideoGet709() ?
       (VideoGetKeyed() ? &cShaderCore->sh3DYCbCrK709FR :
-                    &cShaderCore->sh3DYCbCr709FR) :
+                         &cShaderCore->sh3DYCbCr709FR) :
       (VideoGetKeyed() ? &cShaderCore->sh3DYCbCrK601FR :
-                    &cShaderCore->sh3DYCbCr601FR)
+                         &cShaderCore->sh3DYCbCr601FR)
     ) : (VideoGet709() ?
       (VideoGetKeyed() ? &cShaderCore->sh3DYCbCrK709PR :
-                    &cShaderCore->sh3DYCbCr709PR) :
+                         &cShaderCore->sh3DYCbCr709PR) :
       (VideoGetKeyed() ? &cShaderCore->sh3DYCbCrK601PR :
-                    &cShaderCore->sh3DYCbCr601PR)
+                         &cShaderCore->sh3DYCbCr601PR)
     );
   }
   void VideoUpdateShaderFlag(const VideoFlagsConst vfcFlag, const bool bState)
@@ -1221,30 +1223,32 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   { // Ignore if we don't have a opengl
     if(FlagIsClear(FL_GLINIT)) return;
     // Chosen divisors
-    GLsizei siWDIV, siHDIV;
+    GLsizei glsiWDIV, glsiHDIV;
     // Set divisor based on pixel format
     switch(VideoGetPixelFormat())
     { // YCbCr420p : Y = Full size; Cb/Cr = Half width and height
-      case TH_PF_420: siWDIV = siHDIV = 2; break;
+      case TH_PF_420: glsiWDIV = glsiHDIV = 2; break;
       // YCbCr422p : Y = Full size; Cb/Cr = Half width and full height
-      case TH_PF_422: siWDIV = 2; siHDIV = 1; break;
+      case TH_PF_422: glsiWDIV = 2; glsiHDIV = 1; break;
       // YCbCr444p : Y = Full size; Cb/Cr = Full width and height
-      case TH_PF_444: case TH_PF_RSVD: siWDIV = siHDIV = 1; break;
+      case TH_PF_444: glsiWDIV = glsiHDIV = 1; break;
       // Unknown so throw error
-      default: XC("Unknown theora pixel format!",
-                  "Name", NameGet(), "PixelFormat", VideoGetPixelFormat());
+      case TH_PF_RSVD: default:
+        XC("Unknown Theora pixel format!",
+          "Name", NameGet(), "PixelFormat", VideoGetPixelFormat());
     } // Create textures for Y/Cb/Cr multitexture
     GL(cOgl->OglCreateTextures(gluaYCbCr),
       "Failed to create texture components for YCbCr texture!",
       "Name", NameGet(), "Components", gluaYCbCr.size());
     // Cast frame dimensions as they're 64-bit and not compatible with GL.
-    const GLsizei siWidth = static_cast<GLsizei>(VideoGetFrameWidth()),
-                  siHeight = static_cast<GLsizei>(VideoGetFrameHeight());
+    const GLsizei glsiWidth = static_cast<GLsizei>(VideoGetFrameWidth()),
+                  glsiHeight = static_cast<GLsizei>(VideoGetFrameHeight());
     // Configure the Y component (always full size)
-    VideoConfigTexture(0, siWidth, siHeight);
+    VideoConfigTexture(0, glsiWidth, glsiHeight);
     // Configure the Cb/Cr components
-    for(GLuint uIndex = 1; uIndex <= 2; ++uIndex)
-      VideoConfigTexture(uIndex, siWidth / siWDIV, siHeight / siHDIV);
+    for(GLuint gluIndex = 1; gluIndex <= 2; ++gluIndex)
+      VideoConfigTexture(gluIndex,
+        glsiWidth / glsiWDIV, glsiHeight / glsiHDIV);
     // Commit the current filter setting
     VideoSetFilter(FlagIsSet(FL_FILTER));
     // Update choice of shader to use
@@ -1322,14 +1326,18 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
     // Free Theora decode and setup pointers
     if(tdcPtr) th_decode_free(tdcPtr);
     if(tsiPtr) th_setup_free(tsiPtr);
-    // Clear theora and vorbis data. These are safe to call on static structs
+    // Frees dynamically allocated comment strings
     vorbis_comment_clear(&vcData);
     th_comment_clear(&tcData);
+    // Frees internal stream state buffers
     ogg_stream_clear(&ostsTheora);
     ogg_stream_clear(&ostsVorbis);
+    // Frees synthesis/block memory and codebook caches
     vorbis_block_clear(&vbData);
     vorbis_dsp_clear(&vdsData);
+    // Frees synchronization tracking buffers
     ogg_sync_clear(&osysData);
+    // Frees codec configuration/info allocations
     vorbis_info_clear(&viData);
     th_info_clear(&tiData);
     // Log that the video was unloaded
@@ -1352,7 +1360,9 @@ CTOR_END_ASYNC_NOFUNCS(Videos, Video, VIDEO, VIDEO, // Finish collector class
   }, "TH_PF_UNSUPPORTED" },            // End of pixel format strings list
   dAudioBufferSize(0),                 // Audio buffer size init by cvar
   stIOBufferSize(0),                   // Buffer size initialised by cvar
-  dDeadband(0.0)                       // Max drift initialised by cvar
+  dDeadband(0.0),                      // Max drift initialised by cvar
+  svTheora{ "Theora" },                // Set Theora label for Ogg comments
+  svVorbis{ "Vorbis" }                 // Set Vorbis label for Ogg comments
 )/* == Reinit textures (after engine thread shutdown) ====================== */
 static void VideoReInitTextures()
 { // Ignore if no videos otherwise reinitialise ogl textures on all videos

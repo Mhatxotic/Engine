@@ -130,7 +130,9 @@ constexpr const unsigned StdMaxUInt = StdLimits<unsigned>::max(),
 constexpr const uint64_t StdMaxUInt64 = StdLimits<uint64_t>::max();
 constexpr const size_t StdMaxSizeT = StdLimits<size_t>::max(),
                        StdSizeTN1 = static_cast<size_t>(-1),
-                       StdNPos = StdString::npos;
+                       StdNPos = StdString::npos,
+                       StdAddrLen = sizeof(void*),
+                       StdBits = StdAddrLen * 8;
 /* -- Error number basic type (int& -> int) -------------------------------- */
 using StdErrNo = StdRemoveConstVolRef<decltype(errno)>;
 /* -- Set error number ----------------------------------------------------- */

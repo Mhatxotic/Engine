@@ -436,7 +436,7 @@ class SysCore :
   /* -- Enum modules ------------------------------------------------------- */
   SysModMap EnumModules()
   { // Make verison string
-    const StdString strVersion{ StrAppend(sizeof(void*)*8, "-bit version") };
+    const StdString strVersion{ StrAppend(StdBits, "-bit version") };
     // Mod list
     SysModMap smmMap;
     smmMap.emplace(make_pair(0UL, SysModule{ GetExeName(), VER_MAJOR,
@@ -580,7 +580,7 @@ class SysCore :
       uMajor,                          // Major OS version
       uMinor,                          // Minor OS version
       uBuild,                          // OS build version
-      sizeof(void*)<<3,                // 32 or 64 OS arch
+      StdBits,                         // 32 or 64 OS arch
       StdMove(strCode),                // Get locale
       DetectElevation(),               // Elevated?
       false                            // Wine or Old OS?

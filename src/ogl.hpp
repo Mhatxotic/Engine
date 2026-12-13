@@ -239,9 +239,9 @@ class Ogl :                            // Members initially private
   template<typename StrType, typename ...VarArgs>
     void OglCheckLogError(StrType &&strFormat, VarArgs &&...vaArgs) const
   { // While there are OpenGL errors
-    for(GLenum gleCode = sAPI.glGetError();
+    for(GLenum gleCode = OglGetError();
                gleCode != GL_NO_ERROR;
-               gleCode = sAPI.glGetError())
+               gleCode = OglGetError())
     cLog->LogWarningExSafe("GL call failed: $ ($/$$).",
       StrFormat(StdForward<StrType>(strFormat),
                 StdForward<VarArgs>(vaArgs)...),
@@ -252,7 +252,7 @@ class Ogl :                            // Members initially private
     void OglCheckExceptError(const char*const cpFormat,
       VarArgs &&...vaArgs) const
   { // If there is no error then return
-    const GLenum gleCode = sAPI.glGetError();
+    const GLenum gleCode = OglGetError();
     if(gleCode == GL_NO_ERROR) return;
     // Raise exception with error details
     XC(cpFormat, "Code", gleCode, "Reason",
@@ -320,7 +320,7 @@ class Ogl :                            // Members initially private
   /* -- Load GL extensions ------------------------------------------------- */
   void OglLoadFunctions()
   { // Number of functions we're loading
-    const size_t stFunctions = sizeof(sAPI) / sizeof(void*);
+    const size_t stFunctions = sizeof(sAPI) / StdAddrLen;
     // Log functions initialising
     cLog->LogDebugExSafe(
       "Ogl initialising $ function addresses...", stFunctions);
@@ -516,7 +516,7 @@ class Ogl :                            // Members initially private
   GLuint OglGetCurrentTexture() const
     { return OglGetInteger<GLuint>(GL_TEXTURE_BINDING_2D); }
   /* ----------------------------------------------------------------------- */
-  void OglActiveTexture(const GLuint gluTexUnit=0)
+  void OglActiveTexture(const GLuint gluTexUnit = 0)
   { // If we're already the active texture then don't set it
     if(gluActiveTUnit == gluTexUnit) return;
     // Texture unit id lookup table
@@ -542,7 +542,7 @@ class Ogl :                            // Members initially private
     sAPI.glDeleteTextures(glsiCount, glupTextures);
   }
   /* ----------------------------------------------------------------------- */
-  void OglBindTexture(const GLuint gluTexture=0)
+  void OglBindTexture(const GLuint gluTexture = 0)
   { // Ignore if already bound
     if(gluTexture == gluActiveTexture) return;
     // Bind the texture
@@ -557,7 +557,7 @@ class Ogl :                            // Members initially private
   void OglCreateFbo(GLuint*const glupFbos) const
     { OglCreateFbos(1, glupFbos); }
   /* ----------------------------------------------------------------------- */
-  void OglBindFbo(const GLuint gluFbo=0)
+  void OglBindFbo(const GLuint gluFbo = 0)
   { // If we're already the active Fbo, ignore
     if(gluActiveFbo == gluFbo) return;
     // Bind the Fbo
@@ -700,7 +700,7 @@ class Ogl :                            // Members initially private
   GLuint OglGetProgram() const
     { return OglGetInteger<GLuint>(GL_CURRENT_PROGRAM); }
   /* ----------------------------------------------------------------------- */
-  void OglUseProgram(const GLuint gluProgram=0)
+  void OglUseProgram(const GLuint gluProgram = 0)
   { // Ignore if we already have the program selected
     if(gluProgram == gluActiveProgram) return;
     // Activate the shader program
@@ -862,7 +862,7 @@ class Ogl :                            // Members initially private
     glePolyMode = gleMode;
   }
   /* ----------------------------------------------------------------------- */
-  GLenum OglGetError() const{ return sAPI.glGetError(); }
+  GLenum OglGetError() const { return sAPI.glGetError(); }
   /* -- Restore VSync setting ---------------------------------------------- */
   void OglRestoreVSync() const { GlFWSetVSync(vsmSetting); }
   /* ----------------------------------------------------------------------- */
@@ -878,7 +878,7 @@ class Ogl :                            // Members initially private
   void OglPostRender()
   { // Delete texture and Fbo handles
     OglDeleteTexturesAndFboHandles();
-    // Flush and wait for GPU to complete
+    // Finish and wait for GPU to complete
     OglFinish();
     // Update memory available
     OglUpdateVRAMAvailable();
@@ -1213,7 +1213,7 @@ class Ogl :                            // Members initially private
     // Load GL functions and throw exception with reason if not all loaded
     OglLoadFunctions();
     // Clear error that Wine or GLFW might have caused
-    if(const GLenum eError = sAPI.glGetError())
+    if(const GLenum eError = OglGetError())
       cLog->LogDebugExSafe("Ogl cleared host caused error code! ($/$$).",
         OglGetGLErr(eError), StdIOSHex, eError);
     // Set frame limit

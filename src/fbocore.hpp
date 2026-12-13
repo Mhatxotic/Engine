@@ -62,7 +62,7 @@ class FboCore :                        // Members initially private
   /* -- Event function references ------------------------------------------ */
   LuaFunc          lrRedraw;           // Redraw function callback
   /* -- Set main Fbo as active Fbo to draw too ------------------ */ protected:
-  void FboCoreActivateMain() { fboMain.FboSetActive(); }
+  void FboCoreActivateMain() { FboCoreGetMain().FboSetActive(); }
   /* -- Render the main Fbo from the engine thread ------------------------- */
   void FboCoreRender()
   { // Unbind current Fbo so we select the back buffer to draw to
@@ -70,7 +70,7 @@ class FboCore :                        // Members initially private
     // Set the first active texture unit
     cOgl->OglActiveTexture();
     // Bind the texture attached to the Fbo
-    cOgl->OglBindTexture(fboMain.gluFbotex);
+    cOgl->OglBindTexture(FboCoreGetMain().gluFbotex);
     // Select our basic 3D transform shader
     cOgl->OglUseProgram(cShaderCore->sh3D.GetProgram());
     // Set the viewport of the Fbo size
@@ -78,18 +78,19 @@ class FboCore :                        // Members initially private
     // Set the default alpha blending mode
     cOgl->OglSetBlendIfChanged(*this);
     // Clear back buffer if main Fbo has alpha
-    if(fboMain.FboIsTransparencyEnabled()) cOgl->OglSetAndClear(*this);
+    if(FboCoreGetMain().FboIsTransparencyEnabled())
+      cOgl->OglSetAndClear(*this);
     // Draw the main Fbo to the back buffer
     cOgl->OglDrawArrays();
-    // Delete lingering texture and Fbo handles
+    // Render scene to back buffer and delete lingering texture and Fbo handles
     cOgl->OglPostRender();
     // Swap buffers
     cGlFW->WinSwapGLBuffers();
     // Calculate an average fps
     const ClkTimePoint ctpNow{ cFrame->FrameGetStartTime() };
     // Smooth the value with a 0.01 alpha
-    dFps = UtilSmooth(UtilPerSec(ClockDurationToDouble(ctpNow - ctpStart)),
-      dFpsSmoothed);
+    dFps = UtilSmooth(
+      UtilPerSec(ClockDurationToDouble(ctpNow - ctpStart)), dFpsSmoothed);
     // Update to the current timepoint
     ctpStart = ctpNow;
   }
@@ -109,15 +110,18 @@ class FboCore :                        // Members initially private
     FboCoreSetDraw();
   }
   /* -- Get Fbo's -------------------------------------------------- */ public:
+  const Fbo &FboCoreGetMain() const { return fboMain; }
   Fbo &FboCoreGetMain() { return fboMain; }
+  const Fbo &FboCoreGetConsole() const { return fboConsole; }
   Fbo &FboCoreGetConsole() { return fboConsole; }
   /* -- Shortcut to the main Fbo stage bounds ------------------------------ */
   const CoordsGLFloat &FboCoreGetMainStage() const
-    { return fboMain.FboGetStage(); }
+    { return FboCoreGetMain().FboGetStage(); }
   const CoordsGLFloat &FboCoreGetConsoleStage() const
-    { return fboConsole.FboGetStage(); }
+    { return FboCoreGetConsole().FboGetStage(); }
   /* -- Blits the console Fbo to main Fbo ---------------------------------- */
-  void FboCoreBlitConsoleToMain() { fboMain.FboBlit(fboConsole); }
+  void FboCoreBlitConsoleToMain()
+    { FboCoreGetMain().FboBlit(FboCoreGetConsole()); }
   /* -- Draw flags --------------------------------------------------------- */
   DrawState FboCoreGetDraw() const { return dsDraw; }
   bool FboCoreCanDraw() const { return FboCoreGetDraw() == DS_FULL; }
@@ -170,7 +174,7 @@ class FboCore :                        // Members initially private
       StdIsFloatEqual(glfRight, FboCoreGetMainStage().CoordsGetX2()) &&
       StdIsFloatEqual(glfBottom, FboCoreGetMainStage().CoordsGetY2());
     // Set stage bounds for drawing
-    fboMain.FboSetMatrix(glfLeft, glfTop, glfRight, glfBottom);
+    FboCoreGetMain().FboSetMatrix(glfLeft, glfTop, glfRight, glfBottom);
     // Calculate matrix dimensions
     double dIW = static_cast<double>(glfRight) - static_cast<double>(glfLeft),
            dIH = static_cast<double>(glfBottom) - static_cast<double>(glfTop),
@@ -186,7 +190,7 @@ class FboCore :                        // Members initially private
     // on non-4:3 resolutions, you might not be able to scale the matrix
     // width into a scaled 16:9 aspect ratio (e.g. 426x240 isn't exactly
     // 16:9 and would cause one or two extra pixels on 2560x1440).
-    fboMain.FboItemSetVertex(
+    FboCoreGetMain().FboItemSetVertex(
       static_cast<GLfloat>(-1.0 - ( -dOW       / dW)),  1.0f,
       static_cast<GLfloat>( 1.0 + (-(dIW - dW) / dW)), -1.0f);
     // If the stage unchanged? Return failure if we're not forcing the change
@@ -199,23 +203,23 @@ class FboCore :                        // Members initially private
     // No point changing anything if the bounds are the same and if the Fbo
     // needs updating? Also ignore if opengl isn't initialised as the GLfW FB
     // reset window event might be sent before we've initialised it!
-    if((glsiFboWidth != static_cast<GLsizei>(fboMain.CoordsGetX2()) ||
-        glsiFboHeight != static_cast<GLsizei>(fboMain.CoordsGetY2()) ||
+    if((glsiFboWidth != FboCoreGetMain().CoordsGetX2<GLsizei>() ||
+        glsiFboHeight != FboCoreGetMain().CoordsGetY2<GLsizei>() ||
         bForce) && cOgl->OglIsGLInitialised())
     { // Re-initialise the main framebuffer (the reservation is ignored)
-      fboMain.FboInit("main", glsiFboWidth, glsiFboHeight, 0, 0);
+      FboCoreGetMain().FboInit("main", glsiFboWidth, glsiFboHeight, 0, 0);
       // Store new data for drawing main Fbo to the back buffer into VRAM
-      cOgl->OglMainFboInitDrawData(fboMain.FboItemGetDataSize(),
-        fboMain.FboItemGetData(), fboMain.FboItemGetTCPos(),
-        fboMain.FboItemGetVPos(), fboMain.FboItemGetCPos());
+      cOgl->OglMainFboInitDrawData(FboCoreGetMain().FboItemGetDataSize(),
+        FboCoreGetMain().FboItemGetData(), FboCoreGetMain().FboItemGetTCPos(),
+        FboCoreGetMain().FboItemGetVPos(), FboCoreGetMain().FboItemGetCPos());
       // Reset fps based on highest possible frames per second
       ctpStart = cFrame->FrameGetStartTime();
-      dFps = dFpsSmoothed = UtilPerSec(
-        UtilMaximum(cFrame->FrameGetLimit(), cOgl->OglGetLimit()));
+      dFps = dFpsSmoothed =
+        UtilPerSec(UtilMaximum(cFrame->FrameGetLimit(), cOgl->OglGetLimit()));
       // Log computations
       cLog->LogDebugExSafe(
         "FboCore matrix reinit to $x$[$] (D=$x$,A=$<$-$>,AW=$,S=$:$:$:$).",
-        fboMain.CoordsGetX2(), fboMain.CoordsGetY2(),
+        FboCoreGetMain().CoordsGetX2(), FboCoreGetMain().CoordsGetY2(),
         StrFromRatio(glsiFboWidth, glsiFboHeight),
           glfWidth, glfHeight, glfAspect, glfAspectMin, glfAspectMax,
           glfAddWidth, glfLeft, glfTop, glfRight, glfBottom);
@@ -232,17 +236,17 @@ class FboCore :                        // Members initially private
   /* -- Get core guest callbacks ------------------------------------------- */
   LuaFunc &FboCoreGetRedrawFunc() { return lrRedraw; }
   /* -- Send redraw event to redraw function ------------------------------- */
-  void FboCoreSendRedrawEvent() { lrRedraw.LuaFuncDispatch(); }
+  void FboCoreSendRedrawEvent() { FboCoreGetRedrawFunc().LuaFuncDispatch(); }
   /* -- Sent when the window is resized ------------------------------------ */
   bool FboCoreAutoViewport(const GLsizei glsiWidth, const GLsizei glsiHeight,
     const bool bForce = false)
   { // Set the new viewport and log the result
-    FboCoreUpdateViewport(UtilMaximum(glsiWidth, 1),
-      UtilMaximum(glsiHeight, 1));
+    FboCoreUpdateViewport(
+      UtilMaximum(glsiWidth, 1), UtilMaximum(glsiHeight, 1));
     // Update matrix because the window's aspect ratio may have changed and
     // return the result.
-    return FboCoreAutoMatrix(FboCoreGetMatrixWidth(),
-      FboCoreGetMatrixHeight(), bForce);
+    return FboCoreAutoMatrix(
+      FboCoreGetMatrixWidth(), FboCoreGetMatrixHeight(), bForce);
   }
   /* -- Update viewport and log it ----------------------------------------- */
   void FboCoreUpdateViewport(const int iWidth, const int iHeight)
@@ -255,8 +259,8 @@ class FboCore :                        // Members initially private
   void FboCoreInitConsole(const size_t stTriangles)
   { // Estimate amount of triangles that would fit in the console and if
     // we have a non-zero value?
-    fboConsole.FboInit("console",
-      fboMain.DimGetWidth(), fboMain.DimGetHeight(), stTriangles, 2);
+    FboCoreGetConsole().FboInit("console", FboCoreGetMain().DimGetWidth(),
+      FboCoreGetMain().DimGetHeight(), stTriangles, 2);
    }
   /* -- Temporary deinit all guest, console and main Fbo objects ----------- */
   void FboCoreDeInit()
@@ -285,10 +289,12 @@ class FboCore :                        // Members initially private
     { cFbos->fboMain = &fboMain; }
   /* -- Set main Fbo float reserve --------------------------------- */ public:
   CVarReturn FboCoreSetFloatReserve(const size_t stCount)
-    { return BoolToCVarReturn(UtilReserveList(fboMain.ftvActive, stCount)); }
+    { return BoolToCVarReturn(
+        UtilReserveList(FboCoreGetMain().ftvActive, stCount)); }
   /* -- Set main Fbo command reserve --------------------------------------- */
   CVarReturn FboCoreSetCommandReserve(const size_t stCount)
-    { return BoolToCVarReturn(UtilReserveList(fboMain.fcvActive, stCount)); }
+    { return BoolToCVarReturn(
+        UtilReserveList(FboCoreGetMain().fcvActive, stCount)); }
   /* -- Set main Fbo filters (cvar event) ---------------------------------- */
   CVarReturn FboCoreSetFilter(const OglFilterEnum ofeV)
   { // Check value

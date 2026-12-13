@@ -14,10 +14,10 @@ using namespace IFileMap::P;           using namespace IFStream::P;
 using namespace IImageData::P;         using namespace IImageDef::P;
 using namespace IImageLib::P;          using namespace IImageSlot::P;
 using namespace IMemory::P;            using namespace IMetadata::P;
-using namespace IOgl::P;               using namespace IString::P;
-using namespace ISystem::P;            using namespace ITexDef::P;
-using namespace ITime::P;              using namespace IUtil::P;
-using namespace LJpg;
+using namespace IOgl::P;               using namespace IStd::P;
+using namespace IString::P;            using namespace ISystem::P;
+using namespace ITexDef::P;            using namespace ITime::P;
+using namespace IUtil::P;              using namespace LJpg;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Class body ----------------------------------------------------------- */
@@ -111,7 +111,7 @@ class CodecJPG :                       // Members initially private
         cmSys.ClockFormatTime(), cMetadata->MetadataGetWebsite(),
         cSystem->ENGName(), cSystem->ENGBuildType(), cSystem->ENGMajor(),
         cSystem->ENGMinor(), cSystem->ENGBuild(), cSystem->ENGRevision(),
-        cSystem->ENGBits(), cSystem->ENGTarget(), cSystem->ENGAuthor(),
+        StdBits, cSystem->ENGTarget(), cSystem->ENGAuthor(),
         cOgl->OglGetRenderer(), cOgl->OglGetVersion(), cOgl->OglGetVendor(),
         cMetadata->MetadataGetDescription(), cMetadata->MetadataGetCopyright())
     }; // Commit metadata
@@ -171,7 +171,7 @@ class CodecJPG :                       // Members initially private
       cMetadata->MetadataGetAuthor(),
       cSystem->ENGName(), cSystem->ENGBuildType(), cSystem->ENGMajor(),
         cSystem->ENGMinor(), cSystem->ENGBuild(), cSystem->ENGRevision(),
-        cSystem->ENGBits(), cSystem->ENGTarget(), cSystem->ENGAuthor(),
+        StdBits, cSystem->ENGTarget(), cSystem->ENGAuthor(),
       cOgl->OglGetRenderer(), cOgl->OglGetVersion(), cOgl->OglGetVendor(),
       cSystem->OSLocale(),
       TimeLocalTTtoStr(cmSys.ClockGetTimeSeconds(), "%Y-%m-%dT%H:%M:%S%z"),

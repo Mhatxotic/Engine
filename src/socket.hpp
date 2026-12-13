@@ -1268,8 +1268,8 @@ static CVarReturn SocketAgentModified(const StdString &strN, StdString &strV)
   // If empty? We'll set a default value
   if(strN.empty())
     strV = StrFormat("Mozilla/5.0 ($; $-bit; v$.$.$.$) $/$",
-      cSystem->ENGName(), cSystem->ENGBits(), cSystem->ENGMajor(),
-      cSystem->ENGMinor(), cSystem->ENGBuild(), cSystem->ENGRevision(),
+      cSystem->ENGName(), StdBits, cSystem->ENGMajor(), cSystem->ENGMinor(),
+      cSystem->ENGBuild(), cSystem->ENGRevision(),
       cMetadata->MetadataGetShortTitle(), cMetadata->MetadataGetVersion());
   // Not empty to use user value instead
   else strV = strN;

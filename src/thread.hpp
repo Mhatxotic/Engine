@@ -266,6 +266,15 @@ CTOR_MEM_BEGIN_CSLAVE(Threads, Thread, ICHelperSafe),
     // Else check to make sure it's not joined anyway
     else ThreadJoin();
   }
+  /* -- Reassign threads callback when already registered ------------------ */
+  void ThreadReassign(const CbThFunc &cbfCb)
+  { // Unregister the thread so collector traversal doesn't include this
+    CollectorUnregister();
+    // Set the new function
+    ThreadInit(cbfCb);
+    // Reregister the thread in collector
+    CollectorRegister();
+  }
   /* -- Initialise with callback only and register ------------------------- */
   void ThreadInit(const CbThFunc &cbfCb) { ctfFunc = cbfCb; }
   /* -- Initialise with name and callback ---------------------------------- */
