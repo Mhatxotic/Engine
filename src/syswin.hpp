@@ -59,7 +59,7 @@ class SysProcess :                     // Need this before of System init order
       StdIOSHex, reinterpret_cast<void*>(hH), WS16toUTF(wstrT));
     // First try showing the window and if successful? Log the successful
     // command else if showing the window failed? Log the failure with reason
-    if(ShowWindow(hH, SW_RESTORE|SW_SHOWNORMAL))
+    if(ShowWindow(hH, SW_RESTORE | SW_SHOWNORMAL))
       cLog->LogDebugSafe("- Show window request was successful.");
     else
       cLog->LogWarningExSafe("- Show window request failed: $!", SysError());
@@ -104,7 +104,7 @@ class SysProcess :                     // Need this before of System init order
     wstrName.append(L".crt");
     // Create a file with the above name and just return if failed
     HANDLE hH = CreateFile(wstrName.data(), GENERIC_WRITE,
-      FILE_SHARE_READ|FILE_SHARE_WRITE, 0, CREATE_ALWAYS,
+      FILE_SHARE_READ | FILE_SHARE_WRITE, 0, CREATE_ALWAYS,
       FILE_ATTRIBUTE_NORMAL, 0);
     if(hH == INVALID_HANDLE_VALUE) return;
     // Change reporting to file mode
@@ -224,7 +224,7 @@ class SysProcess :                     // Need this before of System init order
   void LoadCOM()
   { // Initialise COM and bail out if failed. We're not using COM in other
     // threads so we just initialise it normally.
-    //   (COINIT_MULTITHREADED|COINIT_SPEED_OVER_MEMORY)
+    //   (COINIT_MULTITHREADED | COINIT_SPEED_OVER_MEMORY)
     if(const HRESULT hrResult = CoInitialize(nullptr))
       XC("Failed to initialise COM library!",
         "Result", static_cast<unsigned>(hrResult));

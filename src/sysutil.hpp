@@ -11,9 +11,9 @@
 namespace ISysUtil {                   // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICommon::P;            using namespace IDir::P;
-using namespace IStd::P;               using namespace IStdLib::P;
-using namespace IString::P;            using namespace IUtfDecoder::P;
-using namespace IUtil::P;
+using namespace IError::P;             using namespace IStd::P;
+using namespace IStdLib::P;            using namespace IString::P;
+using namespace IUtfDecoder::P;        using namespace IUtil::P;
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* ------------------------------------------------------------------------- */
@@ -239,7 +239,7 @@ static unsigned SysMessage(void*const, StdString strTitle,
     for(const StdStringView &ssvDir : ssvaDirPrefixes)
     { // Build filename and ignore if not exist, readable or executable
       const StdString strPath{ StrAppend(ssvDir, dbaApp.ssvElf) };
-      if(!DirCheckFileAccess(strPath, F_OK|R_OK|X_OK)) continue;
+      if(!DirCheckFileAccess(strPath, F_OK | R_OK | X_OK)) continue;
       // Build command line
       const StdString strCmdLine{
         StrFormat("$ $ $ $", strPath, dbaApp.ssvCompulsoryParam,
@@ -265,7 +265,7 @@ static bool SysSetThreadPriority(const SysThread) { return true; }
 static unsigned SysMessage(const StdString &strTitle,
   const StdString &strMessage, const unsigned uFlags)
     { return SysMessage(nullptr, strTitle, strMessage,
-        MB_SYSTEMMODAL|uFlags); }
+        MB_SYSTEMMODAL | uFlags); }
 /* ------------------------------------------------------------------------- */
 #else                                  // Not using Windows target? (POSIX)
 /* -- System error code ---------------------------------------------------- */
@@ -291,17 +291,6 @@ static unsigned SysMessage(const StdString &strTitle,
 { return SysMessage(nullptr, strTitle, strMessage, uFlags); }
 /* ------------------------------------------------------------------------- */
 #endif                                 // Not using Windows target
-/* ------------------------------------------------------------------------- */
-struct SysErrorPlugin final
-{ /* -- Exception class helper macro for system errors --------------------- */
-#define XCS(r,...) throw Error<SysErrorPlugin>(r,##__VA_ARGS__)
-  /* -- Constructor to add system error code ------------------------------- */
-  explicit SysErrorPlugin(StdOStringStream &osS)
-  { // Get system error code and add system formatted parameter
-    const int iCode = SysErrorCode();
-    osS << "\n+ Reason<" << iCode << "> = \"" << SysError(iCode) << "\".";
-  }
-};
 /* -- Unset multiple environment variables --------------------------------- */
 static void SysUnSetEnv() {}
 template<typename ...VarArgs>
@@ -320,6 +309,28 @@ static bool SysInitThread(const char*const cpName, const SysThread stLevel)
   // Set the new parameters and return true if succeeded
   return SysSetThreadPriority(stLevel);
 }
+/* ------------------------------------------------------------------------- */
+}                                      // End of public module namespace
+/* ------------------------------------------------------------------------- */
+}                                      // End of private module namespace
+/* -- System error plugin -------------------------------------------------- */
+namespace IError {                     // Start of private module namespace
+/* -- Dependencies --------------------------------------------------------- */
+using namespace ISysUtil::P;
+/* -- System error message generating plugin ------------------------------- */
+struct ErrorPluginSystem final
+{ /* -- Constructor to add system error code ------------------------------- */
+  explicit ErrorPluginSystem(StdOStringStream &osS)
+  { // Get system error code and add system formatted parameter
+    const int iCode = SysErrorCode();
+    osS << "\n+ Reason<" << iCode << "> = \"" << SysError(iCode) << "\".";
+  }
+};
+/* ------------------------------------------------------------------------- */
+namespace P {                          // Start of public module namespace
+/* -- Exception class helper macro for system errors ----------------------- */
+using ErrorSystem = Error<ErrorPluginSystem>;
+#define XCS(r,...) throw ErrorSystem(r,##__VA_ARGS__)
 /* ------------------------------------------------------------------------- */
 }                                      // End of public module namespace
 /* ------------------------------------------------------------------------- */

@@ -51,18 +51,18 @@ class CodecDDS :                       // Members initially private
     DDSD_WIDTH       = 0x00000004,   DDSD_PITCH       = 0x00000008,
     DDSD_PIXELFORMAT = 0x00001000,   DDSD_MIPMAPCOUNT = 0x00020000,
     DDSD_LINEARSIZE  = 0x00080000,   DDSD_DEPTH       = 0x00800000,
-    DDSD_REQUIRED    = DDSD_CAPS|DDSD_HEIGHT|DDSD_WIDTH|DDSD_PIXELFORMAT|
-                       DDSD_MIPMAPCOUNT|DDSD_PITCH,
-    DDSD_MASK        = DDSD_CAPS|DDSD_HEIGHT|DDSD_WIDTH|DDSD_PITCH|
-                       DDSD_PIXELFORMAT|DDSD_MIPMAPCOUNT|DDSD_LINEARSIZE|
+    DDSD_REQUIRED    = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH |
+                       DDSD_PIXELFORMAT | DDSD_MIPMAPCOUNT | DDSD_PITCH,
+    DDSD_MASK        = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PITCH |
+                       DDSD_PIXELFORMAT | DDSD_MIPMAPCOUNT | DDSD_LINEARSIZE |
                        DDSD_DEPTH
   };/* -- Pixel format flags ----------------------------------------------- */
   enum DDSPixelFormatFlags : unsigned {
     DDPF_ALPHAPIXELS = 0x00000001,   DDPF_ALPHA       = 0x00000002,
     DDPF_FOURCC      = 0x00000004,   DDPF_RGB         = 0x00000040,
     DDPF_YUV         = 0x00000200,   DDPF_LUMINANCE   = 0x00020000,
-    DDPF_MASK        = DDPF_ALPHAPIXELS|DDPF_ALPHA|DDPF_FOURCC|DDPF_RGB|
-                       DDPF_YUV|DDPF_LUMINANCE
+    DDPF_MASK        = DDPF_ALPHAPIXELS | DDPF_ALPHA | DDPF_FOURCC | DDPF_RGB |
+                       DDPF_YUV | DDPF_LUMINANCE
   };/* -- FourCC formats --------------------------------------------------- */
   enum DDSFourCCFormat : unsigned {
     FOURCC_DXT1      = 0x31545844,   FOURCC_DXT3      = 0x33545844,
@@ -71,7 +71,7 @@ class CodecDDS :                       // Members initially private
   enum DDSCapsFlags : unsigned {
     DDSCAPS_COMPLEX  = 0x00000008,   DDSCAPS_UNKNOWN  = 0x00000002,
     DDSCAPS_TEXTURE  = 0x00001000,   DDSCAPS_MIPMAP   = 0x00400000,
-    DDSCAPS_MASK     = DDSCAPS_COMPLEX|DDSCAPS_UNKNOWN|DDSCAPS_TEXTURE|
+    DDSCAPS_MASK     = DDSCAPS_COMPLEX | DDSCAPS_UNKNOWN | DDSCAPS_TEXTURE |
                        DDSCAPS_MIPMAP
   };/* -- Capabilities secondary flags ------------------------------------- */
   enum DDSCaps2Flags : unsigned {
@@ -83,12 +83,13 @@ class CodecDDS :                       // Members initially private
     DDSCAPS2_CUBEMAP_POSITIVEZ = 0x00004000,
     DDSCAPS2_CUBEMAP_NEGATIVEZ = 0x00008000,
     DDSCAPS2_VOLUME            = 0x00200000,
-    DDSCAPS2_MASK              = DDSCAPS2_CUBEMAP|DDSCAPS2_CUBEMAP_POSITIVEX|
-                                 DDSCAPS2_CUBEMAP_NEGATIVEX|
-                                 DDSCAPS2_CUBEMAP_POSITIVEY|
-                                 DDSCAPS2_CUBEMAP_NEGATIVEY|
-                                 DDSCAPS2_CUBEMAP_POSITIVEZ|
-                                 DDSCAPS2_CUBEMAP_NEGATIVEZ|DDSCAPS2_VOLUME
+    DDSCAPS2_MASK              = DDSCAPS2_CUBEMAP |
+                                 DDSCAPS2_CUBEMAP_POSITIVEX |
+                                 DDSCAPS2_CUBEMAP_NEGATIVEX |
+                                 DDSCAPS2_CUBEMAP_POSITIVEY |
+                                 DDSCAPS2_CUBEMAP_NEGATIVEY |
+                                 DDSCAPS2_CUBEMAP_POSITIVEZ |
+                                 DDSCAPS2_CUBEMAP_NEGATIVEZ | DDSCAPS2_VOLUME
   };
   /* ----------------------------------------------------------------------- */
   bool Decode(FileMap &fmData, ImageData &idData)

@@ -183,8 +183,8 @@ CTOR_MEM_BEGIN_CSLAVE(Palettes, Palette, ICHelperUnsafe),
     { // Calculate position and set the new value
       const size_t stPos = stIndex * BY_RGB;
       PaletteGetSlot(stIndex) = {
-        isPalette.MemReadInt<uint8_t>(stPos+sizeof(uint16_t)),
-        isPalette.MemReadInt<uint8_t>(stPos+sizeof(uint8_t)),
+        isPalette.MemReadInt<uint8_t>(stPos + sizeof(uint16_t)),
+        isPalette.MemReadInt<uint8_t>(stPos + sizeof(uint8_t)),
         isPalette.MemReadInt<uint8_t>(stPos)
       };
     } // Fill the rest of the entries if we need to

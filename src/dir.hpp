@@ -692,7 +692,7 @@ static bool DirIsFileReadable(const StdStringView &ssvFile)
   { return DirCheckFileAccess(ssvFile, R_OK); }
 /* -- True if specified file exists and is readable and writable ----------- */
 static bool DirIsFileReadWriteable(const StdStringView &ssvFile)
-  { return DirCheckFileAccess(ssvFile, R_OK|W_OK); }
+  { return DirCheckFileAccess(ssvFile, R_OK | W_OK); }
 /* -- True if specified file exists and is writable ------------------------ */
 static bool DirIsFileWritable(const StdStringView &ssvFile)
   { return DirCheckFileAccess(ssvFile, W_OK); }

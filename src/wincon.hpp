@@ -24,32 +24,32 @@ namespace P {                          // Start of public module namespace
 using ColourList = StdArray<const WORD, COLOUR_MAX>;
 static const ColourList wNDXtoW32C{
   0,                             FOREGROUND_BLUE,
-  FOREGROUND_GREEN,              FOREGROUND_GREEN|FOREGROUND_BLUE,
-  FOREGROUND_RED,                FOREGROUND_RED|FOREGROUND_BLUE,
-  FOREGROUND_RED|FOREGROUND_GREEN,
-  FOREGROUND_RED|FOREGROUND_GREEN|FOREGROUND_BLUE,
-  FOREGROUND_INTENSITY,          FOREGROUND_INTENSITY|FOREGROUND_BLUE,
-  FOREGROUND_INTENSITY|FOREGROUND_GREEN,
-  FOREGROUND_INTENSITY|FOREGROUND_GREEN|FOREGROUND_BLUE,
-  FOREGROUND_INTENSITY|FOREGROUND_RED,
-  FOREGROUND_INTENSITY|FOREGROUND_RED|FOREGROUND_BLUE,
-  FOREGROUND_INTENSITY|FOREGROUND_RED|FOREGROUND_GREEN,
-  FOREGROUND_INTENSITY|FOREGROUND_RED|FOREGROUND_GREEN|FOREGROUND_BLUE,
+  FOREGROUND_GREEN,              FOREGROUND_GREEN | FOREGROUND_BLUE,
+  FOREGROUND_RED,                FOREGROUND_RED | FOREGROUND_BLUE,
+  FOREGROUND_RED | FOREGROUND_GREEN,
+  FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE,
+  FOREGROUND_INTENSITY,          FOREGROUND_INTENSITY | FOREGROUND_BLUE,
+  FOREGROUND_INTENSITY | FOREGROUND_GREEN,
+  FOREGROUND_INTENSITY | FOREGROUND_GREEN | FOREGROUND_BLUE,
+  FOREGROUND_INTENSITY | FOREGROUND_RED,
+  FOREGROUND_INTENSITY | FOREGROUND_RED | FOREGROUND_BLUE,
+  FOREGROUND_INTENSITY | FOREGROUND_RED | FOREGROUND_GREEN,
+  FOREGROUND_INTENSITY | FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE,
 };
 // -- Palette entry to WIN32 colour lookup --------------------------------- */
 static const ColourList wNDXtoW32BC{
   0,                             BACKGROUND_BLUE,
-  BACKGROUND_GREEN,              BACKGROUND_GREEN|BACKGROUND_BLUE,
-  BACKGROUND_RED,                BACKGROUND_RED|BACKGROUND_BLUE,
-  BACKGROUND_RED|BACKGROUND_GREEN,
-  BACKGROUND_RED|BACKGROUND_GREEN|BACKGROUND_BLUE,
-  BACKGROUND_INTENSITY,          BACKGROUND_INTENSITY|BACKGROUND_BLUE,
-  BACKGROUND_INTENSITY|BACKGROUND_GREEN,
-  BACKGROUND_INTENSITY|BACKGROUND_GREEN|BACKGROUND_BLUE,
-  BACKGROUND_INTENSITY|BACKGROUND_RED,
-  BACKGROUND_INTENSITY|BACKGROUND_RED|BACKGROUND_BLUE,
-  BACKGROUND_INTENSITY|BACKGROUND_RED|BACKGROUND_GREEN,
-  BACKGROUND_INTENSITY|BACKGROUND_RED|BACKGROUND_GREEN|BACKGROUND_BLUE,
+  BACKGROUND_GREEN,              BACKGROUND_GREEN | BACKGROUND_BLUE,
+  BACKGROUND_RED,                BACKGROUND_RED | BACKGROUND_BLUE,
+  BACKGROUND_RED | BACKGROUND_GREEN,
+  BACKGROUND_RED | BACKGROUND_GREEN | BACKGROUND_BLUE,
+  BACKGROUND_INTENSITY,          BACKGROUND_INTENSITY | BACKGROUND_BLUE,
+  BACKGROUND_INTENSITY | BACKGROUND_GREEN,
+  BACKGROUND_INTENSITY | BACKGROUND_GREEN | BACKGROUND_BLUE,
+  BACKGROUND_INTENSITY | BACKGROUND_RED,
+  BACKGROUND_INTENSITY | BACKGROUND_RED | BACKGROUND_BLUE,
+  BACKGROUND_INTENSITY | BACKGROUND_RED | BACKGROUND_GREEN,
+  BACKGROUND_INTENSITY | BACKGROUND_RED | BACKGROUND_GREEN | BACKGROUND_BLUE,
 };
 /* -- Windows Console Class ------------------------------------------------ */
 class SysCon :                         // Members initially private
@@ -356,12 +356,12 @@ class SysCon :                         // Members initially private
   }
   /* -- Set foreground colour as int --------------------------------------- */
   void SetForegroundInteger(const unsigned uColour)
-    { SetColourInteger(uColour, FOREGROUND_RED|FOREGROUND_GREEN|
-        FOREGROUND_BLUE|FOREGROUND_INTENSITY, wNDXtoW32C); }
+    { SetColourInteger(uColour, FOREGROUND_RED | FOREGROUND_GREEN |
+        FOREGROUND_BLUE | FOREGROUND_INTENSITY, wNDXtoW32C); }
   /* -- Set background colour as int --------------------------------------- */
   void SetBackgroundInteger(const unsigned uColour)
-    { SetColourInteger(uColour, BACKGROUND_RED|BACKGROUND_GREEN|
-        BACKGROUND_BLUE|BACKGROUND_INTENSITY, wNDXtoW32BC); }
+    { SetColourInteger(uColour, BACKGROUND_RED | BACKGROUND_GREEN |
+        BACKGROUND_BLUE | BACKGROUND_INTENSITY, wNDXtoW32BC); }
   /* -- Handle print control character ------------------------------------- */
   void HandlePrintControl(UtfDecoder &udStr, const bool bSimulation)
   { // Handle the control character
@@ -546,8 +546,8 @@ class SysCon :                         // Members initially private
   { // Set cursor position
     CoordSet(0, dsSizeM1.DimGetHeight());
     // Set input bar colour
-    SetColour(FOREGROUND_RED|FOREGROUND_GREEN|FOREGROUND_BLUE|
-      BACKGROUND_INTENSITY|FOREGROUND_INTENSITY|BACKGROUND_RED);
+    SetColour(FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE |
+      BACKGROUND_INTENSITY | FOREGROUND_INTENSITY | BACKGROUND_RED);
     // Clear the line with the above colour
     ClearLine();
     // Length of left part of text
@@ -602,8 +602,8 @@ class SysCon :                         // Members initially private
   { // Reset drawing row
     CoordSetY(stSY);
     // Set colour
-    SetColour(FOREGROUND_RED|FOREGROUND_GREEN|FOREGROUND_BLUE|
-      FOREGROUND_INTENSITY|BACKGROUND_BLUE);
+    SetColour(FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE |
+      FOREGROUND_INTENSITY | BACKGROUND_BLUE);
     // Get length of left and right part of string
     UtfDecoder udLeft{ strL }, udRight{ strR };
     const size_t stL = udLeft.UtfLength(),
@@ -666,7 +666,7 @@ class SysCon :                         // Members initially private
   { // Reset cursor position to top left of drawing area
     CoordSet(0, dsSizeM1.DimGetHeight());
     // Set default text colour
-    SetColour(FOREGROUND_RED|FOREGROUND_GREEN|FOREGROUND_BLUE);
+    SetColour(FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE);
     // Draw until we go off the top of the screen
     for(ConLinesConstRevIt clcriIt{ clcriStart };
                            clcriIt != clLines.crend() && ValidY(CoordGetY());
@@ -736,7 +736,7 @@ class SysCon :                         // Members initially private
     // make sure every character is rewritten to when the entire screen buffer
     // has changed.
     const CHAR_INFO ciItem{ { 32 },
-      FOREGROUND_BLUE|FOREGROUND_GREEN|FOREGROUND_RED };
+      FOREGROUND_BLUE | FOREGROUND_GREEN | FOREGROUND_RED };
     StdFill(par_unseq, civBuf.begin(), civBuf.end(), ciItem);
     // Initialise drawing bounds
     ResetDrawingBounds();

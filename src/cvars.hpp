@@ -230,7 +230,7 @@ struct CVars :                         // Members initially public
     const StdString strVar{ cviRef.CVarGetVar() };
     // If this cvar is marked as commit, force save or loaded from database?
     // Move back into the initial list so it can be saved.
-    if(cviRef.FlagIsAnyOfSet(COMMIT|LOADED))
+    if(cviRef.FlagIsAnyOfSet(COMMIT | LOADED))
       cvmPending.emplace(StdMove(*cvmiIt));
     // Erase iterator from list
     cvmActive.erase(cvmiIt);
@@ -246,7 +246,7 @@ struct CVars :                         // Members initially public
     auto SourceToPermission = [](const CVarFlagsConst cvfcS)->CVarFlagsConst
     { // Convert the S* flag to a P* flag and return it (order is important)
       return CVarFlagsConst{
-        cvfcS.FlagIsClear(SANY)   ? PANY     :
+        cvfcS.FlagIsClear(SANY)     ? PANY     :
         ((cvfcS.FlagIsSet(SCMDLINE) ? PCMDLINE : NONE) |
          (cvfcS.FlagIsSet(SAPPCFG)  ? PAPPCFG  : NONE) |
          (cvfcS.FlagIsSet(SUDB)     ? PUDB     : NONE) |
@@ -269,7 +269,7 @@ struct CVars :                         // Members initially public
           // Permission required to set the value
           SourceToPermission(cvfcFlags),
           // Merge throw on error and new cvar flag to supplied flags
-          CVarCondFlagsConst{cvcfcFlags|CCF_THROWONERROR|CCF_NEWCVAR},
+          CVarCondFlagsConst{cvcfcFlags | CCF_THROWONERROR | CCF_NEWCVAR},
           // Storage for error callback
           strCBError);
       } // Exception occured?
@@ -301,12 +301,12 @@ struct CVars :                         // Members initially public
       cviRef.CVarCheckAndSetValue(
         // Do not use the saved value if the cvar isn't from the command-line,
         // the application manifest or loaded from the database
-        cviRef.FlagIsAnyOfSet(CSAVEABLE|SAPPCFG|SCMDLINE) ?
+        cviRef.FlagIsAnyOfSet(CSAVEABLE | SAPPCFG | SCMDLINE) ?
           cviRef.CVarGetValue() : StdString{ ssvValue },
         // Permission required to set the value
         SourceToPermission(cviRef),
         // Merge throw on error and new cvar flag to supplied flags
-        CVarCondFlagsConst{ cvcfcFlags|CCF_THROWONERROR|CCF_NEWCVAR },
+        CVarCondFlagsConst{ cvcfcFlags | CCF_THROWONERROR | CCF_NEWCVAR },
         // Error call back destination string
         strCBError);
       // Return iterator
@@ -320,7 +320,7 @@ struct CVars :                         // Members initially public
     const CVarCondFlagsConst cvcfcFlags)
   { // Try to set the variable and grab the result
     switch(CVarsSet(ssvVar, ssvVal, cvfcFlags,
-      CVarCondFlagsConst{ cvcfcFlags|CCF_IGNOREMISSING }))
+      CVarCondFlagsConst{ cvcfcFlags | CCF_IGNOREMISSING }))
     { // Not found? We need to add it to a standby list
       case CVS_NOTFOUND: break;
       // No error or not changed? return success!
@@ -530,11 +530,11 @@ struct CVars :                         // Members initially public
       // Some problem occurred?
       default:
         // Drop the table and throw exception if failed
-        if(cSql->SqlCVarDropTable() != CTR_OK)
+        if(cSql->SqlCVarDropTable() == CTR_FAIL)
           XC("Failed to drop problematic CVars table!",
             "Reason", cSql->SqlGetErrorStr());
         // Create the table and throw exception if failed
-        if(cSql->SqlCVarCreateTable() != CTR_OK)
+        if(cSql->SqlCVarCreateTable() == CTR_FAIL)
           XC("Failed to re-create problematic CVars table!",
             "Reason", cSql->SqlGetErrorStr());
         // There are no variables to load so return no variables loaded
@@ -590,7 +590,7 @@ struct CVars :                         // Members initially public
           } // Store value directly with synchronisation
           maMutex.MutexCall([this, &strVar, &sdValueRef, &astLoaded](){
             if(CVarsSetVarOrInitial(strVar, sdValueRef.MemToStringSafe(),
-              CVarFlagsConst{ PUDB|SUDB }, CCF_NOTDECRYPTED))
+              CVarFlagsConst{ PUDB | SUDB }, CCF_NOTDECRYPTED))
                 ++astLoaded;
           }); // Go to next item
           return;
@@ -616,7 +616,7 @@ struct CVars :                         // Members initially public
         // rules on a cvar.
         maMutex.MutexCall([this, &strVar, &strNewValue, &astLoaded](){
           if(CVarsSetVarOrInitial(strVar, strNewValue,
-               CVarFlagsConst{ PUDB|SUDB }, CCF_DECRYPTED))
+               CVarFlagsConst{ PUDB | SUDB }, CCF_DECRYPTED))
             ++astLoaded;
         });
       });
@@ -777,9 +777,9 @@ struct CVars :                         // Members initially public
     // Total variables parsed, good vars and bad vars.
     size_t stGood = 0, stBad = 0;
     // Precompute compulsory flags
-    const CVarFlagsConst cvfcFlags{ PAPPCFG|SAPPCFG };
+    const CVarFlagsConst cvfcFlags{ PAPPCFG | SAPPCFG };
     const CVarCondFlagsConst cvcfcFlags{
-      CCF_IGNOREMISSING|CCF_THROWONERROR|CCF_NOMARKCOMMIT };
+      CCF_IGNOREMISSING | CCF_THROWONERROR | CCF_NOMARKCOMMIT };
     // Add the characters the manifest file cares about
     StdForEach(par_unseq, rjvConstants.MemberBegin(), rjvConstants.MemberEnd(),
       [this, &stGood, &stBad, cvfcFlags, cvcfcFlags]

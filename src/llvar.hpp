@@ -226,7 +226,8 @@ LLFUNC(IsValid, 1,
 // ? otherwise, if 'RV' is set to a string then the actual cvar value is
 // ? replaced by the 'RV' string and 'RR' refers to if the variable should be
 // ? force committed to disk (true) or not (false). Note that variable values
-// ? that are equal to the default value are not committed to the database.
+// ? that are equal to the default value are not committed to the
+// ? database. See the 'Variable.Flags' table for a list of possible flags.
 /* ------------------------------------------------------------------------- */
 LLFUNC(Register, 1,
   const AgNeString aName{lS, 1};
@@ -263,17 +264,19 @@ LLRSEND                                // Variable.* non-member functions end
 // ? command.
 /* ------------------------------------------------------------------------- */
 LLRSKTBEGIN(Flags)                     // Beginning of cvar register flags
-  LLRSKTITEM(T,STRING),                LLRSKTITEM(T,INTEGER),
-  LLRSKTITEM(T,FLOAT),                 LLRSKTITEM(T,BOOLEAN),
-  LLRSKTITEM(T,UINTEGER),              LLRSKTITEM(T,UFLOAT),
-  LLRSKTITEM(T,INTEGERSAVE),           LLRSKTITEM(T,FLOATSAVE),
-  LLRSKTITEM(T,UINTEGERSAVE),          LLRSKTITEM(T,UFLOATSAVE),
-  LLRSKTITEM(T,STRINGSAVE),            LLRSKTITEM(T,BOOLEANSAVE),
-  LLRSKTITEM(C,SAVEABLE),              LLRSKTITEM(C,PROTECTED),
-  LLRSKTITEM(C,NOTEMPTY),              LLRSKTITEM(C,UNSIGNED),
-  LLRSKTITEM(C,POW2),                  LLRSKTITEM(C,DEFLATE),
-  LLRSKTITEM(C,ALPHA),                 LLRSKTITEM(C,FILENAME),
-  LLRSKTITEM(C,NUMERIC),               LLRSKTITEM(M,TRIM),
+  LLRSKTITEM(C,ALPHA),                 LLRSKTITEM(C,DEFLATE),
+  LLRSKTITEM(C,FILENAME),              LLRSKTITEM(C,NOTEMPTY),
+  LLRSKTITEM(C,NUMERIC),               LLRSKTITEM(C,POW2),
+  LLRSKTITEM(C,PROTECTED),             LLRSKTITEM(C,SAVEABLE),
+  LLRSKTITEM(C,UNSIGNED),              LLRSKTITEM(M,COMPACT),
+  LLRSKTITEM(M,LOWER),                 LLRSKTITEM(M,TRIM),
+  LLRSKTITEM(M,UPPER),                 LLRSKTITEM(T,BOOLEAN),
+  LLRSKTITEM(T,BOOLEANSAVE),           LLRSKTITEM(T,FLOAT),
+  LLRSKTITEM(T,FLOATSAVE),             LLRSKTITEM(T,INTEGER),
+  LLRSKTITEM(T,INTEGERSAVE),           LLRSKTITEM(T,STRING),
+  LLRSKTITEM(T,STRINGSAVE),            LLRSKTITEM(T,UFLOAT),
+  LLRSKTITEM(T,UFLOATSAVE),            LLRSKTITEM(T,UINTEGER),
+  LLRSKTITEM(T,UINTEGERSAVE),
 LLRSKTEND                              // End of cvar register status flags
 /* ========================================================================= */
 // @ Variable.Result

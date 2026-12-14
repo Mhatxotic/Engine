@@ -127,7 +127,7 @@ enum CreateTableResult : unsigned      // Create table result
 { /* ----------------------------------------------------------------------- */
   CTR_FAIL,                            // [0] Sql create table failed
   CTR_OK,                              // [1] Sql call commited the variable
-  CTR_OK_ALREADY,                      // [2] Sql table already exists
+  CTR_OK_ALREADY,                      // [2] Sql table already doesn't exist
 };/* ----------------------------------------------------------------------- */
 CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   /* -- Base classes ------------------------------------------------------- */
@@ -620,6 +620,50 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     } // Log and return success
     else cLog->LogDebugExSafe("Sql pragma '$' succeeded.", ssvVar);
   }
+  /* -- Set maximum size --------------------------------------------------- */
+  bool SqlSetMaxSize(const uint64_t ullRequestedSize)
+  { // Query the page size and if failed?
+    const uint64_t ullPageSize = SqlGetPageSize(),
+    // Calculate new requested maximum pages
+    ullRequestedPages = UtilMaximum(1ULL, ullRequestedSize / ullPageSize),
+    // Get current pages being used
+    ullCurrentPages = SqlGetPages();
+    // Return if we couldn't get the current number of used pages
+    if(ullCurrentPages == StdMaxUInt64) return false;
+    // Do set maximum size function
+    auto DoSetMaxSize = [this, ullPageSize, ullCurrentPages]
+      (const uint64_t ullActualPages)->bool {
+      // Calculate real size divisible by page size
+      const uint64_t ullActualSize = ullActualPages * ullPageSize;
+      // Sqlite will ignore the value we set if it is under this value
+      cLog->LogDebugExSafe(
+        "Sql setting maximum size to $ ($x$ pages)...",
+        StrToBytes(ullActualSize), ullActualPages, StrToBytes(ullPageSize));
+      // Set the new maximum size
+      SqlPragma("max_page_count", StrFromNum(ullActualPages));
+      if(SqlGetError() != SQLITE_OK) return false;
+      // Get free pages and bytes
+      const uint64_t ullFreePages = ullActualPages - ullCurrentPages,
+                     ullFreeBytes = ullFreePages * ullPageSize;
+      // Log number of pages available
+      cLog->LogInfoExSafe(
+        "Sql database has $ ($x$ pages) available.",
+        StrToBytes(ullFreeBytes), ullFreePages, StrToBytes(ullPageSize));
+      // Return success;
+      return true;
+    };// Sqlite ignores the command if it is under the actual pages
+    if(ullRequestedPages >= ullCurrentPages)
+      return DoSetMaxSize(ullRequestedPages);
+    // Calculate real size divisible by page size
+    const uint64_t ullActualSize = ullRequestedPages * ullPageSize;
+    // Warning to log to say that the value is invalid
+    cLog->LogWarningExSafe(
+      "Sql requested maximum size of $ ($x$ pages) is under the current "
+      "database size and will frozen at the current size instead.",
+      StrToBytes(ullActualSize), ullRequestedPages, StrToBytes(ullPageSize));
+    // Set to the current size and return the result
+    return DoSetMaxSize(ullCurrentPages);
+  }
   /* -- Set a pragma (used only with cvar callbacks) ----------------------- */
   void SqlPragma(const StdStringView &ssvVar, const StdStringView &ssvVal)
   { // Execute with value
@@ -890,15 +934,17 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     cLog->LogInfoSafe("Sql integrity check passed.");
     return true;
   }
-  /* -- Get size of database ----------------------------------------------- */
-  uint64_t SqlSize()
+  /* -- Get page size ------------------------------------------------------ */
+  uint64_t SqlGetPageSize()
   { // Get the database page size
-    if(SqlExecute("pragma page_size")) return StdMaxUInt64;
+    if(SqlExecute("PRAGMA page_size")) return StdMaxUInt64;
     // Return number of tables
-    const uint64_t ullPageSize =
-      srKeys.cbegin()->cbegin()->second.MemReadInt<uint64_t>();
-    // Get the database page count
-    if(SqlExecute("pragma page_count")) return StdMaxUInt64;
+    return srKeys.cbegin()->cbegin()->second.MemReadInt<uint64_t>();
+  }
+  /* -- Get number of pages ------------------------------------------------ */
+  uint64_t SqlGetPages()
+  { // Get the database page count
+    if(SqlExecute("PRAGMA page_count")) return StdMaxUInt64;
     // Get reference to keys list
     const SqlRecordsMap &srmCount = *srKeys.cbegin();
     if(srmCount.size() != 1) return StdMaxUInt64;
@@ -906,10 +952,10 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     const SqlRecordsMapConstIt srmciCount{ srmCount.cbegin() };
     if(srmciCount->first != "page_count") return StdMaxUInt64;
     // Return number of tables
-    const uint64_t ullPageCount = srmciCount->second.MemReadInt<uint64_t>();
-    // Return result
-    return ullPageSize * ullPageCount;
+    return srmciCount->second.MemReadInt<uint64_t>();
   }
+  /* -- Get size of database ----------------------------------------------- */
+  uint64_t SqlSize() { return SqlGetPageSize() * SqlGetPages(); }
   /* -- Return error string ------------------------------------------------ */
   const char *SqlGetErrorStr() const { return sqlite3_errmsg(sqlDB); }
   /* -- Return error code -------------------------------------------------- */
@@ -1016,8 +1062,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   }
   /* ----------------------------------------------------------------------- */
   CreateTableResult SqlCVarDropTable()
-  { // If table exists return that it already exists
-    if(SqlIsTableExist(ctParent.ssvCVTable)) return CTR_OK_ALREADY;
+  { // If table doesn't exist then return that it doesn't exist
+    if(!SqlIsTableExist(ctParent.ssvCVTable)) return CTR_OK_ALREADY;
     // Drop the SQL table and if failed?
     if(SqlDropTable(ctParent.ssvCVTable))
     { // Write error in console and return failure
@@ -1377,7 +1423,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
         NameSet(cCmdLine->CmdLineGetHome(NameGet()));
         sqlDB = SqlInitHandle(NameGet());
         if(SqlIsOpened() && SqlIsNoError()) goto SqlOpened;
-      } // Failed to open
+      } // Throw exception as there is no alternative
       XCS("Failed to open or create database!",
         "Name",   NameGet(), "Error", SqlGetError(),
         "Reason", SqlGetErrorStr());
@@ -1454,6 +1500,10 @@ static CVarReturn SqlTempStoreModified(const StdString &strFile, StdString&)
   cSql->SqlPragma("temp_store", strFile);
   return ACCEPT;
 }
+/* -- sql_maxsize cvar was modified ---------------------------------------- */
+static CVarReturn SqlMaxSizeModified(const uint64_t ullSize)
+  { return ullSize ? (ullSize <= 4294967294 ?
+      BoolToCVarReturn(cSql->SqlSetMaxSize(ullSize)) : DENY) : ACCEPT; }
 /* -- sql_synchronous cvar was modified ------------------------------------ */
 static CVarReturn SqlSynchronousModified(const bool bState)
   { return SqlPragmaOnOff("synchronous", bState); }

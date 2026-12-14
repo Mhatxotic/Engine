@@ -40,8 +40,8 @@ void FontHandlePrintControl(GLfloat &glfX, GLfloat &glfY, UtfDecoder &udStr,
       glfY += FontGetLineSpacingHeight();
       // Print the tile
       if(!bSimulation)
-        tGlyphs->TextureBlitLTRB(0, uGlyph, glfX, glfY+glfGPadScaled,
-          glfX + glfGlyphSize, glfY+glfGlyphSize+glfGPadScaled);
+        tGlyphs->TextureBlitLTRB(0, uGlyph, glfX, glfY + glfGPadScaled,
+          glfX + glfGlyphSize, glfY + glfGlyphSize + glfGPadScaled);
       // Discard further spaces
       udStr.UtfIgnore(' ');
       // Go forward (or backword). Ignore the width because we want to
@@ -71,7 +71,7 @@ void FontHandlePrintControl(GLfloat &glfX, GLfloat &glfY, UtfDecoder &udStr,
                 glfGlyphSize));
         } // Draw character normally
         else tGlyphs->TextureBlitLTRB(0, uGlyph, glfX, glfY + glfGPadScaled,
-          glfX + glfGlyphSize, glfY+glfGlyphSize + glfGPadScaled);
+          glfX + glfGlyphSize, glfY + glfGlyphSize + glfGPadScaled);
       } // Draw glyph normally
       else tGlyphs->TextureBlitLTRB(0, uGlyph, glfX, glfY + glfGPadScaled,
         glfX + glfGlyphSize, glfY + glfGlyphSize + glfGPadScaled);

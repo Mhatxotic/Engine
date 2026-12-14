@@ -37,8 +37,8 @@ BUILD_FLAGS(uint64_t, Image,           // Shared image flags
   FF_FLOORADVANCE      {ImageFlag[4]}, // Do floor() on advance width?
   FF_CEILADVANCE       {ImageFlag[5]}, // Do ceil() on advance width?
   /* -- Font loader public mask bits --------------------------------------- */
-  FF_MASK{ FF_USEGLYPHSIZE|FF_STROKETYPE2|FF_FLOORADVANCE|FF_CEILADVANCE|
-           FF_ROUNDADVANCE },
+  FF_MASK{ FF_USEGLYPHSIZE | FF_STROKETYPE2 | FF_FLOORADVANCE |
+           FF_CEILADVANCE | FF_ROUNDADVANCE },
   /* -- Font types --------------------------------------------------------- */
   FT_FREETYPE          {ImageFlag[6]}, // Font is a freetype font?
   FT_BITMAP            {ImageFlag[7]}, // Font is a static bitmap font?
@@ -58,9 +58,9 @@ BUILD_FLAGS(uint64_t, Image,           // Shared image flags
   IL_FCE_DDS          {ImageFlag[27]}, // Force load as DDS?
   IL_FCE_WEBP         {ImageFlag[28]}, // Force load as WEBP?
   /* -- Image loader public mask bits -------------------------------------- */
-  IL_MASK{ IL_TOGPU|IL_TO24BPP|IL_TO32BPP|IL_TOBGR|IL_TORGB|IL_TOBINARY|
-    IL_REVERSE|IL_ATLAS|IL_FCE_JPEG|IL_FCE_PNG|IL_FCE_GIF|IL_FCE_DDS|
-    IL_FCE_WEBP },
+  IL_MASK{ IL_TOGPU | IL_TO24BPP | IL_TO32BPP | IL_TOBGR | IL_TORGB |
+    IL_TOBINARY | IL_REVERSE | IL_ATLAS | IL_FCE_JPEG | IL_FCE_PNG |
+    IL_FCE_GIF | IL_FCE_DDS | IL_FCE_WEBP },
   /* -- Active flags (Only used in 'Image' class) ----------------------- */
   IA_TOGPU            {ImageFlag[32]}, // Image converted to load in GL?
   IA_TO24BPP          {ImageFlag[33]}, // Converted image to 24bpp?
@@ -79,9 +79,9 @@ BUILD_FLAGS(uint64_t, Image,           // Shared image flags
   /* -- Texture loaded flags (Only used in 'Image' class) ------------------ */
   TF_DELETE           {ImageFlag[55]}, // Marked for deletion?
   /* -- Image active flags to remove on reload ----------------------------- */
-  IL_ACTIVE{ IA_TOGPU|IA_TO24BPP|IA_TO32BPP|IA_TOBGR|IA_TORGB|IA_TOBINARY|
-    IA_REVERSE|IA_ATLAS|IF_MIPMAPS|IF_REVERSED|IF_COMPRESSED|IF_DYNAMIC|
-    IF_PALETTE|TF_DELETE },
+  IL_ACTIVE{ IA_TOGPU | IA_TO24BPP | IA_TO32BPP | IA_TOBGR | IA_TORGB |
+    IA_TOBINARY | IA_REVERSE | IA_ATLAS | IF_MIPMAPS | IF_REVERSED |
+    IF_COMPRESSED | IF_DYNAMIC | IF_PALETTE | TF_DELETE },
   /* -- Image purpose (help with debugging) -------------------------------- */
   IP_IMAGE            {ImageFlag[61]}, // Image is stand-alone?
   IP_TEXTURE          {ImageFlag[62]}, // Image is part of a Texture class?

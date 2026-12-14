@@ -252,7 +252,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
         try
         { // Open new archive and throw error if it failed
           if(const int iCode = ArchiveOpenFile(&cfisData2.file))
-            XC("Failed to open archive!",
+            XCS("Failed to open archive!",
               "Archive", NameGet(),       "Index", suimciIt->second,
               "File",    suimciIt->first, "Code",  iCode,
               "Reason",  CodecGetLzmaErrString(iCode));
@@ -260,7 +260,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
           if(ullArchPos > 0 &&
              cSystem->SeekFile(ArchiveCFISToOSHandle(cfisData),
                ullArchPos) != ullArchPos)
-            XC("Failed to seek in archive!",
+            XCS("Failed to seek in archive!",
               "Archive", NameGet(),       "Index",    suimciIt->second,
               "File",    suimciIt->first, "Position", ullArchPos);
           // Load archive
@@ -270,7 +270,7 @@ CTOR_MEM_BEGIN_ASYNC_CSLAVE(Archives, Archive, ICHelperUnsafe),
           // Initialise archive database and if failed, just log it
           if(const int iCode = SzArEx_Open(&csaeData2,
             &cltrData2.vt, &ctParent.isaData, &ctParent.isaData))
-              XC("Failed to load archive!",
+              XCS("Failed to load archive!",
                 "Archive", NameGet(),       "Index", suimciIt->second,
                 "File",    suimciIt->first, "Code",  iCode,
                 "Reason",  CodecGetLzmaErrString(iCode));

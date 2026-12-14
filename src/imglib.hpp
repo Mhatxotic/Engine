@@ -213,10 +213,10 @@ static int ImageLibSwapPixels(char*const cpSrc, const size_t stSrc,
   // Do swap the pixels
   for(size_t stPos = 0; stPos < stSrc; stPos += stPixel)
   { // Calculate source position and copy character at source
-    const size_t stPosA = stPos+stSwapA;
+    const size_t stPosA = stPos + stSwapA;
     const char cByte = cpSrc[stPosA];
     // Calculate the destination position and do the swap
-    const size_t stPosB = stPos+stSwapB;
+    const size_t stPosB = stPos + stSwapB;
     cpSrc[stPosA] = cpSrc[stPosB];
     cpSrc[stPosB] = cByte;
   } // Success

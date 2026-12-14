@@ -477,7 +477,7 @@ class Display :                        // Members initially private
       { // Now a native borderless full-screen window
         fsType = FST_NATIVE;
         // In native full-screen mode also reinit the console FBO as well.
-        FlagSet(DF_INFULLSCREEN|DF_NATIVEFS);
+        FlagSet(DF_INFULLSCREEN | DF_NATIVEFS);
         // Log non-standard full-screen switch
         cLog->LogDebugSafe("Display received external full-screen switch!");
         // Update viewport and check if window moved/resized as glfw wont
@@ -488,7 +488,7 @@ class Display :                        // Members initially private
     { // Now a normal window again
       fsType = FST_WINDOW;
       // Not in native full-screen mode and reinit console FBO
-      FlagClear(DF_INFULLSCREEN|DF_NATIVEFS);
+      FlagClear(DF_INFULLSCREEN | DF_NATIVEFS);
       // Log non-standard full-screen switch
       cLog->LogDebugSafe("Display received external desktop switch!");
       // Update viewport jump from above if/condition scope
@@ -665,7 +665,7 @@ class Display :                        // Members initially private
     // Window mode selected?
     if(!bState)
     { // Not in full-screen mode or native mode
-      FlagClear(DF_INFULLSCREEN|DF_NATIVEFS);
+      FlagClear(DF_INFULLSCREEN | DF_NATIVEFS);
       // Translate user specified window size
       DimInt diReqSize{ DisplayTranslateUserSize() };
       DisplayScaleDownDimensions(diReqSize);
@@ -904,7 +904,7 @@ class Display :                        // Members initially private
           // GLFW only accepts reversed 32BPP images in RGB order so we need to
           // force that by the image loader class too.
           const Image &imC = ivIcons.emplace_back(Image{ StdString{ ssvName },
-            ImageFlagsConst{ IL_REVERSE|IL_TORGB|IL_TO32BPP }});
+            ImageFlagsConst{ IL_REVERSE | IL_TORGB | IL_TO32BPP }});
           // Add to the available images we loaded
           const ImageSlot &imsD = imC.ImageDataGetSlots().front();
           gfwivIcons.push_back({ imsD.DimGetWidth<int>(),
@@ -918,13 +918,13 @@ class Display :                        // Members initially private
         if(tsvIcons.size() >= 2)
         { // Get string and set small icon from the last icon specified
           const Image imC{ StdString{ tsvIcons.back() },
-            ImageFlagsConst{ IL_REVERSE|IL_TOBGR } };
+            ImageFlagsConst{ IL_REVERSE | IL_TOBGR } };
           const ImageSlot &imsD = imC.ImageDataGetSlots().front();
           cSystem->SetSmallIcon(imC.NameGet(), imsD.DimGetWidth(),
             imsD.DimGetHeight(), imC.ImageDataGetBitsPerPixel(), imsD);
         } // Set large icon from the first icon specified
         const Image imC{ StdString{ tsvIcons.front() },
-          ImageFlagsConst{ IL_REVERSE|IL_TOBGR } };
+          ImageFlagsConst{ IL_REVERSE | IL_TOBGR } };
         const ImageSlot &imsD = imC.ImageDataGetSlots().front();
         cSystem->SetLargeIcon(imC.NameGet(), imsD.DimGetWidth(),
           imsD.DimGetHeight(), imC.ImageDataGetBitsPerPixel(), imsD);
@@ -1035,7 +1035,7 @@ class Display :                        // Members initially private
     // Log progress
     cLog->LogDebugSafe("Display class deinitialising...");
     // Remove invalidated active flags
-    FlagClear(DF_FOCUSED|DF_EXCLUSIVE|DF_INFULLSCREEN|DF_NATIVEFS);
+    FlagClear(DF_FOCUSED | DF_EXCLUSIVE | DF_INFULLSCREEN | DF_NATIVEFS);
     // Window type deinitialised
     fsType = FST_STANDBY;
     // Have window?

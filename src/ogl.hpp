@@ -271,14 +271,14 @@ class Ogl :                            // Members initially private
     OglSetFlagExt("GL_NVX_gpu_memory_info", GFL_HAVENVMEM);
     OglSetFlagExt("GL_ATI_meminfo", GFL_HAVEATIMEM);
     // Set flag if have either
-    FlagSet(FlagIsAnyOfSet(GFL_HAVENVMEM|GFL_HAVEATIMEM) ?
-      GFL_HAVEMEM : GFL_SHARERAM|GFL_HAVEMEM);
+    FlagSet(FlagIsAnyOfSet(GFL_HAVENVMEM | GFL_HAVEATIMEM) ?
+      GFL_HAVEMEM : GFL_SHARERAM | GFL_HAVEMEM);
     // Get if adaptive sync is available
     OglSetFlagExt("WGL_EXT_swap_control_tear", GFL_HAVEWASYNC);
     OglSetFlagExt("GLX_EXT_swap_control_tear", GFL_HAVELASYNC);
     // Set flag if have either
     FlagSetOrClear(GFL_HAVEASYNC,
-      FlagIsAnyOfSet(GFL_HAVEWASYNC|GFL_HAVELASYNC));
+      FlagIsAnyOfSet(GFL_HAVEWASYNC | GFL_HAVELASYNC));
     // Cache maximum texture size (Minimum hardware support for 3.2 is 1024^2)
     gluTexSize = OglGetInteger<GLuint>(GL_MAX_TEXTURE_SIZE);
     gluMaxVertexAttr = OglGetInteger<GLuint>(GL_MAX_VERTEX_ATTRIBS);

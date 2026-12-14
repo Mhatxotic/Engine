@@ -23,7 +23,7 @@ BUILD_FLAGS(unsigned, CVarShow,        // CVar show flags
   CSF_CONFIDENTIAL  {CVarShowFlag[1]}, // Show private cvars
   CSF_PROTECTED     {CVarShowFlag[2]}, // Show protected cvars
   /* ----------------------------------------------------------------------- */
-  CSF_MASK { CSF_CONFIDENTIAL|CSF_PROTECTED }
+  CSF_MASK { CSF_CONFIDENTIAL | CSF_PROTECTED }
 );/* ----------------------------------------------------------------------- */
 static CVarShowFlags csfShowFlags{CSF_NONE}; // Console cvar display flags
 /* == Notes ================================================================ **
@@ -95,7 +95,7 @@ class CVarItem :                       // Members initially private
   /* -- Check and commit the cvar to database ------------------------------ */
   CommitResult CVarCheckAndCommit()
   { // Ignore if variable not modified, force saved or loaded
-    if(FlagIsClear(COMMIT|COMMITNOCHECK)) return CR_OK_NOTHING_TO_DO;
+    if(FlagIsClear(COMMIT | COMMITNOCHECK)) return CR_OK_NOTHING_TO_DO;
     // If the value is the same as default value and nocheck not set?
     if(CVarIsValueUnchanged() && FlagIsClear(COMMITNOCHECK))
     { // Nothing to do if the flag wasn't loaded from the database
@@ -209,7 +209,7 @@ class CVarItem :                       // Members initially private
       // The new value is acceptable, but the caller set the value? Ignore
       case ACCEPT_HANDLED: break;
       // Same as above but forcing commit? Set commit flag as requested
-      case ACCEPT_HANDLED_FORCECOMMIT: FlagSet(COMMIT|COMMITNOCHECK); break;
+      case ACCEPT_HANDLED_FORCECOMMIT: FlagSet(COMMIT | COMMITNOCHECK); break;
       // Unknown return value?
       default:
         // Throw exception if requested otherwise return trigger denied code
@@ -217,10 +217,10 @@ class CVarItem :                       // Members initially private
           XC("CVar callback returned unknown value!",
             "Variable", CVarGetVar(), "Value", strNValue, "Result", cbrResult);
         return CVS_TRIGGEREXCEPTION;
-    } // Free unused memory from cvar
-    CVarGetModifyableValue().shrink_to_fit();
+    } // Free unused memory from cvar if requested
+    if(FlagIsSet(MCOMPACT)) CVarGetModifyableValue().shrink_to_fit();
     // If decryption didn't fail and the no mark commit flag is set?
-    if(ccfcFlags.FlagIsClear(CCF_NOTDECRYPTED|CCF_NOMARKCOMMIT))
+    if(ccfcFlags.FlagIsClear(CCF_NOTDECRYPTED | CCF_NOMARKCOMMIT))
     { // CVar is saveable?
       if(FlagIsSet(CSAVEABLE))
       { // Set commit flag if the cvar was not just registered or it was new
@@ -359,10 +359,11 @@ class CVarItem :                       // Members initially private
   bool CVarIsValueChanged() const
     { return CVarGetValue() != CVarGetDefValue(); }
   bool CVarIsValueUnchanged() const { return !CVarIsValueChanged(); }
+  /* -- Set default value and recover memory ------------------------------- */
+  void CVarSetDefValue(auto &&strV)
+    { strDefValue = StdMove(strV); strDefValue.shrink_to_fit(); }
   /* -- Set current value to the default value ----------------------------- */
-  void CVarSetDefault() { strValue = CVarGetDefValue(); }
-  /* -- Set default value -------------------------------------------------- */
-  void CVarSetDefValue(auto &&strV) { strDefValue = StdMove(strV); }
+  void CVarSetDefault() { CVarSetDefValue(CVarGetDefValue()); }
   /* -- Set current value -------------------------------------------------- */
   void CVarSetValue(auto &&strV) { strValue = StdMove(strV); }
   /* -- Returns a human readable version of the current value -------------- */
@@ -392,7 +393,7 @@ class CVarItem :                       // Members initially private
   /* -- Marks the specified cvar as commit and write to database ----------- */
   bool CVarMarkEncodedVarAsCommit()
   { // Ignore if appropriate flag not set
-    if(FlagIsClear(CPROTECTED|CDEFLATE)) return false;
+    if(FlagIsClear(CPROTECTED | CDEFLATE)) return false;
     // Mark as commit
     FlagSet(COMMIT);
     // Commit the cvar and increment count if succeeded. 'this->'
@@ -522,7 +523,7 @@ class CVarItem :                       // Members initially private
   /* -- Set the value to default with checking ----------------------------- */
   CVarSetEnums CvarCheckAndResetValue(const CVarFlagsConst &cvfcFlags,
     const CVarCondFlagsConst ccfcFlags, StdString &strCBError)
-  { return CVarCheckAndSetValue(strDefValue,
+  { return CVarCheckAndSetValue(CVarGetDefValue(),
       cvfcFlags, ccfcFlags, strCBError); }
   /* -- Move constructor --------------------------------------------------- */
   CVarItem(CVarItem &&ciOther) :       // Other item

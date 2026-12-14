@@ -604,17 +604,17 @@ envLinuxGCC =                          // GCC on Linux
 #define PF_BLICS    0x0000000800000000ULL // Build licenses
 #define PF_PREPROC  0x0000001000000000ULL // Preprocess
 /* -- All compiling related flags ------------------------------------------ */
-#define PF_COMPILE (PF_X86|PF_X64|PF_ANALYSE|PF_BETA|PF_ALPHA|PF_FINAL|\
-                    PF_CCINCS|PF_MORE|PF_ASM|PF_ENVWMSVC|PF_ENVWLLVM|\
-                    PF_ENVXCODE|PF_ENVGCC|PF_PREPROC)
+#define PF_COMPILE (PF_X86 | PF_X64 | PF_ANALYSE | PF_BETA | PF_ALPHA |\
+                    PF_FINAL | PF_CCINCS | PF_MORE | PF_ASM | PF_ENVWMSVC |\
+                    PF_ENVWLLVM | PF_ENVXCODE | PF_ENVGCC | PF_PREPROC)
 /* -- All other command flags ---------------------------------------------- */
-#define PF_OTHERS (PF_DOC|PF_DISTRO|\
-                   PF_CAGEN|PF_ASSETS|PF_FASSETS|PF_NPROJ|PF_CHPROJ|\
-                   PF_CPPCHK|PF_EXEC|PF_BLICS)
+#define PF_OTHERS (PF_DOC | PF_DISTRO | PF_CAGEN | PF_ASSETS | PF_FASSETS |\
+                   PF_NPROJ | PF_CHPROJ | PF_CPPCHK | PF_EXEC | PF_BLICS)
 /* -- All the flags -------------------------------------------------------- */
-#define PF_ALL (PF_COMPILE|PF_OTHERS)
+#define PF_ALL (PF_COMPILE | PF_OTHERS)
 /* ------------------------------------------------------------------------- */
-static uint64_t ullFlags = PF_RVER|PF_RPROJ|PF_SYSNOERR|PF_X64|PF_BETA|
+static uint64_t ullFlags = PF_RVER | PF_RPROJ | PF_SYSNOERR | PF_X64 |
+                           PF_BETA |
 #if defined(WINDOWS)                   // Using windows?
                    PF_ENVWMSVC;        // Using MSVC environment by default.
 static Environment envActive{envWindowsMSVC}; // Using MSVC environment
@@ -4390,23 +4390,28 @@ static bool CheckCommandLine(StdString &strX1, StdString &strX2)
   /* ----------------------------------------------------------------------- */
   { "?", { 0, PF_USAGE,           PF_NONE,
     "Display this usage output."} },
-  { "!", { 0, PF_VERSION,         PF_ALL|PF_RVER|PF_RPROJ,
+  { "!", { 0, PF_VERSION,         PF_ALL | PF_RVER | PF_RPROJ,
     "Show version information."} },
 #if defined(WINDOWS)
-  { "1", { 0, PF_ENVWMSVC,        PF_ENVWLLVM|PF_ENVWCLCP|PF_ENVGCC|PF_OTHERS,
+  { "1", { 0, PF_ENVWMSVC,        PF_ENVWLLVM | PF_ENVWCLCP | PF_ENVGCC |
+                                  PF_OTHERS,
     "Use MSVC environment."} },
-  { "2", { 0, PF_ENVWCLCP,        PF_ENVWMSVC|PF_ENVWLLVM|PF_ENVGCC|PF_OTHERS,
+  { "2", { 0, PF_ENVWCLCP,        PF_ENVWMSVC | PF_ENVWLLVM | PF_ENVGCC |
+                                  PF_OTHERS,
     "Use CLANG-MSVC environment."} },
-  { "3", { 0, PF_ENVWLLVM,        PF_ENVWMSVC|PF_ENVWCLCP|PF_ENVGCC|PF_OTHERS,
+  { "3", { 0, PF_ENVWLLVM,        PF_ENVWMSVC | PF_ENVWCLCP | PF_ENVGCC |
+                                  PF_OTHERS,
     "Use pure CLANG environment."} },
 #elif defined(MACOS)
-  { "1", { 0, PF_ENVXCODE,        PF_ENVWMSVC|PF_ENVWLLVM|PF_ENVGCC|PF_OTHERS,
+  { "1", { 0, PF_ENVXCODE,        PF_ENVWMSVC | PF_ENVWLLVM | PF_ENVGCC |
+                                  PF_OTHERS,
     "Use LLVM environment."} },
 #elif defined(LINUX)
-  { "1", { 0, PF_ENVGCC,         PF_ENVWMSVC|PF_ENVWLLVM|PF_ENVXCODE|PF_OTHERS,
+  { "1", { 0, PF_ENVGCC,          PF_ENVWMSVC | PF_ENVWLLVM | PF_ENVXCODE |
+                                  PF_OTHERS,
     "Use GCC environment."} },
 #endif
-  { "4", { 0, PF_X86,             PF_X64|PF_OTHERS,
+  { "4", { 0, PF_X86,             PF_X64 | PF_OTHERS,
 #if defined(MACOS)
     "Perform X86-64 compilation."} },
 #else
@@ -4418,51 +4423,51 @@ static bool CheckCommandLine(StdString &strX1, StdString &strX2)
 #else
     "Perform 64-bit compilation."} },
 #endif
-  { "a", { 0, PF_PREPROC,         PF_OTHERS,
+  { "a", { 0, PF_PREPROC,           PF_OTHERS,
     "Pre-process to amalgamation."} },
-  { "A", { 0, PF_ANALYSE|PF_MORE, PF_OTHERS,
+  { "A", { 0, PF_ANALYSE | PF_MORE, PF_OTHERS,
     "Analyse code for issues."} },
-  { "b", { 0, PF_BETA,            PF_OTHERS|PF_ALPHA|PF_FINAL,
+  { "b", { 0, PF_BETA,              PF_OTHERS | PF_ALPHA | PF_FINAL,
     "Compile beta version."} },
-  { "C", { 0, PF_CERT,            PF_RVER|PF_RPROJ,
+  { "C", { 0, PF_CERT,              PF_RVER | PF_RPROJ,
     "Rebuild executable certificate."} },
-  { "D", { 0, PF_DOC,             PF_RPROJ|PF_ALL,
+  { "D", { 0, PF_DOC,               PF_RPROJ | PF_ALL,
     "Build LUA API documentation."} },
-  { "d", { 0, PF_ALPHA,           PF_OTHERS|PF_BETA|PF_FINAL,
+  { "d", { 0, PF_ALPHA,             PF_OTHERS | PF_BETA | PF_FINAL,
     "Compile alpha (debug) version."} },
-  { "e", { 2, PF_EXTLIB,          PF_RVER|PF_RPROJ|PF_OTHERS,
+  { "e", { 2, PF_EXTLIB,            PF_RVER | PF_RPROJ | PF_OTHERS,
     "Compile archive library 'x'."} },
-  { "f", { 0, PF_DISTRO,          PF_ALL,
+  { "f", { 0, PF_DISTRO,            PF_ALL,
     "Build distributable package."} },
-  { "g", { 0, PF_CAGEN,           PF_RVER|PF_RPROJ|PF_ALL,
+  { "g", { 0, PF_CAGEN,             PF_RVER | PF_RPROJ | PF_ALL,
     "Generate trusted root CA store."} },
-  { "h", { 0, PF_CHECKSRC,        PF_ALL,
+  { "h", { 0, PF_CHECKSRC,          PF_ALL,
     "Check source files style."} },
-  { "i", { 0, PF_CCINCS|PF_MORE,  PF_OTHERS,
+  { "i", { 0, PF_CCINCS | PF_MORE,  PF_OTHERS,
     "Show included headers."} },
-  { "I", { 0, PF_BLICS,           PF_ALL,
+  { "I", { 0, PF_BLICS,             PF_ALL,
     "Build api license headers."} },
-  { "l", { 0, PF_ASSETS,          PF_RPROJ|PF_ALL,
+  { "l", { 0, PF_ASSETS,            PF_RPROJ | PF_ALL,
     "Update app assets library."} },
-  { "L", { 0, PF_FASSETS,         PF_RPROJ|PF_ALL,
+  { "L", { 0, PF_FASSETS,           PF_RPROJ | PF_ALL,
     "Rebuild app assets library."} },
-  { "M", { 0, PF_MAP,             PF_OTHERS,
+  { "M", { 0, PF_MAP,               PF_OTHERS,
     "Generate map of executable."} },
-  { "m", { 0, PF_MORE,            PF_OTHERS,
+  { "m", { 0, PF_MORE,              PF_OTHERS,
     "Show more compiler log lines."} },
-  { "n", { 1, PF_NPROJ,           PF_ALL,
+  { "n", { 1, PF_NPROJ,             PF_ALL,
     "Create new project 'x'."} },
-  { "N", { 0, PF_NOMERGE,         PF_NONE,
+  { "N", { 0, PF_NOMERGE,           PF_NONE,
     "Do not drop message duplicates."} },
-  { "p", { 1, PF_CHPROJ,          PF_ALL,
+  { "p", { 1, PF_CHPROJ,            PF_ALL,
     "Switch project to 'x'."} },
-  { "P", { 0, PF_CPPCHK|PF_MORE|PF_SYSOUT,PF_RVER|PF_RPROJ|PF_OTHERS,
+  { "P", { 0, PF_CPPCHK | PF_MORE | PF_SYSOUT, PF_RVER | PF_RPROJ | PF_OTHERS,
     "Process source with CPPCheck."} },
-  { "r", { 0, PF_FINAL,           PF_OTHERS|PF_ALPHA|PF_BETA,
+  { "r", { 0, PF_FINAL,           PF_OTHERS | PF_ALPHA | PF_BETA,
     "Compile release version."} },
   { "s", { 0, PF_ASM,             PF_OTHERS,
     "Produce assembler output."} },
-  { "S", { 0, PF_CPSELF,          PF_RVER|PF_RPROJ|PF_OTHERS,
+  { "S", { 0, PF_CPSELF,          PF_RVER | PF_RPROJ | PF_OTHERS,
     "Recompile build executable."} },
   { "V", { 0, PF_NONE,            PF_SYSNOERR,
     "Show stderr output on execute."} },

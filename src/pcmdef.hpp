@@ -55,8 +55,8 @@ BUILD_FLAGS(unsigned, Pcm,             // PCM loading flags
   PL_TOSIGNED            {PcmFlag[7]}, // Convert to signed format
   PL_TOUNSIGNED          {PcmFlag[8]}, // Convert to unsigned format
   /* -- Mask bits ---------------------------------------------------------- */
-  PL_MASK{ PL_FCE_WAV|PL_FCE_CAF|PL_FCE_OGG|PL_TOSPU|PL_TOBE|PL_TOLE|
-           PL_TOSIGNED|PL_TOUNSIGNED },
+  PL_MASK{ PL_FCE_WAV | PL_FCE_CAF | PL_FCE_OGG | PL_TOSPU | PL_TOBE |
+           PL_TOLE | PL_TOSIGNED | PL_TOUNSIGNED },
   /* -- Private flags (Only used in 'Pcm' class) --------------------------- */
   PL_BE                  {PcmFlag[9]}, // Is big-endian encoded (or LE)?
   PL_DYNAMIC            {PcmFlag[10]}, // Waveform is dynamically created?
@@ -68,7 +68,7 @@ BUILD_FLAGS(unsigned, Pcm,             // PCM loading flags
   PA_TOSIGNED           {PcmFlag[15]}, // Converted to signed format
   PA_TOUNSIGNED         {PcmFlag[16]}, // Converted to unsigned format
   /* -- These flags are removed when the PCM is reloaded ------------------- */
-  PL_ACTIVE{ PA_TOSPU|PA_TOBE|PA_TOLE|PA_TOSIGNED|PA_TOUNSIGNED },
+  PL_ACTIVE{ PA_TOSPU | PA_TOBE | PA_TOLE | PA_TOSIGNED | PA_TOUNSIGNED },
   /* -- PCM purpose (help with debugging) ---------------------------------- */
   PP_SAMPLE             {PcmFlag[32]}  // Purpose is to be a Sample
 );/* ----------------------------------------------------------------------- */

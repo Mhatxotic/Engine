@@ -182,7 +182,7 @@ struct FboItem
   /* -- Set vertex co-ordinates and dimensions ----------------------------- */
   void FboItemSetVertexWH(const GLfloat glfX, const GLfloat glfY,
     const GLfloat glfW, const GLfloat glfH)
-  { FboItemSetVertex(glfX, glfY, glfX + glfW, glfY+glfH); }
+  { FboItemSetVertex(glfX, glfY, glfX + glfW, glfY + glfH); }
   /* -- Set vertex bounds and return it ------------------------------------ */
   const QuadPosData &FboItemSetAndGetVertex(const GLfloat glfX1,
     const GLfloat glfY1, const GLfloat glfX2, const GLfloat glfY2,

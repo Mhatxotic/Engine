@@ -933,7 +933,7 @@ class Core final :                     // Members initially private
           // Also show an error if the variable could not be set.
           if(CVarsSetVarOrInitial(tsvKeyVal.front(), tsvKeyVal.size() > 1 ?
             tsvKeyVal.back() : cCommon->CommonBlankStr(),
-            CVarFlagsConst{ SCMDLINE|PCMDLINE }, CCF_NOTHING))
+            CVarFlagsConst{ SCMDLINE | PCMDLINE }, CCF_NOTHING))
           { // Append argument to accepted command line and add a space
             strV.append(strArg);
             strV.append(cCommon->CommonSpace());

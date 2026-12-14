@@ -22,24 +22,21 @@ namespace IError {                     // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
 using namespace ICommon::P;            using namespace IStd::P;
 using namespace IString::P;            using namespace IUtfDecoder::P;
-/* ------------------------------------------------------------------------- */
-namespace P {                          // Start of public module namespace
 /* -- Helper plugin for C runtime errno checking --------------------------- */
 struct ErrorPluginStandard final
-{ /* -- Exception plugin to expand and report errno ------------------------ */
-#define XCL(r,...) throw Error<ErrorPluginStandard>(r,##__VA_ARGS__)
-  /* -- Constructor to add C runtime error code ---------------------------- */
+{ /* -- Constructor to add C runtime error code ---------------------------- */
   explicit ErrorPluginStandard(StdOStringStream &osS)
     { osS << "\n+ Reason<" << StdGetError() << "> = \""
           << StrFromErrNo() << "\"."; }
-};/* -- Standard exception plugin that does nothing ------------------------ */
+};
+/* -- Standard exception plugin that does nothing -------------------------- */
 struct ErrorPluginGeneric final
   { explicit ErrorPluginGeneric(StdOStringStream&) {} };
-/* ------------------------------------------------------------------------- */
-template<class Plugin = ErrorPluginGeneric>
-  requires StdIsClass<Plugin>
-class Error final :
-  /* -- Derivced classes --------------------------------------------------- */
+/* -- The actual error handling class -------------------------------------- */
+template<class Plugin>                 // The 'ErrorPlugin*" class
+  requires StdIsClass<Plugin>          // Must be an actual class
+class Error final :                    // All members initially private
+  /* -- Base classes ------------------------------------------------------- */
   public StdException,                 // So we can capture as exception
   public StdString                     // String to store generated string
 { /* -- Private variables -------------------------------------------------- */
@@ -91,7 +88,7 @@ class Error final :
     // It was just a functor cppcheck!
     static_cast<void>(pPlugin);
   }
-  /* -- Process STL string ------------------------------------------------- */
+  /* -- Process any type --------------------------------------------------- */
   template<size_t stA, typename AnyType, typename ...VarArgs>
     requires (stA > 0)
   void Param(const char (&caName)[stA], AnyType &&atValue, VarArgs &&...vaArgs)
@@ -248,8 +245,15 @@ class Error final :
     // Process key, value components
     Param(StdForward<VarArgs>(vaArgs)...);
   }
-};/* -- Helper macro to trigger exceptions --------------------------------- */
-#define XC(r,...) throw Error<>(r,##__VA_ARGS__)
+};
+/* ------------------------------------------------------------------------- */
+namespace P {                          // Start of public module namespace
+/* -- Generic error plugin which shows no extra detail --------------------- */
+using ErrorGeneric = Error<ErrorPluginGeneric>;
+#define XC(r,...) throw ErrorGeneric(r,##__VA_ARGS__)
+/* -- Standard error plugin which shows errno and errno string ------------- */
+using ErrorStandard = Error<ErrorPluginStandard>;
+#define XCL(r,...) throw ErrorStandard(r,##__VA_ARGS__)
 /* ------------------------------------------------------------------------- */
 }                                      // End of public module namespace
 /* ------------------------------------------------------------------------- */

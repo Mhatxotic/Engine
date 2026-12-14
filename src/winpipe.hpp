@@ -129,7 +129,7 @@ class SysPipe :                        // Members initially private
     // Create the child process and if succeeded?
     if(CreateProcess(StdToNonConstCast<LPCWSTR>(UTFtoS16(strApp).data()),
       StdToNonConstCast<LPWSTR>(UTFtoS16(strCmdLine).data()), nullptr,
-      nullptr, TRUE, CREATE_SUSPENDED|CREATE_NO_WINDOW, nullptr, nullptr,
+      nullptr, TRUE, CREATE_SUSPENDED | CREATE_NO_WINDOW, nullptr, nullptr,
       &siStartInfo, &piProcInfo)) try
     { // Store name of executable
       NameSet(StdMove(strApp));

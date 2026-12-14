@@ -47,9 +47,10 @@ BUILD_FLAGS(unsigned, Asset,           // Asset loading flags
   CD_LEVEL_SLOW       {AssetFlag[31]}, // Good compression?
   CD_LEVEL_SLOWEST    {AssetFlag[32]}, // Maximum compression (more mem)?
   /* -- All options -------------------------------------------------------- */
-  CD_MASK{ CD_DECODE|CD_ENCODE_RAW|CD_ENCODE_AES|CD_ENCODE_ZLIB|CD_ENCODE_LZMA|
-           CD_ENCODE_ZLIBAES|CD_ENCODE_LZMAAES|CD_LEVEL_FASTEST|CD_LEVEL_FAST|
-           CD_LEVEL_MODERATE|CD_LEVEL_SLOW|CD_LEVEL_SLOWEST }
+  CD_MASK{ CD_DECODE | CD_ENCODE_RAW | CD_ENCODE_AES | CD_ENCODE_ZLIB |
+           CD_ENCODE_LZMA | CD_ENCODE_ZLIBAES | CD_ENCODE_LZMAAES |
+           CD_LEVEL_FASTEST | CD_LEVEL_FAST | CD_LEVEL_MODERATE |
+           CD_LEVEL_SLOW | CD_LEVEL_SLOWEST }
 );/* == Asset collector class for collector and custom variables =========== */
 CTOR_BEGIN_ASYNC(Assets, Asset, CLHelperUnsafe,
 /* -- Asset collector variables -------------------------------------------- */

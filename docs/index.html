@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- Reference for the Mhatxotic Engine API version 26.12.13.10 -->
-<!-- Automatically built at Sun Dec 13 19:30:36 2026 +0000 -->
-<!-- With Mhatxotic Engine Project Management Utility version 26.12.13.10 -->
+<!-- Reference for the Mhatxotic Engine API version 26.12.14.44 -->
+<!-- Automatically built at Mon Dec 14 23:27:34 2026 +0000 -->
+<!-- With Mhatxotic Engine Project Management Utility version 26.12.14.44 -->
 <!-- Copyright (c) 2006-2026 Mhatxotic Design, All Rights Reserved Worldwide -->
 <HTML lang="en-GB">
 <HEAD>
@@ -11,19 +11,19 @@
 	<META name="apple-mobile-web-app-title" content="Mhatxotic Engine API">
 	<META name="author" content="Mhatxotic Design">
 	<META name="copyright" content="Copyright © 2006-2026 Mhatxotic Design, All Rights Reserved">
-	<META name="description" content="Reference for the Mhatxotic Engine API version 26.12.13.10">
+	<META name="description" content="Reference for the Mhatxotic Engine API version 26.12.14.44">
 	<META name="format-detection" content="telephone=no">
-	<META name="generator" content="Mhatxotic Engine Project Management Utility version 26.12.13.10">
+	<META name="generator" content="Mhatxotic Engine Project Management Utility version 26.12.14.44">
 	<META name="google-site-verification" content="BvWxrqmgaIxqe_W8AW3OGK0fdCI_JfB_-gcOOxCF9_4">
 	<META name="googlebot" content="index,follow">
-	<META name="og:description" content="Reference for the Mhatxotic Engine API version 26.12.13.10">
+	<META name="og:description" content="Reference for the Mhatxotic Engine API version 26.12.14.44">
 	<META name="og:image" content="https://repository-images.githubusercontent.com/611875607/40b83f0a-0e08-4225-912f-3f7ffe188ba7">
-	<META name="og:title" content="Mhatxotic Engine 26.12.13.10 API reference">
+	<META name="og:title" content="Mhatxotic Engine 26.12.14.44 API reference">
 	<META name="og:url" content="https://mhatxotic.github.io/Engine/">
 	<META name="robots" content="index,follow">
 	<META name="viewport" content="width=device-width, initial-scale=1">
 	<LINK rel="icon" type="image/x-icon" href="favicon.ico">
-	<TITLE>Mhatxotic Engine 26.12.13.10 API reference</TITLE>
+	<TITLE>Mhatxotic Engine 26.12.14.44 API reference</TITLE>
 	<STYLE media="screen">
 	* { margin:0; padding:0 }
 	BODY { background-color:#111; border:0; font-family:sans-serif; overflow-x:hidden; text-shadow: 1px 1px #111 }
@@ -61,7 +61,7 @@
 	</STYLE>
 </HEAD>
 <BODY id="idx.top">
-	<H1>Mhatxotic Engine 26.12.13.10 API reference</H1>
+	<H1>Mhatxotic Engine 26.12.14.44 API reference</H1>
 	<NOSCRIPT>
 		<H2>JavaScript is required to show and hide elements.</H2>
 	</NOSCRIPT>
@@ -100,7 +100,7 @@
 	</SCRIPT>
 	<DIV id="idx" style="display:none">
 		<H2>Table of contents:-</H2>
-		<P>This build of the Mhatxotic Engine API consists of 964 functions (423 members, 541 methods) and 32 consts in 31 namespaces with 89 commands and 224 cvars.</P>
+		<P>This build of the Mhatxotic Engine API consists of 964 functions (423 members, 541 methods) and 32 consts in 31 namespaces with 89 commands and 225 cvars.</P>
 		<OL id="toc">
 			<LI id="idx.ns">
 				<DIV>
@@ -1959,7 +1959,7 @@
 			<LI id="idx.cv">
 				<DIV>
 					<DIV>
-						<A href="#cvars">CVars</A> <I>(224 cvars)</I>
+						<A href="#cvars">CVars</A> <I>(225 cvars)</I>
 						<OL>
 							<LI><P>Variables that change the behaviour of the engine.</P></LI>
 							<LI>
@@ -2124,6 +2124,7 @@
 									<LI><A href="#cv.sql_journalmode">sql_journalmode</A></LI>
 									<LI><A href="#cv.sql_loadconfig">sql_loadconfig</A></LI>
 									<LI><A href="#cv.sql_lockingmode">sql_lockingmode</A></LI>
+									<LI><A href="#cv.sql_maxsize">sql_maxsize</A></LI>
 									<LI><A href="#cv.sql_retrycount">sql_retrycount</A></LI>
 									<LI><A href="#cv.sql_retrysuspend">sql_retrysuspend</A></LI>
 									<LI><A href="#cv.sql_synchronous">sql_synchronous</A></LI>
@@ -11840,7 +11841,7 @@
 		<H4>Return Parameters:-</H4>
 		<PRE><U>Class</U> <I>(Variable)</I> = The Variable object created.<BR></PRE>
 		<H4>Synopsis:-</H4>
-		<PRE>Registers the specified cvar name with the specified default value. The default value is ignored if there is already a saved value in the Sql cvars database. If the saved value is a corrupted encrypted value then the default is used. If the cvar already exists then an exception is thrown so make sure you check for it first if do not expect this call to garauntee success. Normally it is unless there is a memory allocation issue. The amount of cvars you can register is limited by the integral value of the 'obj_cvarmax' cvar. The syntax of the callback function is function(V:string){return RR:boolean,RV:string} where 'V' is the value string that was requested to be set. If 'RV' is not set then 'RR' is whether to accept (true) or deny (false) the requested change to 'V', otherwise, if 'RV' is set to a string then the actual cvar value is replaced by the 'RV' string and 'RR' refers to if the variable should be force committed to disk (true) or not (false). Note that variable values that are equal to the default value are not committed to the database.<BR></PRE>
+		<PRE>Registers the specified cvar name with the specified default value. The default value is ignored if there is already a saved value in the Sql cvars database. If the saved value is a corrupted encrypted value then the default is used. If the cvar already exists then an exception is thrown so make sure you check for it first if do not expect this call to garauntee success. Normally it is unless there is a memory allocation issue. The amount of cvars you can register is limited by the integral value of the 'obj_cvarmax' cvar. The syntax of the callback function is function(V:string){return RR:boolean,RV:string} where 'V' is the value string that was requested to be set. If 'RV' is not set then 'RR' is whether to accept (true) or deny (false) the requested change to 'V', otherwise, if 'RV' is set to a string then the actual cvar value is replaced by the 'RV' string and 'RR' refers to if the variable should be force committed to disk (true) or not (false). Note that variable values that are equal to the default value are not committed to the database. See the 'Variable.Flags' table for a list of possible flags.<BR></PRE>
 		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="Variable.Save" style="display:none">
@@ -13760,6 +13761,11 @@
 		<PRE>Performs 'pragma locking_mode' when the database is opened to this value.<BR>If set to 'true' then locking mode is 'EXCLUSIVE', else locking mode is 'NORMAL' when 'false' (default).<BR></PRE>
 		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
+	<DIV id="cv.sql_maxsize" style="display:none">
+		<H3>sql_maxsize</H3>
+		<PRE>Sets the maximum size of the database in bytes. This value is forced divisible to the current page size and then a 'pragma max_page_count' is set. Specify '0' and the this operation is not performed and left at the default of SQLITE_MAX_PAGE_COUNT (normally 4294967294).<BR></PRE>
+		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
+	</DIV>
 	<DIV id="cv.sql_retrycount" style="display:none">
 		<H3>sql_retrycount</H3>
 		<PRE>Specifies the number of times a Sql query can be retried before giving up. Set to -1 for infinite. The default value is 1000.<BR></PRE>
@@ -14081,6 +14087,6 @@
 		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<ADDRESS>Copyright &copy; 2026 Mhatxotic Design, All Rights Reserved.<BR>
-	This document was generated at Sun Dec 13 19:30:36 2026 +0000</ADDRESS>
+	This document was generated at Mon Dec 14 23:27:34 2026 +0000</ADDRESS>
 </BODY>
 </HTML>

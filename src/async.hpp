@@ -51,9 +51,9 @@ namespace P {                          // Start of public module namespace
 /* ------------------------------------------------------------------------- */
 enum ASyncProgressCommand : unsigned   // For lua callback events
 { /* ----------------------------------------------------------------------- */
-  APC_EXECSTART,                       // Exec started (2=Pid)
-  APC_EXECDATAWRITE,                   // Exec writing data (2=Pos,3=Total)
-  APC_FILESTART,                       // File opened (2=Siz,3=MTime,4=CTime)
+  APC_EXECSTART,                       // [0] Exec started (2=Pid)
+  APC_EXECDATAWRITE,                   // [1] Exec writing (2=Pos,3=Total)
+  APC_FILESTART,                       // [2] File open (2=Siz,3=MTime,4=CTime)
 };/* ----------------------------------------------------------------------- */
 template<class ParentType>class AsyncLoader :
   /* -- Base classes ------------------------------------------------------- */
@@ -65,20 +65,20 @@ template<class ParentType>class AsyncLoader :
   /* ----------------------------------------------------------------------- */
   enum AsyncResult : unsigned          // Async loading results
   { /* --------------------------------------------------------------------- */
-    AR_STANDBY,                        // Loading has not started
-    AR_LOADING,                        // Resource is loading
-    AR_SUCCESS,                        // Loading succeeded
-    AR_SUCCESS_PARAM,                  // Loading succeeded (param supplied)
-    AR_ABORT,                          // Loading aborted
-    AR_ERROR,                          // Loading failed
-    AR_UNKNOWN                         // Unknown code
+    AR_STANDBY,                        // [0] Loading has not started
+    AR_LOADING,                        // [1] Resource is loading
+    AR_SUCCESS,                        // [2] Loading succeeded
+    AR_SUCCESS_PARAM,                  // [3] Loading succ. (param supplied)
+    AR_ABORT,                          // [4] Loading aborted
+    AR_ERROR,                          // [5] Loading failed
+    AR_UNKNOWN                         // [6] Unknown code
   }; /* -------------------------------------------------------------------- */
   enum ASyncCmdType : unsigned         // Loader content type
   { /* --------------------------------------------------------------------- */
-    BA_NONE,                           // No event
-    BA_FILE,                           // Load from file
-    BA_MEMORY,                         // Load from memory
-    BA_EXECUTE                         // Execute command-line
+    BA_NONE,                           // [0] No event
+    BA_FILE,                           // [1] Load from file
+    BA_MEMORY,                         // [2] Load from memory
+    BA_EXECUTE                         // [3] Execute command-line
   }; /* -------------------------------------------------------------------- */
   enum ASyncCallback : unsigned        // Loader content type
   { /* --------------------------------------------------------------------- */
@@ -139,7 +139,7 @@ template<class ParentType>class AsyncLoader :
     // not write the correct number of bytes
     const size_t stWrote = spProcess.Send(MemRead(stPosition), stBuffer);
     if(stWrote != stBuffer)
-      XCS("Not enough data written to process pipe!",
+      XC("Not enough data written to process pipe!",
         "Ident",    spProcess.NameGet(), "Pid",    spProcess.GetPid(),
         "Expected", stBuffer,            "Actual", stWrote,
         "Position", stPosition);

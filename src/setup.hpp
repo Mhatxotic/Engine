@@ -15,17 +15,17 @@
 #pragma once                           // Only one incursion allowed
 /* == Build type setup ===================================================== */
 #if defined(RELEASE)                   // Final public release version?
-# if defined(BETA)||defined(ALPHA)     // Make sure none of the others defined
+# if defined(BETA) || defined(ALPHA)   // Make sure none of the others defined
 #  error Do not mix BETA or ALPHA with RELEASE!
 # endif                                // Incompatible symbol check
 # define BUILD_TYPE_LABEL              "Release"
 #elif defined(BETA)                    // Beta private release version?
-# if defined(RELEASE)||defined(ALPHA)  // Make sure none of the others defined
+# if defined(RELEASE) || defined(ALPHA) // Make sure none of the others defined
 #  error Do not mix RELEASE or ALPHA with BETA!
 # endif                                // Incompatible symbol check
 # define BUILD_TYPE_LABEL              "Beta"
 #elif defined(ALPHA)                   // Alpha/Debug private release version?
-# if defined(RELEASE)||defined(BETA)   // Make sure none of the others defined
+# if defined(RELEASE) || defined(BETA) // Make sure none of the others defined
 #  error Do not mix RELEASE or BETA with ALPHA!
 # endif                                // Incompatible symbol check
 # define BUILD_TYPE_LABEL              "Alpha"
@@ -34,16 +34,16 @@ extern "C" { int z_verbose = 0, z_error = 0; } // Z-Lib API requires this
 # error Release type of either RELEASE, BETA or ALPHA was not defined.
 #endif                                 // End of release type check
 /* == Compiler warning configuration ======================================= */
-#if defined(__GNUC__) || defined(__clang__)    // Using GCC or CLANG(-CL)?
-# pragma GCC diagnostic push                   // Save the warning settings
-# if defined(__APPLE__)                        // Compiling on MacOS/XCode?
+#if defined(__GNUC__) || defined(__clang__)     // Using GCC or CLANG(-CL)?
+# pragma GCC diagnostic push                    // Save the warning settings
+# if defined(__APPLE__)                         // Compiling on MacOS/XCode?
 #  pragma GCC diagnostic ignored "-Weverything" // Disable ALL warnings
-# else                                         // Windows or Linux
-#  pragma GCC diagnostic ignored "-Wall"       // Disable ALL warnings
-# endif                                        // OS check
-#elif defined(_MSC_VER)                        // Using Microsoft compiler?
-# pragma warning(push, 0)                      // Disable all warnings
-#endif                                         // ...doesn't write strict code.
+# else                                          // Windows or Linux
+#  pragma GCC diagnostic ignored "-Wall"        // Disable ALL warnings
+# endif                                         // OS check
+#elif defined(_MSC_VER)                         // Using Microsoft compiler?
+# pragma warning(push, 0)                       // Disable all warnings
+#endif                                          // ...doesn't write strict code
 /* == Compiled type setup ================================================== */
 #if defined(_WIN32)                    // Only applies to MS compiler
 # define WINDOWS                       // Using windows
@@ -52,7 +52,7 @@ extern "C" { int z_verbose = 0, z_error = 0; } // Z-Lib API requires this
 #   define _DEBUG                      // Not defined on CLang
 #  endif                               // _DEBUG define check
 #  define _CRTDBG_MAP_ALLOC            // >> Required by MSDN
-# elif defined(BETA)||defined(RELEASE) // Beta mode defined?
+# elif defined(BETA) || defined(RELEASE) // Beta mode defined?
 #  ifndef NDEBUG                       // Clang-cl will define this
 #   define NDEBUG                      // No assertions
 #  endif                               // NDEBUG check
@@ -91,7 +91,7 @@ extern "C" { int z_verbose = 0, z_error = 0; } // Z-Lib API requires this
 # else                                 // Unsupported compiler?
 #  error This compiler is not recognised. Please use clang or msvc!
 # endif                                // Check actual compiler
-# if defined(_M_AMD64)||defined(__MINGW64__) // 64-bit compilation?
+# if defined(_M_AMD64) || defined(__MINGW64__) // 64-bit compilation?
 #  define WINVER                0x0601 // Target Windows 7 64-bit or higher
 #  define CISC                         // Using INTEL or AMD instruction set
 #  define X64                          // Using X64 architechture
@@ -102,7 +102,7 @@ extern "C" { int z_verbose = 0, z_error = 0; } // Z-Lib API requires this
 #  else                                // Generic AMD64?
 #   define BUILD_TARGET                "Win-X64-SSE2"
 #  endif                               // Floating point checks
-# elif defined(_M_IX86)||defined(__MINGW32__) // 32-bit compilation?
+# elif defined(_M_IX86) || defined(__MINGW32__) // 32-bit compilation?
 #  define WINVER                0x0601 // Target Windows 7 32-bit or higher
 #  define CISC                         // Using INTEL or AMD instruction set
 #  define X86                          // Using X86 architechture

@@ -60,7 +60,7 @@ BUILD_FLAGS(unsigned, Video,           // Video flags
   FL_PLAY              {VideoFlag[9]}, // Video is playing?
   FL_RESUME           {VideoFlag[10]}, // Play after reinit?
   /* -- Combined flags ----------------------------------------------------- */
-  FL_THEORAVORBIS { FL_THEORA|FL_VORBIS }
+  FL_THEORAVORBIS { FL_THEORA | FL_VORBIS }
 );/* ======================================================================= */
 CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   /* -- Base classes ------------------------------------------------------- */
@@ -1044,7 +1044,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
   /* -- Advance a frame ---------------------------------------------------- */
   void VideoAdvance()
   { // Return if video already playing, stopped or there is no video
-    if(FlagIsAnyOfSet(FL_PLAY|FL_STOP) || FlagIsClear(FL_THEORA)) return;
+    if(FlagIsAnyOfSet(FL_PLAY | FL_STOP) || FlagIsClear(FL_THEORA)) return;
     // Awaken the video to reinitialise assets if needed
     VideoAwaken();
     // If there are no frames waiting force build the first frame
@@ -1263,7 +1263,7 @@ CTOR_MEM_BEGIN_ASYNC(Videos, Video, ICHelperSafe, /* No CLHelper */),
       EMC_MP_VIDEO },                  // ...video event code
     LuaEvtSlave{ this,                 // Initialise event handler
       EMC_VID_EVENT },                 // ...event handler code
-    VideoFlags{ FL_FDR|FL_REC709 },    // Use full-dynamic range and Rec.709
+    VideoFlags{ FL_FDR | FL_REC709 },  // Use full-dynamic range and Rec.709
     auReason(UB_STANDBY),              // Initially set to blocked
     astLoop(0),                        // Initialise no loops remaining
     dDrift(0.0),                       // Initialise drift time

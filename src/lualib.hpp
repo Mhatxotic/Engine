@@ -131,7 +131,7 @@ template<typename AnyType, int itSize>
                mf,                     /* " garbage collector function      */\
                ca,                     /* Class const variables array       */\
                cc)                     /* " items in above array            */\
-  { LMT_##lmt, #ns, CFL_##cfl, sa, sc, ma, mc, mf, {ca}, sc+mc+cc }
+  { LMT_##lmt, #ns, CFL_##cfl, sa, sc, ma, mc, mf, {ca}, sc + mc + cc }
 /* -- Helper macros to use when actually defining the main API array ------- */
 #define LLFxx(n,f)                                   /* Function only       */\
   LLITEM(TOTAL, n, f,                                /* Just a namespace    */\

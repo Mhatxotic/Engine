@@ -54,7 +54,7 @@ class CodecCAF :                       // Members initially private
       HF_ISPCMLE          { HeaderFlag[2] }, HF_SIGNEDINT    { HeaderFlag[3] },
       HF_PACKED           { HeaderFlag[4] }, HF_HIGH         { HeaderFlag[5] },
       HF_NONINTERLEAVE    { HeaderFlag[6] },
-      HF_MASK{ HF_ISFLOAT|HF_ISPCMLE|HF_SIGNEDINT|HF_PACKED|HF_HIGH|
+      HF_MASK{ HF_ISFLOAT | HF_ISPCMLE | HF_SIGNEDINT | HF_PACKED | HF_HIGH |
                HF_NONINTERLEAVE });
     // Check size at least 44 bytes for a file header, and 'desc' chunk and
     // a 'data' chunk of 0 bytes

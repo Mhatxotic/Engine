@@ -63,22 +63,22 @@ BUILD_FLAGS(unsigned, Core,            // Engine mode flags
   CFL_VIDEO             {CoreFlag[3]}, // Want opengl window?
   CFL_TIMER             {CoreFlag[4]}, // Want frame limiter?
   /* ----------------------------------------------------------------------- */
-  CFL_AUDIOVIDEO{ CFL_AUDIO|CFL_VIDEO },
-  CFL_MASK{ CFL_TEXT|CFL_AUDIOVIDEO|CFL_TIMER }
+  CFL_AUDIOVIDEO{ CFL_AUDIO | CFL_VIDEO },
+  CFL_MASK{ CFL_TEXT | CFL_AUDIOVIDEO | CFL_TIMER }
 );/* ----------------------------------------------------------------------- */
 BUILD_FLAGS(uint64_t, CVar,            // CVar flags
   /* -- Other -------------------------------------------------------------- */
   NONE                  {CVarFlag[0]}, // No flags?
   /* -- Types (T) ---------------------------------------------------------- */
-  TSTRING               {CVarFlag[1]}, // Variable is a string?
-  TINTEGER              {CVarFlag[2]}, // Variable is a integer?
-  TFLOAT                {CVarFlag[3]}, // Variable is a float?
-  TBOOLEAN              {CVarFlag[4]}, // Variable is a boolean?
+  TBOOLEAN              {CVarFlag[1]}, // Variable is a boolean?
+  TFLOAT                {CVarFlag[2]}, // Variable is a float?
+  TINTEGER              {CVarFlag[3]}, // Variable is a integer?
+  TSTRING               {CVarFlag[4]}, // Variable is a string?
   /* -- Conditional (C) ---------------------------------------------------- */
   CALPHA               {CVarFlag[10]}, // Var string can contain letters?
   CDEFLATE             {CVarFlag[11]}, // Variable is compressed?
-  CFILENAME            {CVarFlag[12]}, // Variable must be a valid filename?
-  CEMPTY               {CVarFlag[13]}, // Variable can only be empty (internal)
+  CEMPTY               {CVarFlag[12]}, // Variable can only be empty (internal)
+  CFILENAME            {CVarFlag[13]}, // Variable must be a valid filename?
   CNOTEMPTY            {CVarFlag[14]}, // Var can't be empty (str) or 0? (int)
   CNUMERIC             {CVarFlag[15]}, // Variable string can contain numerics?
   CPOW2                {CVarFlag[16]}, // Variable integer must be power of 2?
@@ -86,9 +86,10 @@ BUILD_FLAGS(uint64_t, CVar,            // CVar flags
   CSAVEABLE            {CVarFlag[18]}, // Variable is written to database?
   CUNSIGNED            {CVarFlag[19]}, // Variable must be unsigned?
   /* -- Manipulation (M) --------------------------------------------------- */
-  MLOWER               {CVarFlag[20]}, // Variable string should be lowcased?
-  MTRIM                {CVarFlag[21]}, // Variable string should be trimmed?
-  MUPPER               {CVarFlag[22]}, // Variable string should be upcased?
+  MCOMPACT             {CVarFlag[20]}, // Variable string recovers memory?
+  MLOWER               {CVarFlag[21]}, // Variable string should be lowcased?
+  MTRIM                {CVarFlag[22]}, // Variable string should be trimmed?
+  MUPPER               {CVarFlag[23]}, // Variable string should be upcased?
   /* -- Privates (Used internally) ----------------------------------------- */
   COMMIT               {CVarFlag[30]}, // Variable should be committed to DB?
   COMMITNOCHECK        {CVarFlag[31]}, // Commit even if default/value match?
@@ -110,26 +111,26 @@ BUILD_FLAGS(uint64_t, CVar,            // CVar flags
   PLUA                 {CVarFlag[53]}, // Variable can be changed by lua?
   PUDB                 {CVarFlag[54]}, // Variable can be changed by udb?
   /* -- Collections -------------------------------------------------------- */
-  TUINTEGER{ TINTEGER|CUNSIGNED },     // Shortcut to unsigned type
-  TUFLOAT{ TFLOAT|CUNSIGNED },         // Shortcut to 'unsigned float' type
-  TINTEGERSAVE{ TINTEGER|CSAVEABLE },  // Shortcut to int + saveable
-  TFLOATSAVE{ TFLOAT|CSAVEABLE },      // Shortcut to float + saveable
-  TUINTEGERSAVE{ TUINTEGER|CSAVEABLE },// Shortcut to uint + saveable
-  TUFLOATSAVE{ TUFLOAT|CSAVEABLE },    // Shortcut to unsigned float + saveable
-  TSTRINGSAVE{ TSTRING|CSAVEABLE },    // Shortcut to string + saveable
-  TBOOLEANSAVE{ TBOOLEAN|CSAVEABLE },  // Shortcut to boolean + saveable
-  CALPHANUMERIC{ CALPHA|CNUMERIC },    // Only alphanumeric characeters
-  SANY{ SCMDLINE|SAPPCFG|SUDB|SCONSOLE|SLUA }, // Any source
-  CVREGMASK{ COMMIT|SANY },            // Registration mask bits
-  PNOUI{ PCMDLINE|PAPPCFG },           // Variable can't be changed running?
-  PANY{ PNOUI|PUDB|PCONSOLE|PLUA },    // All perms granted to modify
+  TUINTEGER{ TINTEGER | CUNSIGNED },   // Shortcut to unsigned type
+  TUFLOAT{ TFLOAT | CUNSIGNED },       // Shortcut to 'unsigned float' type
+  TINTEGERSAVE{ TINTEGER | CSAVEABLE }, // Shortcut to int + saveable
+  TFLOATSAVE{ TFLOAT | CSAVEABLE },    // Shortcut to float + saveable
+  TUINTEGERSAVE{ TUINTEGER | CSAVEABLE }, // Shortcut to uint + saveable
+  TUFLOATSAVE{ TUFLOAT | CSAVEABLE },  // Shortcut to unsigned float + saveable
+  TSTRINGSAVE{ TSTRING | CSAVEABLE },  // Shortcut to string + saveable
+  TBOOLEANSAVE{ TBOOLEAN | CSAVEABLE }, // Shortcut to boolean + saveable
+  CALPHANUMERIC{ CALPHA | CNUMERIC },  // Only alphanumeric characeters
+  SANY{ SCMDLINE | SAPPCFG | SUDB | SCONSOLE | SLUA }, // Any source
+  CVREGMASK{ COMMIT | SANY },          // Registration mask bits
+  PNOUI{ PCMDLINE | PAPPCFG },         // Variable can't be changed running?
+  PANY{ PNOUI | PUDB | PCONSOLE | PLUA }, // All perms granted to modify
   /* -- Allowed manipulation bits ------------------------------------------ */
-  MMASK{ MTRIM|MUPPER|MLOWER },
+  MMASK{ MCOMPACT | MLOWER | MTRIM | MUPPER },
   /* -- Allowed type bits -------------------------------------------------- */
-  TMASK{ TSTRING|TINTEGER|TFLOAT|TBOOLEAN },
-  /* -- Allowed total bits ------------------------------------------------- */
-  CVMASK{ TSTRING|TINTEGER|TFLOAT|TBOOLEAN|CALPHA|CNUMERIC|CSAVEABLE|
-          CPROTECTED|CDEFLATE|CNOTEMPTY|CUNSIGNED|CPOW2|CFILENAME|MTRIM }
+  TMASK{ TBOOLEAN | TFLOAT | TINTEGER | TSTRING },
+  /* -- All the allowed specified bits ------------------------------------- */
+  CVMASK{ CALPHA | CDEFLATE | CFILENAME | CNOTEMPTY | CNUMERIC | CPOW2 |
+    CPROTECTED | CSAVEABLE | CUNSIGNED | MMASK | TMASK }
 );/* ----------------------------------------------------------------------- */
 class CVarItem;                        // (Prototype) Cvar callback data
 using CbFunc = CVarReturn (*)(CVarItem&, const StdString&); // Cb return type
@@ -159,10 +160,10 @@ enum CVarEnums : size_t                // CVars list (cvarlib.hpp for bodies)
   APP_ACTIVESET,    APP_CONFIG,        APP_AUTHOR,          APP_SHORTNAME,
   AST_HOMEDIR,      AST_MODBUNDLE,     AST_SAFETYMODE,      SQL_RETRYSUSPEND,
   SQL_ERASEEMPTY,   SQL_RETRYCOUNT,    SQL_DB,              SQL_LOCKINGMODE,
-  SQL_TEMPSTORE,    SQL_SYNCHRONOUS,   SQL_JOURNALMODE,     SQL_AUTOVACUUM,
-  SQL_FOREIGNKEYS,  SQL_INCVACUUM,     SQL_DEFAULTS,        SQL_LOADCONFIG,
-  APP_CFLAGS,       LOG_LINES,         LOG_APPEND,          LOG_FILE,
-  APP_LONGNAME,     ERR_INSTANCE,
+  SQL_MAXSIZE,      SQL_TEMPSTORE,     SQL_SYNCHRONOUS,     SQL_JOURNALMODE,
+  SQL_AUTOVACUUM,   SQL_FOREIGNKEYS,   SQL_INCVACUUM,       SQL_DEFAULTS,
+  SQL_LOADCONFIG,   APP_CFLAGS,        LOG_LINES,           LOG_APPEND,
+  LOG_FILE,         APP_LONGNAME,      ERR_INSTANCE,
   /* -- Object cvars ------------------------------------------------------- */
   OBJ_ARCHIVEMAX,   OBJ_ASSETMAX,      OBJ_ATLASMAX,        OBJ_BINMAX,
   OBJ_CLIPMAX,      OBJ_CMDMAX,        OBJ_CVARIMAX,        OBJ_CVARMAX,

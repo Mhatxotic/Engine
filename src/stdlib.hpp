@@ -209,7 +209,8 @@ template<typename StrType>
   static int StdMkDir(StrType &&strStr)
 { return StrDenormaliseString(StdForward<StrType>(strStr),
     [](const char*const cpStr)->int{ return mkdir(cpStr,
-      S_IRUSR|S_IWUSR|S_IXUSR|S_IRGRP|S_IXGRP|S_IROTH|S_IXOTH); }); }
+      S_IRUSR | S_IWUSR | S_IXUSR | S_IRGRP | S_IXGRP | S_IROTH |
+      S_IXOTH); }); }
 /* -- Wrapper for rmdir() function ----------------------------------------- */
 template<typename StrType>
   static int StdRmDir(StrType &&strStr)

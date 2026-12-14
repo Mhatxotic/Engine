@@ -70,7 +70,7 @@ class CodecOGG :                       // OGG codec object
   { // Metadata to return
     StrNCStrMap ssMetaData;
     // Enumerate all the strings...
-    StdForEach(seq, clpPtr, clpPtr+iCount, [&ssMetaData](char*const cpStr)
+    StdForEach(seq, clpPtr, clpPtr + iCount, [&ssMetaData](char*const cpStr)
     { // Find equals delimiter and if we find it?
       if(char*const cpPtr = strchr(cpStr, '='))
       { // Remove separator (safe), add key/value pair and readd separator

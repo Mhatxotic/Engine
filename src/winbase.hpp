@@ -335,7 +335,7 @@ class SysBase                          // Members initially private
              .DataN(pedData.pcPriClassBase);
         // Open Process. This will fail on some processes, but not all
         HMODULE hProcess = reinterpret_cast<HMODULE>(OpenProcess(
-          PROCESS_QUERY_INFORMATION|PROCESS_VM_READ, FALSE,
+          PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE,
           pedData.th32ProcessID));
         // If failed?
         if(!hProcess)

@@ -49,7 +49,7 @@ BUILD_FLAGS(unsigned, AutoComplete,    // Autocomplete flags classes
   AC_COMMANDS   {AutoCompleteFlag[1]}, // Autocomplete command names?
   AC_CVARS      {AutoCompleteFlag[2]}, // Autocomplete cvar names?
   /* ----------------------------------------------------------------------- */
-  AC_MASK{ AC_COMMANDS|AC_CVARS }      // All flags
+  AC_MASK{ AC_COMMANDS | AC_CVARS }    // All flags
 );/* ----------------------------------------------------------------------- */
 BUILD_FLAGS(unsigned, Redraw,          // Redraw terminal or graphical console
   /* ----------------------------------------------------------------------- */
@@ -57,7 +57,7 @@ BUILD_FLAGS(unsigned, Redraw,          // Redraw terminal or graphical console
   RD_TEXT             {RedrawFlag[1]}, // Redraw text console?
   RD_GRAPHICS         {RedrawFlag[2]}, // Redraw graphical console?
   /* ----------------------------------------------------------------------- */
-  RD_BOTH{ RD_TEXT|RD_GRAPHICS }       // All flags
+  RD_BOTH{ RD_TEXT | RD_GRAPHICS }     // All flags
 );/* ----------------------------------------------------------------------- */
 MAPPACK_BUILD(Cmd, const StdString, const ConLib) // Map of commands type
 /* -- Class prototype and global ------------------------------------------- */
@@ -1012,7 +1012,7 @@ class Console :                        // Members initially private
     // Redraw the console
     SetRedraw();
     // Initially shown and not closable
-    FlagSet(CF_LOCKED|CF_ENABLED|CF_INSERT);
+    FlagSet(CF_LOCKED | CF_ENABLED | CF_INSERT);
     // Show version information
     PrintVersion();
     // Iterate each item and register command if required core flags match
@@ -1034,7 +1034,7 @@ class Console :                        // Members initially private
     // Log progress
     cLog->LogDebugSafe("Console deinitialising...");
     // Initially shown and not closable. All other flags removed.
-    FlagReset(CF_LOCKED|CF_ENABLED|CF_INSERT);
+    FlagReset(CF_LOCKED | CF_ENABLED | CF_INSERT);
     // If commands registered?
     switch(const size_t stCount = cmMap.size())
     { // Impossible?

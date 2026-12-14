@@ -98,7 +98,7 @@ CTOR_BEGIN_ASYNC_DUO(Ftfs, Ftf, CLHelperUnsafe, ICHelperUnsafe),
   /* -- Load a glyph ------------------------------------------------------- */
   FT_Error FtfLoadGlyph(const FT_UInt ftuIndex)
     { return FT_Load_Glyph(ftfFace, ftuIndex,
-        FT_LOAD_CROP_BITMAP|FT_LOAD_NO_AUTOHINT|FT_LOAD_NO_HINTING); }
+        FT_LOAD_CROP_BITMAP | FT_LOAD_NO_AUTOHINT | FT_LOAD_NO_HINTING); }
   /* -- Load ftf from memory ----------------------------------------------- */
   bool AsyncReady(FileMap &fmData)
   { // Take ownership of the file data

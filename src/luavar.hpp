@@ -137,7 +137,7 @@ CTOR_MEM_BEGIN_CSLAVE(Variables, Variable, ICHelperUnsafe)
         cCVars->CVarsGetVarListEnd())
     }); // Register the variable and set the iterator to the new cvar.
     Pair().second = cCVars->CVarsRegister(ssvName, ssvDefault,
-      LuaCallbackStatic, CVarFlagsConst{ cvfcFlags|SLUA|PANY });
+      LuaCallbackStatic, CVarFlagsConst{ cvfcFlags | SLUA | PANY });
     // Register the object in collector
     CollectorRegister();
   }
@@ -179,36 +179,37 @@ CTOR_END(Variables, Variable, VARIABLE,,,, // Finish off collector class
 ssvCommaSpace{ ", " },
 /* ------------------------------------------------------------------------- */
 lceTypes{{                             // Cvar types
-  IDMAPSTR(TSTRING),                   IDMAPSTR(TINTEGER),
-  IDMAPSTR(TFLOAT),                    IDMAPSTR(TBOOLEAN)
+  IDMAPSTR(TBOOLEAN),                  IDMAPSTR(TFLOAT),
+  IDMAPSTR(TINTEGER),                  IDMAPSTR(TSTRING),
 }, "NONE" },
 /* ------------------------------------------------------------------------- */
 lceConditions{{                        // Conditional flags
-  IDMAPSTR(CALPHA),                    IDMAPSTR(CNUMERIC),
-  IDMAPSTR(CSAVEABLE),                 IDMAPSTR(CPROTECTED),
-  IDMAPSTR(CDEFLATE),                  IDMAPSTR(CNOTEMPTY),
-  IDMAPSTR(CEMPTY),                    IDMAPSTR(CUNSIGNED),
-  IDMAPSTR(CPOW2),                     IDMAPSTR(CFILENAME),
-  IDMAPSTR(CTRUSTEDFN),
+  IDMAPSTR(CALPHA),                    IDMAPSTR(CDEFLATE),
+  IDMAPSTR(CEMPTY),                    IDMAPSTR(CFILENAME),
+  IDMAPSTR(CNOTEMPTY),                 IDMAPSTR(CNUMERIC),
+  IDMAPSTR(CPOW2),                     IDMAPSTR(CPROTECTED),
+  IDMAPSTR(CSAVEABLE),                 IDMAPSTR(CTRUSTEDFN),
+  IDMAPSTR(CUNSIGNED),
 }, "NONE" },
 /* ------------------------------------------------------------------------- */
 lcePermissions{{                       // Permission flags
-  IDMAPSTR(PCMDLINE),                  IDMAPSTR(PAPPCFG),
-  IDMAPSTR(PUDB),                      IDMAPSTR(PCONSOLE),
-  IDMAPSTR(PLUA),
+  IDMAPSTR(PAPPCFG),                   IDMAPSTR(PCMDLINE),
+  IDMAPSTR(PCONSOLE),                  IDMAPSTR(PLUA),
+  IDMAPSTR(PUDB),
 }, "NONE" },
 /* ------------------------------------------------------------------------- */
 lceSources{{                           // Load sources
-  IDMAPSTR(SCMDLINE),                  IDMAPSTR(SAPPCFG),
-  IDMAPSTR(SUDB),                      IDMAPSTR(SCONSOLE),
-  IDMAPSTR(SLUA),
+  IDMAPSTR(SAPPCFG),                   IDMAPSTR(SCMDLINE),
+  IDMAPSTR(SCONSOLE),                  IDMAPSTR(SLUA),
+  IDMAPSTR(SUDB),
 }, "NONE" },
 /* ------------------------------------------------------------------------- */
 lceOther{{                             // Misc flags
-  IDMAPSTR(MTRIM),                     IDMAPSTR(LOCKED),
   IDMAPSTR(COMMIT),                    IDMAPSTR(COMMITNOCHECK),
-  IDMAPSTR(PURGE),                     IDMAPSTR(CONFIDENTIAL),
-  IDMAPSTR(LOADED),
+  IDMAPSTR(CONFIDENTIAL),              IDMAPSTR(LOADED),
+  IDMAPSTR(LOCKED),                    IDMAPSTR(MCOMPACT),
+  IDMAPSTR(MLOWER),                    IDMAPSTR(MTRIM),
+  IDMAPSTR(MUPPER),                    IDMAPSTR(PURGE),
 }, "NONE" }
 );/* -- Return human readable string about CVar ---------------------------- */
 static StdString VariablesMakeInformation(const CVarItem &cviVar)
@@ -265,13 +266,16 @@ static void VariablesMakeInformationTokens(Statistic &sTable,
     { cviVar.FlagIsSet(LOADED),        'E' },
     { cviVar.FlagIsSet(CUNSIGNED),     'G' },
     { cviVar.FlagIsSet(COMMITNOCHECK), 'H' },
-    { cviVar.CVarIsTriggerSet(),       'K' },
+    { cviVar.CVarIsTriggerSet(),       'T' },
     { cviVar.FlagIsSet(COMMIT),        'M' },
     { cviVar.FlagIsSet(CONFIDENTIAL),  'N' },
     { cviVar.FlagIsSet(CPROTECTED),    'P' },
+    { cviVar.FlagIsSet(MCOMPACT),      't' },
+    { cviVar.FlagIsSet(MLOWER),        'z' },
     { cviVar.FlagIsSet(MTRIM),         'R' },
+    { cviVar.FlagIsSet(MUPPER),        'Z' },
     { cviVar.FlagIsSet(CSAVEABLE),     'S' },
-    { cviVar.FlagIsSet(CPOW2),         'T' },
+    { cviVar.FlagIsSet(CPOW2),         '2' },
     { cviVar.FlagIsSet(CNOTEMPTY),     'Y' },
     { cviVar.FlagIsSet(CEMPTY),        'y' }
   // Name and value

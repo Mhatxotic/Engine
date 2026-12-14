@@ -106,7 +106,7 @@ class DataFormat                       // Image libraries format object class
     ): /* -- Initialisers -------------------------------------------------- */
     ssvName{ ssvNName },               // Set name for filter
     ssvExt{ ssvNExt },                 // Set extension for filter
-    dffcCaps{ DF_DECODE|DF_ENCODE },   // Set load and save capabilities
+    dffcCaps{ DF_DECODE | DF_ENCODE }, // Set load and save capabilities
     cfdFunc{ cfdNFunc },               // Set loader function
     cfeFunc{ cfeNFunc },               // Set saver function
     ftId(CheckId(ftNId, stSize))       // Set unique id for this filter
