@@ -116,11 +116,18 @@ LLFUNC(IsEmpty, 1, LuaUtilPushVar(lS, AgVariable{lS, 1}().Empty()))
 /* ------------------------------------------------------------------------- */
 LLFUNC(IsNotEmpty, 1, LuaUtilPushVar(lS, AgVariable{lS, 1}().NotEmpty()))
 /* ========================================================================= */
+// $ Variable:Save
+// < Rsult:integer=The result of the save.
+// ? Commits the specified variable to database. The result is one of the
+// ? values inside the 'Variable.SaveResult' table.
+/* ------------------------------------------------------------------------- */
+LLFUNC(Save, 1, LuaUtilPushVar(lS, AgVariable{lS, 1}().Commit()))
+/* ========================================================================= */
 // $ Variable:SetBoolean
 // > State:boolean=The new cvar value.
 // < Success:integer=The return code.
 // ? Sets the new value based on the specified boolean. "0" if false or "1" if
-// ? true. See Variable.Result to see the possible results.
+// ? true. See 'Variable.SetResult' to see the possible results.
 /* ------------------------------------------------------------------------- */
 LLFUNC(SetBoolean, 1,
   LuaUtilPushVar(lS, AgVariable{lS, 1}().SetBoolean(AgBoolean{lS, 2})))
@@ -132,16 +139,16 @@ LLFUNC(SetDefault, 0, AgVariable{lS, 1}().Reset())
 /* ========================================================================= */
 // $ Variable:SetEmpty
 // < Success:integer=The return code.
-// ? Clears the variable (with an empty string). See 'Variable.Result' to see
-// ? the possible results.
+// ? Clears the variable (with an empty string). See 'Variable.SetResult' to
+// ? see the possible results.
 /* ------------------------------------------------------------------------- */
 LLFUNC(SetEmpty, 1, LuaUtilPushVar(lS, AgVariable{lS, 1}().Clear()))
 /* ========================================================================= */
 // $ Variable:SetInteger
 // > Value:integer=The new cvar value.
 // < Success:integer=The return code.
-// ? Sets the new value based on the specified integer. See Variable.Result to
-// ? see the possible results.
+// ? Sets the new value based on the specified integer. See
+// ? 'Variable.SetResult' to see the possible results.
 /* ------------------------------------------------------------------------- */
 LLFUNC(SetInteger, 1,
   LuaUtilPushVar(lS, AgVariable{lS, 1}().SetInteger(AgLuaInteger{lS, 2})))
@@ -149,8 +156,8 @@ LLFUNC(SetInteger, 1,
 // $ Variable:SetNumber
 // > Value:numberr=The new cvar value.
 // < Success:integer=The return code.
-// ? Sets the new value based on the specified number. See Variable.Result to
-// ? see the possible results.
+// ? Sets the new value based on the specified number. See
+// ? 'Variable.SetResult' to see the possible results.
 /* ------------------------------------------------------------------------- */
 LLFUNC(SetNumber, 1,
   LuaUtilPushVar(lS, AgVariable{lS, 1}().SetNumber(AgLuaNumber{lS, 2})))
@@ -159,7 +166,7 @@ LLFUNC(SetNumber, 1,
 // > String:string=The new cvar value.
 // < Success:integer=The return code.
 // ? Sets the new value of the specified cvar name. An exception is raised if
-// ? any error occurs. See Variable.Result to see the possible results.
+// ? any error occurs. See 'Variable.SetResult' to see the possible results.
 /* ------------------------------------------------------------------------- */
 LLFUNC(SetString, 1,
   LuaUtilPushVar(lS, AgVariable{lS, 1}().SetString(AgString{lS, 2})))
@@ -172,9 +179,9 @@ LLRSMFBEGIN                            // Variable:* methods begin
   LLRSFUNC(Destroy),    LLRSFUNC(IsDestroyed), LLRSFUNC(IsEmpty),
   LLRSFUNC(IsNotEmpty), LLRSFUNC(GetBoolean),  LLRSFUNC(GetInteger),
   LLRSFUNC(GetNumber),  LLRSFUNC(GetString),   LLRSFUNC(GetDefault),
-  LLRSFUNC(GetId),      LLRSFUNC(GetName),     LLRSFUNC(SetBoolean),
-  LLRSFUNC(SetDefault), LLRSFUNC(SetEmpty),    LLRSFUNC(SetInteger),
-  LLRSFUNC(SetNumber),  LLRSFUNC(SetString),
+  LLRSFUNC(GetId),      LLRSFUNC(GetName),     LLRSFUNC(Save),
+  LLRSFUNC(SetBoolean), LLRSFUNC(SetDefault),  LLRSFUNC(SetEmpty),
+  LLRSFUNC(SetInteger), LLRSFUNC(SetNumber),   LLRSFUNC(SetString),
 LLRSEND                                // Variable:* methods end
 /* ========================================================================= **
 ** ######################################################################### **
@@ -237,12 +244,13 @@ LLFUNC(Register, 1,
   cLua->LuaStateAssert(lS);
   AcVariable{lS}().Init(lS, aName, aDefault, aFlags))
 /* ========================================================================= */
-// $ Variable.Save
-// < Count:number=Number of items saved.
-// ? Commits all modified variables to database. Returns number of items
-// ? written.
+// $ Variable.SaveAll
+// < Written:integer=Number of variables commited .
+// ? Commits all modified variables to database. Returns number of variables
+// ? written and purged. A variable is purged if it is already set to the
+// ? default value as there is no need to store it.
 /* ------------------------------------------------------------------------- */
-LLFUNC(Save, 1, LuaUtilPushVar(lS, cCVars->CVarsSaveToDatabase()))
+LLFUNC(SaveAll, 1, LuaUtilPushVar(lS, cCVars->CVarsSaveToDatabase()))
 /* ========================================================================= **
 ** ######################################################################### **
 ** ## Variable.* non-member functions structure                           ## **
@@ -250,7 +258,7 @@ LLFUNC(Save, 1, LuaUtilPushVar(lS, cCVars->CVarsSaveToDatabase()))
 ** ========================================================================= */
 LLRSBEGIN                              // Variable.* non-member functions begin
   LLRSFUNC(GetClasses), LLRSFUNC(IsExist), LLRSFUNC(IsValid),
-  LLRSFUNC(Register),   LLRSFUNC(Save),
+  LLRSFUNC(Register),   LLRSFUNC(SaveAll),
 LLRSEND                                // Variable.* non-member functions end
 /* ========================================================================= **
 ** ######################################################################### **
@@ -279,12 +287,25 @@ LLRSKTBEGIN(Flags)                     // Beginning of cvar register flags
   LLRSKTITEM(T,UINTEGERSAVE),
 LLRSKTEND                              // End of cvar register status flags
 /* ========================================================================= */
-// @ Variable.Result
+// @ Variable.SaveResult
+// < Data:table=A table of const string/int key pairs.
+// ? Returns the possible values from the 'Variable:Save()' method.
+/* ------------------------------------------------------------------------- */
+LLRSKTBEGIN(SaveResult)                // Beginning of cvar save result flags
+  LLRSKTITEM(CR_,OK),                LLRSKTITEM(CR_,FAIL),
+  LLRSKTITEM(CR_,OK_PURGE),          LLRSKTITEM(CR_,OK_NOTHING_TO_DO),
+  LLRSKTITEM(CR_,FAIL_PURGE),        LLRSKTITEM(CR_,FAIL_PURGE_NOT_CHANGED),
+  LLRSKTITEM(CR_,FAIL_PURGE_UNKNOWN_ERROR),
+  LLRSKTITEM(CR_,FAIL_NOT_SAVEABLE), LLRSKTITEM(CR_,FAIL_LOADED_NOT_MODIFIED),
+  LLRSKTITEM(CR_,FAIL_ENCRYPT),      LLRSKTITEM(CR_,FAIL_COMPRESS),
+LLRSKTEND                              // End of cvar save result flags
+/* ========================================================================= */
+// @ Variable.SetResult
 // < Data:table=A table of const string/int key pairs.
 // ? Returns the possible values that can be returned with the Variable.Set()
 // ? function. Any other errors are thrown as an exception.
 /* ------------------------------------------------------------------------- */
-LLRSKTBEGIN(Result)                    // Beginning of cvar result flags
+LLRSKTBEGIN(SetResult)                 // Beginning of cvar set result flags
   LLRSKTITEM(CVS_,OK),                 LLRSKTITEM(CVS_,OKNOTCHANGED),
   LLRSKTITEM(CVS_,NOTFOUND),           LLRSKTITEM(CVS_,NOTWRITABLE),
   LLRSKTITEM(CVS_,NOTINTEGER),         LLRSKTITEM(CVS_,NOTFLOAT),
@@ -295,14 +316,15 @@ LLRSKTBEGIN(Result)                    // Beginning of cvar result flags
   LLRSKTITEM(CVS_,TRIGGEREXCEPTION),   LLRSKTITEM(CVS_,EMPTY),
   LLRSKTITEM(CVS_,NOTEMPTY),           LLRSKTITEM(CVS_,ZERO),
   LLRSKTITEM(CVS_,NOTYPESET),
-LLRSKTEND                              // End of cvar result flags
+LLRSKTEND                              // End of cvar set result flags
 /* ========================================================================= **
 ** ######################################################################### **
 ** ## Variable.* namespace constants structure                            ## **
 ** ######################################################################### **
 ** ========================================================================= */
 LLRSCONSTBEGIN                         // Variable.* namespace consts begin
-  LLRSCONST(Flags),                    LLRSCONST(Result),
+  LLRSCONST(Flags),                    LLRSCONST(SaveResult),
+  LLRSCONST(SetResult),
 LLRSCONSTEND                           // Variable.* namespace consts end
 /* ========================================================================= */
 }                                      // End of Console namespace

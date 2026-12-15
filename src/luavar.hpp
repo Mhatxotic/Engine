@@ -88,6 +88,8 @@ CTOR_MEM_BEGIN_CSLAVE(Variables, Variable, ICHelperUnsafe)
   lua_Number GetNumber() const { return StrToNum<lua_Number>(GetString()); }
   lua_Integer GetInteger() const { return StrToNum<lua_Integer>(GetString()); }
   bool GetBoolean() const { return StrToNum<int>(GetString()) != 0; }
+  /* -- Commit the variable ------------------------------------------------ */
+  CVarCommitResult Commit() { return cCVars->CVarsCommitIt(Iterator()); }
   /* -- Get default value as string ---------------------------------------- */
   StdString Default() const { return cCVars->CVarsGetDefStrIt(Iterator()); }
   /* -- Reset default value ------------------------------------------------ */
@@ -205,11 +207,12 @@ lceSources{{                           // Load sources
 }, "NONE" },
 /* ------------------------------------------------------------------------- */
 lceOther{{                             // Misc flags
-  IDMAPSTR(COMMIT),                    IDMAPSTR(COMMITNOCHECK),
-  IDMAPSTR(CONFIDENTIAL),              IDMAPSTR(LOADED),
-  IDMAPSTR(LOCKED),                    IDMAPSTR(MCOMPACT),
-  IDMAPSTR(MLOWER),                    IDMAPSTR(MTRIM),
-  IDMAPSTR(MUPPER),                    IDMAPSTR(PURGE),
+  IDMAPSTR(COMMIT),                    IDMAPSTR(COMMITTED),
+  IDMAPSTR(COMMITNOCHECK),             IDMAPSTR(CONFIDENTIAL),
+  IDMAPSTR(LOADED),                    IDMAPSTR(LOCKED),
+  IDMAPSTR(MCOMPACT),                  IDMAPSTR(MLOWER),
+  IDMAPSTR(MTRIM),                     IDMAPSTR(MUPPER),
+  IDMAPSTR(PURGE),
 }, "NONE" }
 );/* -- Return human readable string about CVar ---------------------------- */
 static StdString VariablesMakeInformation(const CVarItem &cviVar)
@@ -243,16 +246,15 @@ static StdString VariablesMakeInformation(const CVarItem &cviVar)
 /* -- Return human readable tokenised string about CVar -------------==----- */
 static void VariablesMakeInformationTokens(Statistic &sTable,
   const CVarItem &cviVar)
-{ // Compare flags and return a character for each flag
-  sTable.Data(StrFromEvalTokens({
-    // Types
-    { true, cviVar.FlagIsSet(TBOOLEAN)   ? 'B' :
-           (cviVar.FlagIsSet(TINTEGER)   ? 'I' :
-           (cviVar.FlagIsSet(TFLOAT)     ? 'N' :
-           (cviVar.FlagIsSet(CFILENAME)  ? 'F' :
-           (cviVar.FlagIsSet(CTRUSTEDFN) ? 'T' :
-           (cviVar.FlagIsSet(TSTRING)    ? 'S' :
-                                           '?'))))) },
+{ // Compare flags and return a character for each flag starting with...
+  sTable.Data(StrFromEvalTokens({{ true,
+    // Types (only one of these needs to be shown)
+     cviVar.FlagIsSet(TBOOLEAN)   ? 'B' : (cviVar.FlagIsSet(TINTEGER)   ? 'I' :
+    (cviVar.FlagIsSet(TFLOAT)     ? 'N' : (cviVar.FlagIsSet(CFILENAME)  ? 'F' :
+    (cviVar.FlagIsSet(CTRUSTEDFN) ? 'T' : (cviVar.FlagIsSet(TSTRING)    ? 'S' :
+                                    '?'))))) },
+    // Operational
+    { cviVar.FlagIsSet(LOADED),   'E' }, { cviVar.CVarIsTriggerSet(),  'b' },
     // Permissions
     { cviVar.FlagIsSet(PAPPCFG),  'A' }, { cviVar.FlagIsSet(PCMDLINE), 'C' },
     { cviVar.FlagIsSet(PCONSOLE), 'O' }, { cviVar.FlagIsSet(PLUA),     'L' },
@@ -261,23 +263,21 @@ static void VariablesMakeInformationTokens(Statistic &sTable,
     { cviVar.FlagIsSet(SAPPCFG),  'a' }, { cviVar.FlagIsSet(SCMDLINE), 'c' },
     { cviVar.FlagIsSet(SCONSOLE), 'o' }, { cviVar.FlagIsSet(SLUA),     'l' },
     { cviVar.FlagIsSet(SUDB),     'u' },
-    // Conditions and operations
+    // Conditions
     { cviVar.FlagIsSet(CDEFLATE),      'D' },
-    { cviVar.FlagIsSet(LOADED),        'E' },
     { cviVar.FlagIsSet(CUNSIGNED),     'G' },
     { cviVar.FlagIsSet(COMMITNOCHECK), 'H' },
-    { cviVar.CVarIsTriggerSet(),       'T' },
     { cviVar.FlagIsSet(COMMIT),        'M' },
+    { cviVar.FlagIsSet(COMMITTED),     'm' },
     { cviVar.FlagIsSet(CONFIDENTIAL),  'N' },
     { cviVar.FlagIsSet(CPROTECTED),    'P' },
-    { cviVar.FlagIsSet(MCOMPACT),      't' },
-    { cviVar.FlagIsSet(MLOWER),        'z' },
-    { cviVar.FlagIsSet(MTRIM),         'R' },
-    { cviVar.FlagIsSet(MUPPER),        'Z' },
-    { cviVar.FlagIsSet(CSAVEABLE),     'S' },
+    { cviVar.FlagIsSet(CSAVEABLE),     's' },
     { cviVar.FlagIsSet(CPOW2),         '2' },
     { cviVar.FlagIsSet(CNOTEMPTY),     'Y' },
-    { cviVar.FlagIsSet(CEMPTY),        'y' }
+    { cviVar.FlagIsSet(CEMPTY),        'y' },
+    // Manipulations
+    { cviVar.FlagIsSet(MCOMPACT), 't' }, { cviVar.FlagIsSet(MLOWER),   'z' },
+    { cviVar.FlagIsSet(MTRIM),    'R' }, { cviVar.FlagIsSet(MUPPER),   'Z' }
   // Name and value
   })).Data(cviVar.CVarGetVar()).Data(cviVar.CVarGetValueSafe());
 }

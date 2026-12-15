@@ -9,9 +9,8 @@
 /* ------------------------------------------------------------------------- */
 namespace IDuration {                  // Start of private module namespace
 /* -- Dependencies --------------------------------------------------------- */
-using namespace ICommon::P;
-using namespace IStd::P;               using namespace IStdLib::P;
-using namespace IString::P;
+using namespace ICommon::P;            using namespace IStd::P;
+using namespace IStdLib::P;            using namespace IString::P;
 /* -- Public functions ----------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Duration functors ---------------------------------------------------- */
@@ -56,13 +55,13 @@ class Duration
       strSingular, strPlural);
   }
   /* -- Convert time to long duration ------------------------------ */ public:
-  StdString Parse(const StdTimeT strDuration, unsigned uCompMax = StdMaxUInt)
+  StdString Parse(const StdTimeT ttDuration, unsigned uCompMax = StdMaxUInt)
     const
   { // Time buffer
     StdTMStruct tD;
     // Lets convert the duration as a time then str will be properly formated
     // in terms of leap years, proper days in a month etc.
-    StdGMTime(&tD, &strDuration);
+    StdGMTime(&tD, &ttDuration);
     // Output string
     StdOStringStream &osS = cCommon->o.StreamReset();
     // If failed? Manually do str
@@ -70,10 +69,10 @@ class Duration
     { // Clear years and months since we can't realiably calculate that.
       tD.tm_year = tD.tm_mon = 0;
       // Set days, hours, minutes and seconds
-      tD.tm_mday = static_cast<int>(strDuration / 86400);
-      tD.tm_hour = static_cast<int>(strDuration / 3600 % 24);
-      tD.tm_min = static_cast<int>(strDuration / 60 % 60);
-      tD.tm_sec = static_cast<int>(strDuration % 60);
+      tD.tm_mday = static_cast<int>(ttDuration / 86400);
+      tD.tm_hour = static_cast<int>(ttDuration / 3600 % 24);
+      tD.tm_min = static_cast<int>(ttDuration / 60 % 60);
+      tD.tm_sec = static_cast<int>(ttDuration % 60);
     } // Succeeded, subtract 70 as str returns as years past 1900.
     else tD.tm_year -= 70;
     // Add years?
@@ -92,7 +91,7 @@ class Duration
     if(tD.tm_min && uCompMax > 0)
       Cell(osS, tD.tm_min, uCompMax, strMin, strMins);
     // Check seconds
-    if((tD.tm_sec || !strDuration) && uCompMax > 0)
+    if((tD.tm_sec || !ttDuration) && uCompMax > 0)
       Cell(osS, tD.tm_sec, uCompMax, strSec, strSecs);
     // Return string
     return osS.str();

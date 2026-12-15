@@ -19,11 +19,11 @@ class Interval
   ClkDuration      cdLimit;            // Time delay before trigger
   ClkTimePoint     ctpNext;            // Next trigger
   /* -- Returns if time + this duration not elapsed yet ------------ */ public:
-  bool CIIsNotTriggeredIn(const ClkDuration &cdT) const
-    { return cmHiRes.ClockGetTime() + cdT < ctpNext; }
+  bool CIIsNotTriggeredIn(const ClkDuration cdDuration) const
+    { return cmHiRes.ClockGetTime() + cdDuration < ctpNext; }
   /* -- Returns if timepoint not elapsed yet ------------------------------- */
-  bool CIIsNotTriggered(const ClkTimePoint &ctpT) const
-    { return ctpT < ctpNext; }
+  bool CIIsNotTriggered(const ClkTimePoint ctpTime) const
+    { return ctpTime < ctpNext; }
   /* -- Returns if current timepoint not elapsed yet ----------------------- */
   bool CIIsNotTriggered() const
     { return CIIsNotTriggered(cmHiRes.ClockGetTime()); }

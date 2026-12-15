@@ -12,9 +12,9 @@
 #define VER_AUTHOR  "Mhatxotic Design"                // Author of engine
 #define VER_MAJOR   26                                // Version major (year)
 #define VER_MINOR   12                                // Version minor (month)
-#define VER_BUILD   14                                // Version build (day)
-#define VER_REV     44                                // Version rev (build#)
-#define VER_STR_NQ  26,12,14,44                       // Version as literal
-#define VER_STR     "26.12.14.44"                     // Version as string
-#define VER_DATE    "Mon Dec 14 23:26:02 2026 +0000"  // Compilation date
+#define VER_BUILD   15                                // Version build (day)
+#define VER_REV     119                               // Version rev (build#)
+#define VER_STR_NQ  26,12,15,119                      // Version as literal
+#define VER_STR     "26.12.15.119"                    // Version as string
+#define VER_DATE    "Tue Dec 15 23:48:10 2026 +0000"  // Compilation date
 /* == EoF =========================================================== EoF == */

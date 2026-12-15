@@ -509,11 +509,16 @@ cConsole->ConsoleAddLine(VariablesMakeList(cCVars->CVarsGetInitialVarList(),
 /* ========================================================================= */
 // ! cvsave
 // ? Commit all unsaved variables to the SQLite database in volatile storage.
+// ? Variables will be purged if they are already set to the default value.
 /* ========================================================================= */
 { "cvsave", 1, 1, CFL_BASIC, [](const Args &){
 /* ------------------------------------------------------------------------- */
-cConsole->ConsoleAddLineA(StrPluraliseNum(
-  cCVars->CVarsSaveToDatabase(), "cvar", "cvars"), " commited.");
+// Save to database, get result and report if failed
+const size_t stCommitted = cCVars->CVarsSaveToDatabase();
+if(stCommitted == StdNPos) cConsole->ConsoleAddLine("Commit failed!");
+// Succeeded so report variables committed and purged
+else cConsole->ConsoleAddLineA(
+  StrPluraliseNum(stCommitted, "cvar", "cvars"), " committed.");
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'cvsave' function
 /* ========================================================================= */
@@ -1467,7 +1472,7 @@ sTable.Header("BYTES", true).Header()
       .Header("COMPONENT", false).DupeHeader()
       .Reserve(6)
       .DataN(stUsage).DataB(stUsage).Data("Lua usage")
-      .DataN(stSqlUse).DataB(stSqlUse).Data("Sqlite usage")
+      .DataN(stSqlUse).DataB(stSqlUse).Data("SQLite usage")
 // Print rest of information
       .DataN(cSystem->RAMProcUse()).DataB(cSystem->RAMProcUse())
       .Data("Process usage")

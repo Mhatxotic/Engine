@@ -24,24 +24,26 @@ using ClkTimePoint      = high_resolution_clock::time_point; // Holds a time
 using ClkDuration       = high_resolution_clock::duration;   // Holds duration
 using AtomicClkDuration = StdAtomic<ClkDuration>;            // Thread safe
 /* -- Common duration values ----------------------------------------------- */
+constexpr static const ClkTimePoint
+  ctpMax{ high_resolution_clock::time_point::max() };
 constexpr static const ClkDuration
   cd0{ nanoseconds{ 0 } },             cd1MS{ milliseconds{ 1 } },
   cd10MS{ milliseconds{ 10 } },        cd100MS{ milliseconds{ 100 } },
   cd1S{ seconds{ 1 } },                cd60S{ seconds{ 60 } };
 /* -- Get count from a duration -------------------------------------------- */
 template<typename DurationType>
-  static auto ClockGetCount(const ClkDuration &cdDuration)
+  constexpr static auto ClockGetCount(const ClkDuration cdDuration)
 { return duration_cast<DurationType>(cdDuration).count(); }
 /* -- Convert duration to double ------------------------------------------- */
-static double ClockDurationToDouble(const ClkDuration &cdDuration)
+constexpr static double ClockDurationToDouble(const ClkDuration cdDuration)
   { return ClockGetCount<duration<double>>(cdDuration); }
 /* -- Subtract one timepoint from the other and return as double ----------- */
-static double ClockTimePointRangeToDouble
-  (const ClkTimePoint &ctpEnd, const ClkTimePoint &ctpStart)
+constexpr static double ClockTimePointRangeToDouble
+  (const ClkTimePoint ctpEnd, const ClkTimePoint ctpStart)
 { return ClockDurationToDouble(ctpEnd - ctpStart); }
 /* -- Subtract one timepoint from the other and return as clamped double --- */
-static double ClockTimePointRangeToClampedDouble
-  (const ClkTimePoint &ctpEnd, const ClkTimePoint &ctpStart)
+constexpr static double ClockTimePointRangeToClampedDouble
+  (const ClkTimePoint ctpEnd, const ClkTimePoint ctpStart)
 { return UtilMaximum(ClockTimePointRangeToDouble(ctpEnd, ctpStart), 0.0); }
 /* -- Clock ---------------------------------------------------------------- */
 template<class ClockType>struct Clock final
@@ -79,17 +81,17 @@ template<class ClockType>struct Clock final
   IntType ClockGetTimeNanoseconds() const
     { return ClockGetTimeEx<nanoseconds,IntType>(); }
   /* -- Get offset time ---------------------------------------------------- */
-  static ClkDuration ClockGetDuration(const ClkTimePoint &ctpCurrent)
+  static ClkDuration ClockGetDuration(const ClkTimePoint ctpCurrent)
     { return ClockGetTime() - ctpCurrent; }
   /* -- Get timepoint count ------------------------------------------------ */
   template<typename IntType>
-    auto ClockGetDurationCount(const ClkTimePoint &ctpCurrent) const
+    auto ClockGetDurationCount(const ClkTimePoint ctpCurrent) const
   { return ClockGetCount<IntType>(ClockGetDuration(ctpCurrent)); }
   /* -- Convert timepoint to double ---------------------------------------- */
-  static double ClockTimePointToDouble(const ClkTimePoint &ctpTime)
+  static double ClockTimePointToDouble(const ClkTimePoint ctpTime)
     { return ClockDurationToDouble(ClockGetDuration(ctpTime)); }
   /* -- Convert clamped timepoint to double -------------------------------- */
-  static double ClockTimePointToClampedDouble(const ClkTimePoint &ctpTime)
+  static double ClockTimePointToClampedDouble(const ClkTimePoint ctpTime)
     { return UtilMaximum(ClockTimePointToDouble(ctpTime), 0.0); }
   /* -- Convert local time to string --------------------------------------- */
   StdString ClockFormatTime(const char*const cpFormat = caTimeFormat) const

@@ -35,7 +35,21 @@ static CVarShowFlags csfShowFlags{CSF_NONE}; // Console cvar display flags
 ** ######################################################################### **
 ** -- Default no-op for cvar lib callback functions ------------------------ */
 static CVarReturn NoOp(CVarItem&, const StdString&) { return ACCEPT; }
-/* ------------------------------------------------------------------------- */
+/* ----------------------------------------------------------------------- */
+enum CVarCommitResult : unsigned       // Result to a commit request
+{ /* --------------------------------------------------------------------- */
+  CR_OK,                               // [00] Call commited the variable
+  CR_FAIL,                             // [01] Call update cvar failed
+  CR_OK_PURGE,                         // [02] Call succeeded with purge
+  CR_OK_NOTHING_TO_DO,                 // [03] Call succeeded with no changes
+  CR_FAIL_PURGE,                       // [04] Call failed purge
+  CR_FAIL_PURGE_NOT_CHANGED,           // [05] Call succeded but no changes
+  CR_FAIL_PURGE_UNKNOWN_ERROR,         // [06] Unknown result from sql purge
+  CR_FAIL_NOT_SAVEABLE,                // [07] CVar is not saveable
+  CR_FAIL_LOADED_NOT_MODIFIED,         // [08] Cvar loaded but not modified
+  CR_FAIL_ENCRYPT,                     // [09] Cvar could not be encrypted
+  CR_FAIL_COMPRESS,                    // [10] Cvar could not be compress
+};/* ----------------------------------------------------------------------- */
 enum CVarSetEnums : unsigned           // Cvar set return codes
 { /* ----------------------------------------------------------------------- */
   CVS_OK,                              // [00] Value set successful
@@ -73,84 +87,11 @@ class CVarItem :                       // Members initially private
   public CVarFlags                     // Cvar configuration settings
 { /* -- Private typedefs --------------------------------------------------- */
   using ValueIntType = int64_t;        // When handling integral values
-  /* ----------------------------------------------------------------------- */
-  enum CommitResult : unsigned         // Result to a commit request
-  { /* --------------------------------------------------------------------- */
-    CR_OK,                             // [00] Call commited the variable
-    CR_FAIL,                           // [01] Call update cvar failed
-    CR_OK_PURGE,                       // [02] Call succeeded with purge
-    CR_OK_NOTHING_TO_DO,               // [03] Call succeeded with no changes
-    CR_FAIL_PURGE,                     // [04] Call failed purge
-    CR_FAIL_PURGE_NOT_CHANGED,         // [05] Call succeded but no changes
-    CR_FAIL_PURGE_UNKNOWN_ERROR,       // [06] Unknown result from sql purge
-    CR_FAIL_NOT_SAVEABLE,              // [07] CVar is not saveable
-    CR_FAIL_LOADED_NOT_MODIFIED,       // [08] Cvar loaded but not modified
-    CR_FAIL_ENCRYPT,                   // [09] Cvar could not be encrypted
-    CR_FAIL_COMPRESS,                  // [10] Cvar could not be compress
-  };/* -- Private variables ------------------------------------------------ */
+  /* -- Private variables ------------------------------------------------ */
   StdString        strVar,             // Variable name
                    strValue,           // Value name
                    strDefValue;        // Default value name
   CbFunc           cfTrigger;          // Callback trigger event
-  /* -- Check and commit the cvar to database ------------------------------ */
-  CommitResult CVarCheckAndCommit()
-  { // Ignore if variable not modified, force saved or loaded
-    if(FlagIsClear(COMMIT | COMMITNOCHECK)) return CR_OK_NOTHING_TO_DO;
-    // If the value is the same as default value and nocheck not set?
-    if(CVarIsValueUnchanged() && FlagIsClear(COMMITNOCHECK))
-    { // Nothing to do if the flag wasn't loaded from the database
-      if(FlagIsClear(LOADED)) return CR_OK_NOTHING_TO_DO;
-      // Purge the cvar from the database
-      switch(cSql->SqlCVarPurge(CVarGetVar()))
-      { case PR_OK    : return CR_OK_PURGE;
-        case PR_FAIL  : return CR_FAIL_PURGE;
-        case PR_OK_NC : return CR_FAIL_PURGE_NOT_CHANGED;
-        default       : return CR_FAIL_PURGE_UNKNOWN_ERROR;
-      }
-    } // Function to write the cvar to database
-    auto CVarWrite = [this](const MemConst &mcSrc)->bool
-      { return cSql->SqlCVarCommitBlob(CVarGetVar(), mcSrc); };
-    // If we are to encrypt?
-    if(FlagIsSet(CPROTECTED)) try
-    { // Try encryption and/or compression and store result in database
-      if(FlagIsSet(CDEFLATE)) CVarWrite(Block<AESZLIBEncoder>(CVarGetValue()));
-      else CVarWrite(Block<AESEncoder>(CVarGetValue()));
-    } // exception occured?
-    catch(const StdException &eReason)
-    { // Log exception
-      cLog->LogErrorExSafe("CVars encrypt exception: $", eReason);
-      // Capture exceptions again, try raw encoder and return string
-      try { CVarWrite(Block<RAWEncoder>(CVarGetValue())); }
-      // exception occured again?
-      catch(const StdException &eReason2)
-      { // Log exception and return failure
-        cLog->LogErrorExSafe("CVars store exception: $", eReason2);
-        return CR_FAIL_ENCRYPT;
-      } // Success
-    } // If we are to compress?
-    else if(FlagIsSet(CDEFLATE)) try
-    { // Try compression and commit the result to the database
-      CVarWrite(Block<ZLIBEncoder>(CVarGetValue()));
-    } // exception occured?
-    catch(const StdException &eReason)
-    { // Log exception
-      cLog->LogErrorExSafe("CVars compress exception: $", eReason);
-      // Capture exceptions again, try raw encoder and return string
-      try { CVarWrite(Block<RAWEncoder>(CVarGetValue())); }
-      // exception occured again?
-      catch(const StdException &eReason2)
-      { // Log exception and return failure
-        cLog->LogErrorExSafe("CVars store exception: $", eReason2);
-        return CR_FAIL_COMPRESS;
-      } // Success
-    } // Commit the unencrypted cvar and return if failed
-    else if(!cSql->SqlCVarCommitString(CVarGetVar(), CVarGetValue()))
-      return CR_FAIL;
-    // Successfully saved so remove commit flag
-    FlagClear(COMMIT);
-    // Success
-    return CR_OK;
-  }
   /* -- Fired on exception when calling custom callback -------------------- */
   CVarSetEnums HandleCallbackException(const StdException &eReason,
     const CVarCondFlagsConst ccfcFlags, const StdString &strNValue,
@@ -366,6 +307,68 @@ class CVarItem :                       // Members initially private
   void CVarSetDefault() { CVarSetDefValue(CVarGetDefValue()); }
   /* -- Set current value -------------------------------------------------- */
   void CVarSetValue(auto &&strV) { strValue = StdMove(strV); }
+  /* -- Check and commit the cvar to database ------------------------------ */
+  CVarCommitResult CVarCheckAndCommit()
+  { // Ignore if variable not modified, force saved or loaded
+    if(FlagIsClear(COMMIT | COMMITNOCHECK)) return CR_OK_NOTHING_TO_DO;
+    // If the value is the same as default value and nocheck not set?
+    if(CVarIsValueUnchanged() && FlagIsClear(COMMITNOCHECK))
+    { // Nothing to do if the flag wasn't loaded from the database
+      if(FlagIsClear(LOADED)) return CR_OK_NOTHING_TO_DO;
+      // Purge the cvar from the database
+      switch(cSql->SqlCVarPurge(CVarGetVar()))
+      { case PR_OK    : return CR_OK_PURGE;
+        case PR_FAIL  : return CR_FAIL_PURGE;
+        case PR_OK_NC : return CR_FAIL_PURGE_NOT_CHANGED;
+        default       : return CR_FAIL_PURGE_UNKNOWN_ERROR;
+      }
+    } // Function to write the cvar to database
+    auto CVarWrite = [this](const MemConst &mcSrc)->bool
+      { return cSql->SqlCVarCommitBlob(CVarGetVar(), mcSrc); };
+    // Encryption requested?
+    if(FlagIsSet(CPROTECTED)) try
+    { // Compression requested?
+      if(FlagIsSet(CDEFLATE))
+      { // Compress then encrypt and return on failure
+        if(!CVarWrite(Block<AESZLIBEncoder>(CVarGetValue()))) return CR_FAIL;
+      } // Only encryption requested so do encryption and return on failure
+      else if(!CVarWrite(Block<AESEncoder>(CVarGetValue()))) return CR_FAIL;
+    } // exception occured?
+    catch(const StdException &eReason)
+    { // Log exception
+      cLog->LogErrorExSafe("CVars encrypt exception: $", eReason);
+      // Capture exceptions again, try raw encoder and return string
+      try { if(!CVarWrite(Block<RAWEncoder>(CVarGetValue()))) return CR_FAIL; }
+      // exception occured again?
+      catch(const StdException &eReason2)
+      { // Log exception and return failure
+        cLog->LogErrorExSafe("CVars store exception: $", eReason2);
+        return CR_FAIL_ENCRYPT;
+      } // Success
+    } // If we are to compress?
+    else if(FlagIsSet(CDEFLATE)) try
+    { // Try compression and commit the result to the database
+      if(!CVarWrite(Block<ZLIBEncoder>(CVarGetValue()))) return CR_FAIL;
+    } // exception occured?
+    catch(const StdException &eReason)
+    { // Log exception
+      cLog->LogErrorExSafe("CVars compress exception: $", eReason);
+      // Capture exceptions again, try raw encoder and return string
+      try { if(!CVarWrite(Block<RAWEncoder>(CVarGetValue()))) return CR_FAIL; }
+      // exception occured again?
+      catch(const StdException &eReason2)
+      { // Log exception and return failure
+        cLog->LogErrorExSafe("CVars store exception: $", eReason2);
+        return CR_FAIL_COMPRESS;
+      } // Success
+    } // Commit the unencrypted cvar and return if failed
+    else if(!cSql->SqlCVarCommitString(CVarGetVar(), CVarGetValue()))
+      return CR_FAIL;
+    // Successfully saved so remove commit flag and add committed flag
+    FlagSetAndClear(COMMITTED, COMMIT);
+    // Success
+    return CR_OK;
+  }
   /* -- Returns a human readable version of the current value -------------- */
   StdString CVarGetValueSafe() const
   { // If confidential, return confidential

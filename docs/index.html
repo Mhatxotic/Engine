@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- Reference for the Mhatxotic Engine API version 26.12.14.44 -->
-<!-- Automatically built at Mon Dec 14 23:27:34 2026 +0000 -->
-<!-- With Mhatxotic Engine Project Management Utility version 26.12.14.44 -->
+<!-- Reference for the Mhatxotic Engine API version 26.12.15.35 -->
+<!-- Automatically built at Tue Dec 15 17:09:52 2026 +0000 -->
+<!-- With Mhatxotic Engine Project Management Utility version 26.12.15.35 -->
 <!-- Copyright (c) 2006-2026 Mhatxotic Design, All Rights Reserved Worldwide -->
 <HTML lang="en-GB">
 <HEAD>
@@ -11,19 +11,19 @@
 	<META name="apple-mobile-web-app-title" content="Mhatxotic Engine API">
 	<META name="author" content="Mhatxotic Design">
 	<META name="copyright" content="Copyright © 2006-2026 Mhatxotic Design, All Rights Reserved">
-	<META name="description" content="Reference for the Mhatxotic Engine API version 26.12.14.44">
+	<META name="description" content="Reference for the Mhatxotic Engine API version 26.12.15.35">
 	<META name="format-detection" content="telephone=no">
-	<META name="generator" content="Mhatxotic Engine Project Management Utility version 26.12.14.44">
+	<META name="generator" content="Mhatxotic Engine Project Management Utility version 26.12.15.35">
 	<META name="google-site-verification" content="BvWxrqmgaIxqe_W8AW3OGK0fdCI_JfB_-gcOOxCF9_4">
 	<META name="googlebot" content="index,follow">
-	<META name="og:description" content="Reference for the Mhatxotic Engine API version 26.12.14.44">
+	<META name="og:description" content="Reference for the Mhatxotic Engine API version 26.12.15.35">
 	<META name="og:image" content="https://repository-images.githubusercontent.com/611875607/40b83f0a-0e08-4225-912f-3f7ffe188ba7">
-	<META name="og:title" content="Mhatxotic Engine 26.12.14.44 API reference">
+	<META name="og:title" content="Mhatxotic Engine 26.12.15.35 API reference">
 	<META name="og:url" content="https://mhatxotic.github.io/Engine/">
 	<META name="robots" content="index,follow">
 	<META name="viewport" content="width=device-width, initial-scale=1">
 	<LINK rel="icon" type="image/x-icon" href="favicon.ico">
-	<TITLE>Mhatxotic Engine 26.12.14.44 API reference</TITLE>
+	<TITLE>Mhatxotic Engine 26.12.15.35 API reference</TITLE>
 	<STYLE media="screen">
 	* { margin:0; padding:0 }
 	BODY { background-color:#111; border:0; font-family:sans-serif; overflow-x:hidden; text-shadow: 1px 1px #111 }
@@ -61,7 +61,7 @@
 	</STYLE>
 </HEAD>
 <BODY id="idx.top">
-	<H1>Mhatxotic Engine 26.12.14.44 API reference</H1>
+	<H1>Mhatxotic Engine 26.12.15.35 API reference</H1>
 	<NOSCRIPT>
 		<H2>JavaScript is required to show and hide elements.</H2>
 	</NOSCRIPT>
@@ -100,7 +100,7 @@
 	</SCRIPT>
 	<DIV id="idx" style="display:none">
 		<H2>Table of contents:-</H2>
-		<P>This build of the Mhatxotic Engine API consists of 964 functions (423 members, 541 methods) and 32 consts in 31 namespaces with 89 commands and 225 cvars.</P>
+		<P>This build of the Mhatxotic Engine API consists of 965 functions (423 members, 542 methods) and 33 consts in 31 namespaces with 89 commands and 227 cvars.</P>
 		<OL id="toc">
 			<LI id="idx.ns">
 				<DIV>
@@ -1741,11 +1741,11 @@
 									<LI><A href="#Variable.IsExist">IsExist</A></LI>
 									<LI><A href="#Variable.IsValid">IsValid</A></LI>
 									<LI><A href="#Variable.Register">Register</A></LI>
-									<LI><A href="#Variable.Save">Save</A></LI>
+									<LI><A href="#Variable.SaveAll">SaveAll</A></LI>
 								</OL>
 							</LI>
 							<LI>
-								<B>Methods</B> <I>(17 methods)</I>
+								<B>Methods</B> <I>(18 methods)</I>
 								<OL>
 									<LI><A href="#Variable:Destroy">Destroy</A></LI>
 									<LI><A href="#Variable:GetBoolean">GetBoolean</A></LI>
@@ -1758,6 +1758,7 @@
 									<LI><A href="#Variable:IsDestroyed">IsDestroyed</A></LI>
 									<LI><A href="#Variable:IsEmpty">IsEmpty</A></LI>
 									<LI><A href="#Variable:IsNotEmpty">IsNotEmpty</A></LI>
+									<LI><A href="#Variable:Save">Save</A></LI>
 									<LI><A href="#Variable:SetBoolean">SetBoolean</A></LI>
 									<LI><A href="#Variable:SetDefault">SetDefault</A></LI>
 									<LI><A href="#Variable:SetEmpty">SetEmpty</A></LI>
@@ -1767,10 +1768,11 @@
 								</OL>
 							</LI>
 							<LI>
-								<B>Consts</B> <I>(2 consts)</I>
+								<B>Consts</B> <I>(3 consts)</I>
 								<OL>
 									<LI><A href="#Variable.Flags">Flags</A></LI>
-									<LI><A href="#Variable.Result">Result</A></LI>
+									<LI><A href="#Variable.SaveResult">SaveResult</A></LI>
+									<LI><A href="#Variable.SetResult">SetResult</A></LI>
 								</OL>
 							</LI>
 							<LI><A href="#idx:Variable">&#x25B2; Return to summary</A> / <A href="#idx.top">top</A></LI>
@@ -1959,7 +1961,7 @@
 			<LI id="idx.cv">
 				<DIV>
 					<DIV>
-						<A href="#cvars">CVars</A> <I>(225 cvars)</I>
+						<A href="#cvars">CVars</A> <I>(227 cvars)</I>
 						<OL>
 							<LI><P>Variables that change the behaviour of the engine.</P></LI>
 							<LI>
@@ -2120,6 +2122,7 @@
 									<LI><A href="#cv.sql_defaults">sql_defaults</A></LI>
 									<LI><A href="#cv.sql_eraseempty">sql_eraseempty</A></LI>
 									<LI><A href="#cv.sql_foreignkeys">sql_foreignkeys</A></LI>
+									<LI><A href="#cv.sql_hardlimit">sql_hardlimit</A></LI>
 									<LI><A href="#cv.sql_incvacuum">sql_incvacuum</A></LI>
 									<LI><A href="#cv.sql_journalmode">sql_journalmode</A></LI>
 									<LI><A href="#cv.sql_loadconfig">sql_loadconfig</A></LI>
@@ -2127,6 +2130,7 @@
 									<LI><A href="#cv.sql_maxsize">sql_maxsize</A></LI>
 									<LI><A href="#cv.sql_retrycount">sql_retrycount</A></LI>
 									<LI><A href="#cv.sql_retrysuspend">sql_retrysuspend</A></LI>
+									<LI><A href="#cv.sql_softlimit">sql_softlimit</A></LI>
 									<LI><A href="#cv.sql_synchronous">sql_synchronous</A></LI>
 									<LI><A href="#cv.sql_tempstore">sql_tempstore</A></LI>
 									<LI><A href="#cv.vid_api">vid_api</A></LI>
@@ -11844,14 +11848,14 @@
 		<PRE>Registers the specified cvar name with the specified default value. The default value is ignored if there is already a saved value in the Sql cvars database. If the saved value is a corrupted encrypted value then the default is used. If the cvar already exists then an exception is thrown so make sure you check for it first if do not expect this call to garauntee success. Normally it is unless there is a memory allocation issue. The amount of cvars you can register is limited by the integral value of the 'obj_cvarmax' cvar. The syntax of the callback function is function(V:string){return RR:boolean,RV:string} where 'V' is the value string that was requested to be set. If 'RV' is not set then 'RR' is whether to accept (true) or deny (false) the requested change to 'V', otherwise, if 'RV' is set to a string then the actual cvar value is replaced by the 'RV' string and 'RR' refers to if the variable should be force committed to disk (true) or not (false). Note that variable values that are equal to the default value are not committed to the database. See the 'Variable.Flags' table for a list of possible flags.<BR></PRE>
 		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
-	<DIV id="Variable.Save" style="display:none">
-		<H3>Variable.Save</H3>
+	<DIV id="Variable.SaveAll" style="display:none">
+		<H3>Variable.SaveAll</H3>
 		<H4>Syntax:-</H4>
-		<PRE><U>Count</U> = Variable.Save()</PRE>
+		<PRE><U>Written</U> = Variable.SaveAll()</PRE>
 		<H4>Return Parameters:-</H4>
-		<PRE><U>Count</U> <I>(number)</I> = Number of items saved.<BR></PRE>
+		<PRE><U>Written</U> <I>(integer)</I> = Number of variables commited .<BR></PRE>
 		<H4>Synopsis:-</H4>
-		<PRE>Commits all modified variables to database. Returns number of items written.<BR></PRE>
+		<PRE>Commits all modified variables to database. Returns number of variables written and purged. A variable is purged if it is already set to the default value as there is no need to store it.<BR></PRE>
 		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="Variable:Destroy" style="display:none">
@@ -11962,6 +11966,16 @@
 		<PRE>Returns if the value is not empty.<BR></PRE>
 		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
+	<DIV id="Variable:Save" style="display:none">
+		<H3>Variable:Save</H3>
+		<H4>Syntax:-</H4>
+		<PRE><U>Rsult</U> = Variable:Save()</PRE>
+		<H4>Return Parameters:-</H4>
+		<PRE><U>Rsult</U> <I>(integer)</I> = The result of the save.<BR></PRE>
+		<H4>Synopsis:-</H4>
+		<PRE>Commits the specified variable to database. The result is one of the values inside the 'Variable.SaveResult' table.<BR></PRE>
+		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
+	</DIV>
 	<DIV id="Variable:SetBoolean" style="display:none">
 		<H3>Variable:SetBoolean</H3>
 		<H4>Syntax:-</H4>
@@ -11971,7 +11985,7 @@
 		<H4>Return Parameters:-</H4>
 		<PRE><U>Success</U> <I>(integer)</I> = The return code.<BR></PRE>
 		<H4>Synopsis:-</H4>
-		<PRE>Sets the new value based on the specified boolean. "0" if false or "1" if true. See Variable.Result to see the possible results.<BR></PRE>
+		<PRE>Sets the new value based on the specified boolean. "0" if false or "1" if true. See 'Variable.SetResult' to see the possible results.<BR></PRE>
 		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="Variable:SetDefault" style="display:none">
@@ -11989,7 +12003,7 @@
 		<H4>Return Parameters:-</H4>
 		<PRE><U>Success</U> <I>(integer)</I> = The return code.<BR></PRE>
 		<H4>Synopsis:-</H4>
-		<PRE>Clears the variable (with an empty string). See 'Variable.Result' to see the possible results.<BR></PRE>
+		<PRE>Clears the variable (with an empty string). See 'Variable.SetResult' to see the possible results.<BR></PRE>
 		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="Variable:SetInteger" style="display:none">
@@ -12001,7 +12015,7 @@
 		<H4>Return Parameters:-</H4>
 		<PRE><U>Success</U> <I>(integer)</I> = The return code.<BR></PRE>
 		<H4>Synopsis:-</H4>
-		<PRE>Sets the new value based on the specified integer. See Variable.Result to see the possible results.<BR></PRE>
+		<PRE>Sets the new value based on the specified integer. See 'Variable.SetResult' to see the possible results.<BR></PRE>
 		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="Variable:SetNumber" style="display:none">
@@ -12013,7 +12027,7 @@
 		<H4>Return Parameters:-</H4>
 		<PRE><U>Success</U> <I>(integer)</I> = The return code.<BR></PRE>
 		<H4>Synopsis:-</H4>
-		<PRE>Sets the new value based on the specified number. See Variable.Result to see the possible results.<BR></PRE>
+		<PRE>Sets the new value based on the specified number. See 'Variable.SetResult' to see the possible results.<BR></PRE>
 		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="Variable:SetString" style="display:none">
@@ -12025,7 +12039,7 @@
 		<H4>Return Parameters:-</H4>
 		<PRE><U>Success</U> <I>(integer)</I> = The return code.<BR></PRE>
 		<H4>Synopsis:-</H4>
-		<PRE>Sets the new value of the specified cvar name. An exception is raised if any error occurs. See Variable.Result to see the possible results.<BR></PRE>
+		<PRE>Sets the new value of the specified cvar name. An exception is raised if any error occurs. See 'Variable.SetResult' to see the possible results.<BR></PRE>
 		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="Variable.Flags" style="display:none">
@@ -12038,10 +12052,20 @@
 		<PRE>Returns all the cvar flags supported by the engine in the form of a string/int key pairs which can be used with the Variable.Register() command.<BR></PRE>
 		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
-	<DIV id="Variable.Result" style="display:none">
-		<H3>Variable.Result</H3>
+	<DIV id="Variable.SaveResult" style="display:none">
+		<H3>Variable.SaveResult</H3>
 		<H4>Syntax:-</H4>
-		<PRE><U>Data</U> = Variable.Result</PRE>
+		<PRE><U>Data</U> = Variable.SaveResult</PRE>
+		<H4>Return Parameters:-</H4>
+		<PRE><U>Data</U> <I>(table)</I> = A table of const string/int key pairs.<BR></PRE>
+		<H4>Synopsis:-</H4>
+		<PRE>Returns the possible values from the 'Variable:Save()' method.<BR></PRE>
+		<H4><A href="#idx:Variable">&#x25B2; Return to table of contents</A></H4>
+	</DIV>
+	<DIV id="Variable.SetResult" style="display:none">
+		<H3>Variable.SetResult</H3>
+		<H4>Syntax:-</H4>
+		<PRE><U>Data</U> = Variable.SetResult</PRE>
 		<H4>Return Parameters:-</H4>
 		<PRE><U>Data</U> <I>(table)</I> = A table of const string/int key pairs.<BR></PRE>
 		<H4>Synopsis:-</H4>
@@ -12638,7 +12662,7 @@
 	</DIV>
 	<DIV id="cc.cvsave" style="display:none">
 		<H3>cvsave</H3>
-		<PRE>Commit all unsaved variables to the SQLite database in volatile storage.<BR></PRE>
+		<PRE>Commit all unsaved variables to the SQLite database in volatile storage.<BR>Variables will be purged if they are already set to the default value.<BR></PRE>
 		<H4><A href="#idx.cc">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="cc.dir" style="display:none">
@@ -13723,7 +13747,7 @@
 	</DIV>
 	<DIV id="cv.sql_db" style="display:none">
 		<H3>sql_db</H3>
-		<PRE>Specifies the Sql database filename to use. This filename is subject to sandboxing and cannot leave the startup directory. The extension ".udb" is automatically suffixed and cannot be changed. If the database cannot be created than it will be created in a user writable persistence directory which is different depending on which operating system you are using. You can also specify 'MEMORY' to keep the Sqlite database in memory. Failures result in the Sqlite database being stored in memory. Specifying a blank string uses the executables filename without the extension.<BR></PRE>
+		<PRE>Specifies the Sql database filename to use. This filename is subject to sandboxing and cannot leave the startup directory. The extension ".udb" is automatically suffixed and cannot be changed. If the database cannot be created than it will be created in a user writable persistence directory which is different depending on which operating system you are using. You can also specify 'MEMORY' to keep the SQLite database in memory. Failures result in the SQLite database being stored in memory. Specifying a blank string uses the executables filename without the extension.<BR></PRE>
 		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="cv.sql_defaults" style="display:none">
@@ -13739,6 +13763,11 @@
 	<DIV id="cv.sql_foreignkeys" style="display:none">
 		<H3>sql_foreignkeys</H3>
 		<PRE>Performs 'pragma foreign_keys x' when the database is opened to this value.<BR></PRE>
+		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
+	</DIV>
+	<DIV id="cv.sql_hardlimit" style="display:none">
+		<H3>sql_hardlimit</H3>
+		<PRE>Enables a hard memory limit with SQLite's sqlite3_hard_heap_limit64() function. Keeping it at the default of 0 lets SQLite use as much memory as possible. It sets a hard upper bound of N bytes on the amount of memory that will be allocated. It is similar to the soft limit except that memory allocations will fail when the hard heap limit is reached.<BR></PRE>
 		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="cv.sql_incvacuum" style="display:none">
@@ -13774,6 +13803,11 @@
 	<DIV id="cv.sql_retrysuspend" style="display:none">
 		<H3>sql_retrysuspend</H3>
 		<PRE>Specifies the number of milliseconds to suspend before retrying the operation. The default value is 1 and the the maximum value is 1000 for safety reasons. Setting to zero disables but yields the calling thread.<BR></PRE>
+		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
+	</DIV>
+	<DIV id="cv.sql_softlimit" style="display:none">
+		<H3>sql_softlimit</H3>
+		<PRE>Enables a soft memory limit with SQLite's sqlite3_soft_heap_limit64() function. Keeping it at the default of 0 lets SQLite use as much memory as possible. It sets the soft limit on the amount of heap memory that may be allocated by SQLite. SQLite strives to keep heap memory utilization below the soft heap limit by reducing the number of pages held in the page cache as heap memory usages approaches the limit. The soft heap limit is "soft" because even though SQLite strives to stay below the limit, it will exceed the limit rather than generate an SQLITE_NOMEM error. In other words, the soft heap limit is advisory only.<BR></PRE>
 		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="cv.sql_synchronous" style="display:none">
@@ -14087,6 +14121,6 @@
 		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<ADDRESS>Copyright &copy; 2026 Mhatxotic Design, All Rights Reserved.<BR>
-	This document was generated at Mon Dec 14 23:27:34 2026 +0000</ADDRESS>
+	This document was generated at Tue Dec 15 17:09:52 2026 +0000</ADDRESS>
 </BODY>
 </HTML>

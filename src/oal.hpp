@@ -142,7 +142,7 @@ class Oal :                            // Members initially private
       alcDestroyContext(alcContext);
       OalLogALCError("Oal failed to deinitialise context with flags 0x$$!",
         StdIOSHex, FlagGet());
-      cLog->LogDebugSafe("Oal deinitialising playback context.");
+      cLog->LogDebugSafe("Oal deinitialised playback context.");
       // Success
       return true;
     } // Context is not set but init and acquire flag is set
@@ -573,13 +573,12 @@ class Oal :                            // Members initially private
   void OalInit(const char*const cpDevice)
   { // Class initialised
     IHInitialise();
-    // Log that we're loading the device
-    cLog->LogDebugExSafe("Oal class initialising device '$'...",
-      cpDevice ? cpDevice : "<Default>");
+    // Log that we're initialising the device
+    cLog->LogDebugSafe("Oal initialising the playback device...");
     // Open the specified device and if successful?
-    if(ALCdevice*const alcNDevice = alcOpenDevice(cpDevice)) [[likely]]
+    if(ALCdevice*const alcNDevice = alcOpenDevice(cpDevice))
     { // Unload previous device if it is set (impossible)
-      if(alcDevice) [[unlikely]] DeInitContext();
+      if(alcDevice) DeInitContext();
       // Device is now initialise
       else FlagSet(AFL_INITDEVICE);
       // Set the new active device
@@ -592,13 +591,12 @@ class Oal :                            // Members initially private
       // Re-initialise with default device
       return OalInit(nullptr);
     } // Hard fail with default device
-    else if(!alcDevice) XC("Failed to initialise default OpenAL device!");
+    else if(!alcDevice)
+      XC("Failed to initialise default OpenAL device!",
+        "Requested", cpDevice);
     // Update playback device name
     ssvPlayback = OalGetContextString(FlagIsSet(AFL_HAVEENUMEXT) ?
       ALC_ALL_DEVICES_SPECIFIER : ALC_DEVICE_SPECIFIER);
-    // Log context initialisation
-    cLog->LogInfoExSafe("Oal context initialised on device '$'.",
-      OalGetPlaybackDevice());
     // Log that we're changing HRTF setting
     cLog->LogDebugExSafe(
       "Oal changing head related transfer function status to $...",
@@ -620,19 +618,19 @@ class Oal :                            // Members initially private
         StrFromBoolTF(cOal->FlagIsSet(AFL_HRTFREQ)));
       FlagClear(AFL_HRTFINIT);
     } // Set that we're intilaising the context now
-    cLog->LogDebugExSafe("Oal creating context from device...",
-      StrFromBoolTF(cOal->FlagIsSet(AFL_HRTFREQ)));
+    cLog->LogDebugSafe("Oal creating context from playback device...");
     // Set the context for the specified device and if successful?
     if(ALCcontext*const alcNContext =
-      alcCreateContext(alcDevice, nullptr)) [[likely]]
-    { // Unload previous context if it is set (impossible)
-      if(alcContext) [[unlikely]] DeInitContext();
+      alcCreateContext(alcDevice, nullptr))
+    { // Unload previous device if it is set (impossible)
+      if(alcContext) DeInitContext();
       // Context is now initialise
       else FlagSet(AFL_INITCONTEXT);
       // Set the new active context
       alcContext = alcNContext;
     } // We could not create the context
-    else XC("Failed to initialise OpenAL context!");
+    else XC("Failed to initialise OpenAL device context!",
+      "Requested", cpDevice);
     // Get maximum number of sources (dynamic on Apple implementation).
     stMaxMonoSources =
       OalGetContextInt<decltype(stMaxMonoSources)>(ALC_MONO_SOURCES);
@@ -649,10 +647,11 @@ class Oal :                            // Members initially private
         stMaxStereoSources = 1;
       } // Failed because no stereo sources
       else XC("No mono source support on this device!",
-        "Device", ssvPlayback);
+        "Requested", cpDevice, "Actual", ssvPlayback);
     } // Zero stereo sources? Failed because no mono sources
     else if(!stMaxStereoSources)
-      XC("No stereo source support on this device!", "Device", ssvPlayback);
+      XC("No stereo source support on this device!",
+        "Requested", cpDevice, "Actual", ssvPlayback);
     // Check playback system event capabilities
     struct EventCapItem { const ALenum aleEventType, aleDeviceType;
                           const OalFlagsConst &ofcFlag; };
@@ -696,7 +695,15 @@ class Oal :                            // Members initially private
           "DeviceType", eciItem.aleDeviceType,
           "Result",     aleResult);
       }
-    } // Extension logging types
+    } // Log context initialisation
+    cLog->LogInfoExSafe(
+      "Oal playback device initialised with capabilities 0x$$...\n"
+      "- Playback device: $.\n"
+      "- Maximum mono sources: $$.\n"
+      "- Maximum stereo sources: $.",
+      StdIOSHex, FlagGet(), OalGetPlaybackDevice(), StdIOSDec,
+      stMaxMonoSources, stMaxStereoSources);
+    // Extension logging types
     using ExtPair = StdPair<const StdStringView, const size_t>;
     using ExtMap = StdMap<ExtPair::first_type, ExtPair::second_type>;
     // Return if debug logging not enabled
@@ -711,15 +718,11 @@ class Oal :                            // Members initially private
           { emExts.insert({ StdMove(ssvExt), stCount++ }); });
       // Log context initialisation
       cLog->LogNLCDebugExSafe(
-        "Oal context capabilities...\n"
-        "- Maximum mono sources: $.\n"
-        "- Maximum stereo sources: $.\n"
         "- Playback events: !$ +$ -$.\n"
         "- Capture events: !$ +$ -$.\n"
         "- Have ext.device enumerator: $.\n"
         "- Head related transfer function: $.\n"
-        "- Context extensions count: $...",
-        stMaxMonoSources, stMaxStereoSources,
+        "- Device extensions count: $...",
         StrFromBoolTF(FlagIsSet(AFL_HAVESEPBDDC)),
         StrFromBoolTF(FlagIsSet(AFL_HAVESEPBDA)),
         StrFromBoolTF(FlagIsSet(AFL_HAVESEPBDR)),
@@ -756,9 +759,9 @@ class Oal :                            // Members initially private
           { emExts.insert({ StdMove(ssvExt), stCount++ }); });
       // Log device info and basic capabilities
       cLog->LogNLCDebugExSafe(
-        "Oal device capabilities...\n"
+        "Oal context capabilities...\n"
         "- Floating-point playback: $.\n"
-        "- Device extensions count: $...",
+        "- Context extensions count: $...",
         StrFromBoolTF(OalHave32FPPB()),
         emExts.size());
       // Log extensions if debug is enabled
@@ -768,7 +771,8 @@ class Oal :                            // Members initially private
     } // Set the flag
     FlagSet(AFL_INITIALISED);
     // Log that we've completed initialisation
-    cLog->LogDebugSafe("Oal class initialised.");
+    cLog->LogInfoExSafe("Oal context initialised with capabilities 0x$$.",
+      StdIOSHex, FlagGet());
   }
   /* -- DeInitialise ------------------------------------------------------- */
   void OalDeInit()

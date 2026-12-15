@@ -92,18 +92,19 @@ BUILD_FLAGS(uint64_t, CVar,            // CVar flags
   MUPPER               {CVarFlag[23]}, // Variable string should be upcased?
   /* -- Privates (Used internally) ----------------------------------------- */
   COMMIT               {CVarFlag[30]}, // Variable should be committed to DB?
-  COMMITNOCHECK        {CVarFlag[31]}, // Commit even if default/value match?
-  CONFIDENTIAL         {CVarFlag[32]}, // Variable not readable by lua?
-  CTRUSTEDFN           {CVarFlag[33]}, // Variable is a trusted filename?
-  LOADED               {CVarFlag[34]}, // Variable value was loaded from db?
-  LOCKED               {CVarFlag[35]}, // Cannot unreg this in callback?
-  PURGE                {CVarFlag[36]}, // Var should be purged from DB?
-  /* -- Sources (S) [Private] ---------------------------------------------- */
-  SAPPCFG              {CVarFlag[40]}, // Set from application manifest?
-  SCMDLINE             {CVarFlag[41]}, // Set from command-line?
-  SCONSOLE             {CVarFlag[42]}, // Set from console?
-  SLUA                 {CVarFlag[43]}, // Set from lua?
-  SUDB                 {CVarFlag[44]}, // Set from database?
+  COMMITTED            {CVarFlag[31]}, // Variable has been committed to DB?
+  COMMITNOCHECK        {CVarFlag[32]}, // Commit even if default/value match?
+  CONFIDENTIAL         {CVarFlag[33]}, // Variable not readable by lua?
+  CTRUSTEDFN           {CVarFlag[34]}, // Variable is a trusted filename?
+  LOADED               {CVarFlag[35]}, // Variable value was loaded from db?
+  LOCKED               {CVarFlag[36]}, // Cannot unreg this in callback?
+  PURGE                {CVarFlag[37]}, // Var should be purged from DB?
+  /* -- Sources (S) [Private] (order is priority!) ------------------------- */
+  SCMDLINE             {CVarFlag[40]}, // Set from command-line?
+  SAPPCFG              {CVarFlag[41]}, // Set from application manifest?
+  SUDB                 {CVarFlag[42]}, // Set from database?
+  SCONSOLE             {CVarFlag[43]}, // Set from console?
+  SLUA                 {CVarFlag[44]}, // Set from lua?
   /* -- Permissions (P) [Private] ------------------------------------------ */
   PAPPCFG              {CVarFlag[50]}, // Variable can be changed by system?
   PCMDLINE             {CVarFlag[51]}, // Variable can be changed at boot?
@@ -162,8 +163,9 @@ enum CVarEnums : size_t                // CVars list (cvarlib.hpp for bodies)
   SQL_ERASEEMPTY,   SQL_RETRYCOUNT,    SQL_DB,              SQL_LOCKINGMODE,
   SQL_MAXSIZE,      SQL_TEMPSTORE,     SQL_SYNCHRONOUS,     SQL_JOURNALMODE,
   SQL_AUTOVACUUM,   SQL_FOREIGNKEYS,   SQL_INCVACUUM,       SQL_DEFAULTS,
-  SQL_LOADCONFIG,   APP_CFLAGS,        LOG_LINES,           LOG_APPEND,
-  LOG_FILE,         APP_LONGNAME,      ERR_INSTANCE,
+  SQL_LOADCONFIG,   SQL_SOFTLIMIT,     SQL_HARDLIMIT,       APP_CFLAGS,
+  LOG_LINES,        LOG_APPEND,        LOG_FILE,            APP_LONGNAME,
+  ERR_INSTANCE,
   /* -- Object cvars ------------------------------------------------------- */
   OBJ_ARCHIVEMAX,   OBJ_ASSETMAX,      OBJ_ATLASMAX,        OBJ_BINMAX,
   OBJ_CLIPMAX,      OBJ_CMDMAX,        OBJ_CVARIMAX,        OBJ_CVARMAX,

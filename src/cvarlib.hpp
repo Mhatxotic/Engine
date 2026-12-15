@@ -196,8 +196,8 @@ CVarItemStaticList{{
 // ? is automatically suffixed and cannot be changed. If the database cannot be
 // ? created than it will be created in a user writable persistence directory
 // ? which is different depending on which operating system you are using. You
-// ? can also specify 'MEMORY' to keep the Sqlite database in memory. Failures
-// ? result in the Sqlite database being stored in memory. Specifying a blank
+// ? can also specify 'MEMORY' to keep the SQLite database in memory. Failures
+// ? result in the SQLite database being stored in memory. Specifying a blank
 // ? string uses the executables filename without the extension.
 /* ------------------------------------------------------------------------- */
 { CFL_BASIC, "sql_db", "", CBSTR(SqlUdbFileModified),
@@ -273,6 +273,30 @@ CVarItemStaticList{{
 /* ------------------------------------------------------------------------- */
 { CFL_BASIC, "sql_loadconfig", "1", CB(cCVars->CVarsLoadSettings, bool),
   CVarFlagsConst{ TBOOLEAN | PNOUI } },
+/* ------------------------------------------------------------------------- */
+// ! SQL_SOFTLIMIT
+// ? Enables a soft memory limit with SQLite's sqlite3_soft_heap_limit64()
+// ? function. Keeping it at the default of 0 lets SQLite use as much memory as
+// ? possible. It sets the soft limit on the amount of heap memory that may be
+// ? allocated by SQLite. SQLite strives to keep heap memory utilization below
+// ? the soft heap limit by reducing the number of pages held in the page cache
+// ? as heap memory usages approaches the limit. The soft heap limit is "soft"
+// ? because even though SQLite strives to stay below the limit, it will exceed
+// ? the limit rather than generate an SQLITE_NOMEM error. In other words, the
+// ? soft heap limit is advisory only.
+/* ------------------------------------------------------------------------- */
+{ CFL_BASIC, "sql_softlimit", "0", CB(SqlSetSoftLimit, size_t),
+  CVarFlagsConst{ TUINTEGER | PNOUI } },
+/* ------------------------------------------------------------------------- */
+// ! SQL_HARDLIMIT
+// ? Enables a hard memory limit with SQLite's sqlite3_hard_heap_limit64()
+// ? function. Keeping it at the default of 0 lets SQLite use as much memory as
+// ? possible. It sets a hard upper bound of N bytes on the amount of memory
+// ? that will be allocated. It is similar to the soft limit except that memory
+// ? allocations will fail when the hard heap limit is reached.
+/* ------------------------------------------------------------------------- */
+{ CFL_BASIC, "sql_hardlimit", "0", CB(SqlSetHardLimit, size_t),
+  CVarFlagsConst{ TUINTEGER | PNOUI } },
 /* ------------------------------------------------------------------------- */
 // ! APP_CFLAGS
 // ? Specifies how the host wants to be run with the following flags...

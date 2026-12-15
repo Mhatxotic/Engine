@@ -49,7 +49,7 @@ class Audio :                          // Members initially private
   /* -- Capture device list was updated ------------------------------------ */
   void AudioOnCapDeviceUpdated(const EvtMainEvent&)
   { // Clear and re-enumerate capture devices
-    svCTDevices.clear();
+    AudioGetCapDevices().clear();
     AudioEnumCaptureDevices();
     // Send Lua event with isplaybackdevice set to false
     lfOnUpdate.LuaFuncDispatch(false);
@@ -72,7 +72,7 @@ class Audio :                          // Members initially private
   { // Stop and deinit the thread and log progress
     cLog->LogDebugSafe("Audio monitoring thread deinitialising...");
     tThread.ThreadDeInit();
-    ctpNextCheck = std::chrono::high_resolution_clock::time_point::max();
+    ctpNextCheck = ctpMax;
     cLog->LogDebugSafe("Audio monitoring thread deinitialised.");
   }
   /* -- Reset timer interval ----------------------------------------------- */
@@ -151,19 +151,19 @@ class Audio :                          // Members initially private
       // For each playback device, is the first character valid?
       while(*cpList)
       { // Is index valid?
-        if(stIndex >= svPBDevices.size())
+        if(stIndex >= AudioGetNumPbkDevices())
         { // Log warning and add to discrepancy list
           ++stDiscrepancies;
           cLog->LogDebugExSafe("Audio thread discrepancy $: "
             "Device index $ over limit of $!",
-            stDiscrepancies, stIndex, svPBDevices.size());
+            stDiscrepancies, stIndex, AudioGetNumPbkDevices());
         } // Is the device name the same
-        else if(svPBDevices[stIndex] != cpList)
+        else if(AudioGetPbkDevices()[stIndex] != cpList)
         { // Log warning and add to discreprency list
           ++stDiscrepancies;
           cLog->LogDebugExSafe("Audio thread discrepancy $: "
             "Expected device '$' at $, not '$'!",
-            stDiscrepancies, svPBDevices[stIndex], stIndex, cpList);
+            stDiscrepancies, AudioGetPbkDevices()[stIndex], stIndex, cpList);
         } // Jump to next item
         cpList += strlen(cpList) + 1;
         // increment device index
@@ -172,19 +172,20 @@ class Audio :                          // Members initially private
       // If the number of items in the newly detected list doesn't match
       // the number of items in the current list then that is another
       // discrepancy.
-      if(stIndex != svPBDevices.size())
+      if(stIndex != AudioGetNumPbkDevices())
       { // Log warning and add to discrepancy list
         ++stDiscrepancies;
         cLog->LogDebugExSafe("Audio thread discrepancy $: "
           "Detected $ devices and had $ before!",
-            stDiscrepancies, stIndex, svPBDevices.size());
+            stDiscrepancies, stIndex, AudioGetNumPbkDevices());
       }
     } // No newly detected list and have items in current list? Fail!
-    else if(svPBDevices.size())
+    else if(AudioGetNumPbkDevices())
     { // Log warning and add to discrepancy list
       ++stDiscrepancies;
       cLog->LogDebugExSafe("Audio thread discrepancy $: "
-        "$ new devices detected!", stDiscrepancies, svPBDevices.size());
+        "$ new devices detected!",
+        stDiscrepancies, AudioGetNumPbkDevices());
     } // If there are discrepancies, then we need to restart the subsystem.
     if(stDiscrepancies)
     { // Send message to log
@@ -263,20 +264,33 @@ class Audio :                          // Members initially private
     // Enumerate devices
     AudioEnumPlaybackDevices();
     AudioEnumCaptureDevices();
+    // Log the number of devices we enumerated
+    cLog->LogInfoExSafe(
+      "Audio enumerated $ playback and $ capture devices...",
+      AudioGetNumPbkDevices(), AudioGetNumCapDevices());
     // Holding current device name
     StdString strDevice;
     // If -1 is not set (use specific device)
     if(stDevice != StdNPos)
     { // Invalid device? Use default device!
-      if(stDevice >= svPBDevices.size())
+      if(stDevice >= AudioGetNumPbkDevices())
       { // Log that the device id is invalid
-        cLog->LogWarningExSafe("Audio device #$ invalid so using default!",
+        cLog->LogInfoExSafe("- Selected playback device $ is invalid!",
           stDevice);
         // Set to default device
-        stDevice = 0;
-      } // Set device
-      strDevice = AudioGetPbkDeviceById(stDevice);
-    } // Initialise the audio device and context
+        stDevice = StdNPos;
+      } // Not invalid device?
+      else
+      { // Set the name of the device selected
+        strDevice = AudioGetPbkDeviceById(stDevice);
+        // Log which device we're using
+        cLog->LogInfoExSafe(
+          "- Selected playback device $: $.", stDevice, strDevice);
+      }
+    } // Default device so log that we'll open the default device
+    else cLog->LogInfoSafe(
+      "- Default playback device selected.");
+    // Initialise the audio device and context
     cOal->OalInit(strDevice.empty() ? nullptr : strDevice.data());
     // Allocate sources data and log error if invalid
     if(!SourceAlloc(cSources->stSources))
@@ -295,8 +309,8 @@ class Audio :                          // Members initially private
   void AudioDeInitContext()
   { // De-initialise the context and reinit members
     cOal->OalDeInit();
-    svPBDevices.clear();
-    svCTDevices.clear();
+    AudioGetPbkDevices().clear();
+    AudioGetCapDevices().clear();
   }
   /* -- Enumerate devices generic ------------------------------------------ */
   template<class ListType> requires StdHasDataSize<ListType>
@@ -322,11 +336,8 @@ class Audio :                          // Members initially private
           cpList += ssvRef.length() + 1;
           // Goto next device
           goto Next;
-        } // Recover unused memory
-        ltDevices.shrink_to_fit();
-        // Log enumerations and return
-        return cLog->LogDebugExSafe("Audio found $ $ devices.",
-          ltDevices.size(), ssvType);
+        } // Recover unused memory and return
+        return ltDevices.shrink_to_fit();
       } // Report that the attempt failed
       cLog->LogWarningExSafe(
         "Audio attempt $ failed on $ device enumeration, retrying...",
@@ -336,11 +347,13 @@ class Audio :                          // Members initially private
   }
   /* -- Enumerate capture devices ------------------------------------------ */
   void AudioEnumCaptureDevices()
-    { AudioEnumDevices("capture", ALC_CAPTURE_DEVICE_SPECIFIER, svCTDevices); }
+    { AudioEnumDevices("capture", ALC_CAPTURE_DEVICE_SPECIFIER,
+        AudioGetCapDevices()); }
   /* -- Enumerate playback devices ----------------------------------------- */
   void AudioEnumPlaybackDevices()
     { cOal->OalDetectEnumerationMethod();
-      AudioEnumDevices("playback", cOal->OalGetQueryMethod(), svPBDevices); }
+      AudioEnumDevices("playback", cOal->OalGetQueryMethod(),
+        AudioGetPbkDevices()); }
   /* -- Set distance model ------------------------------------------------- */
   void AudioSetDistanceModel(const ALenum eModel) const
     { AL(cOal->OalSetDistanceModel(eModel),
@@ -372,24 +385,18 @@ class Audio :                          // Members initially private
   /* -- Get current playback device ---------------------------------------- */
   const StdString AudioGetPbkDeviceById(const size_t stId) const
   { // Return device name if in range else report error
-    if(stId < AudioGetNumPbkDevices()) return svPBDevices[stId];
+    if(stId < AudioGetNumPbkDevices()) return AudioGetPbkDevices()[stId];
     XC("Specified audio playback device id out of range!",
       "Index", stId, "Count", AudioGetNumPbkDevices());
   }
-  /* -- Return devices ----------------------------------------------------- */
+  /* -- Return device structures ------------------------------------------- */
   const StrVector &AudioGetPbkDevices() const { return svPBDevices; }
+  StrVector &AudioGetPbkDevices() { return svPBDevices; }
   const StrVector &AudioGetCapDevices() const { return svCTDevices; }
-  /* -- Get device information --------------------------------------------- */
-  size_t AudioGetNumPbkDevices() const { return svPBDevices.size(); }
-  /* -- Get device information --------------------------------------------- */
-  StdString AudioGetCapDevice(const size_t stId) const
-  { // Return device name if in range else report error
-    if(stId < AudioGetNumCapDevices()) return svCTDevices[stId];
-    XC("Specified audio capture device id out of range!",
-      "Index", stId, "Count", AudioGetNumCapDevices());
-  }
-  /* -- Get device information --------------------------------------------- */
-  size_t AudioGetNumCapDevices() const { return svCTDevices.size(); }
+  StrVector &AudioGetCapDevices() { return svCTDevices; }
+  /* -- Get device structure sizes ----------------------------------------- */
+  size_t AudioGetNumPbkDevices() const { return AudioGetPbkDevices().size(); }
+  size_t AudioGetNumCapDevices() const { return AudioGetCapDevices().size(); }
   /* -- Send init signal --------------------------------------------------- */
   bool AudioReInit()
   { // Return if signal already set to reinitialise

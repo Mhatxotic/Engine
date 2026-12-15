@@ -61,11 +61,13 @@ enum ADResult : unsigned               // Results for CanDeleteDatabase()
 CTOR_BEGIN(Sqls, Sql, CLHelperUnsafe,  // Sql collector class
   /* -- Const strings ------------------------------------------------------ */
   using ADRList = LookupArray<ADR_MAX>;         // AD result strings list
-  using ErrorList = LookupArray<SQLITE_NOTICE>; // Sqlite errors strings list
+  using ErrorList = LookupArray<SQLITE_NOTICE>; // SQLite errors strings list
+  using TypeList = LookupArray<SQLITE_NULL+1>;  // SQLITE_* type list
   /* ----------------------------------------------------------------------- */
   SqlFlags         sFlags;             // Sql flags
-  const ErrorList  elStrings;          // Sqlite error strings list
+  const ErrorList  elStrings;          // SQLite error strings list
   const ADRList    adrlStrings;        // Can db be deleted strings list
+  const TypeList   tlTypes;            // SQLITE_* type list
   const StdString  strMemoryDBName;    // Memory only database (no disk)
   const StdString  strCVKeyColumn;     // Name of cvar 'key' column
   const StdString  strCVFlagsColumn;   // Name of cvar 'flags' column
@@ -115,7 +117,7 @@ struct SqlData :                       // Query response data item class
 };/* ----------------------------------------------------------------------- */
 MAPPACK_BUILD(SqlRecords, const StdString, SqlData);
 using SqlResult = StdList<SqlRecordsMap>; // vector of key/raw data blocks
-using SqlIntPair = StdPair<sqlite3_int64,sqlite3_int64>; // Sqlite integer pair
+using SqlIntPair = StdPair<sqlite3_int64,sqlite3_int64>; // SQLite integer pair
 /* ------------------------------------------------------------------------- */
 enum PurgeResult : unsigned            // Result to a purge request
 { /* ----------------------------------------------------------------------- */
@@ -296,80 +298,60 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     XC("Internal error: Not enough Sql parameters sent!",
       "Statement", sqlite3_sql(stmtData), "Expected", iMax, "Actual", iCol);
   }
-  /* -- Constructor that stores a 64-bit integer --------------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const sqlite_int64 llValue,
-      VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<Int64/Int> = $ <$0x$>.",
-      iCol, llValue, StdIOSHex, llValue);
+  /* -- Constructor that stores an integer --------------------------------- */
+  template<typename IntType, typename ...VarArgs>
+    requires StdIsIntegral<IntType> && (!StdIsSame<IntType, bool>)
+  void SqlDoExecuteParam(int &iCol, const int iMax,
+      sqlite3_stmt*const stmtData, const IntType itVal, VarArgs &&...vaArgs)
+  { // Log 64-bit int types
+    if constexpr(StdIsSame<IntType, sqlite_int64>)
+      cLog->LogDebugExSafe("- Arg #$<Int64/Int> = $ <$0x$>.",
+        iCol, itVal, StdIOSHex, itVal);
+    // Log int types
+    else if constexpr(StdIsSame<IntType, int>)
+      cLog->LogDebugExSafe("- Arg #$<Int/Int> = $ <$0x$>.",
+        iCol, itVal, StdIOSHex, itVal);
+    // Log unsigned int types
+    else if constexpr(StdIsSame<IntType, unsigned>)
+      cLog->LogDebugExSafe("- Arg #$<UInt/Int> = $ <$0x$>.",
+        iCol, itVal, StdIOSHex, itVal);
+    // Log long types
+    else if constexpr(StdIsSame<IntType, long>)
+      cLog->LogDebugExSafe("- Arg #$<Long/Int> = $ <$0x$>.",
+        iCol, itVal, StdIOSHex, itVal);
+    // Log short types
+    else if constexpr(StdIsSame<IntType, short>)
+      cLog->LogDebugExSafe("- Arg #$<Short/Int> = $ <$0x$>.",
+        iCol, itVal, StdIOSHex, itVal);
+    // Unhandled types
+    else cLog->LogDebugExSafe("- Arg #$<Int$/Int> = $ <$0x$>.",
+      iCol, sizeof(itVal), itVal, StdIOSHex, itVal);
     // Process as integer then pass next arguments
-    SqlSetError(sqlite3_bind_int64(stmtData, iCol, llValue));
+    SqlSetError(sqlite3_bind_int64(stmtData, iCol,
+      static_cast<sqlite_int64>(itVal)));
     if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
       SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
   }
   /* -- Initialise as double of type SQLITE_FLOAT -------------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const double dValue, VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<Double/Float> = $$.",
-      iCol, StdIOSFixed, dValue);
+  template<typename FloatType, typename ...VarArgs>
+    requires StdIsFloat<FloatType>
+  void SqlDoExecuteParam(int &iCol, const int iMax,
+    sqlite3_stmt*const stmtData, const FloatType ftVal, VarArgs &&...vaArgs)
+  { // Log the double parameter?
+    if constexpr(StdIsSame<FloatType, double>)
+      cLog->LogDebugExSafe("- Arg #$<Double/Num> = $$.",
+        iCol, StdIOSFixed, ftVal);
+    // Log the float parameter?
+    else if constexpr(StdIsSame<FloatType, float>)
+      cLog->LogDebugExSafe("- Arg #$<Float/Num> = $$.",
+        iCol, StdIOSFixed, ftVal);
+    // Unhandled types (impossible?)
+    else cLog->LogDebugExSafe("- Arg #$<Float$/Num> = $$.",
+      iCol, sizeof(ftVal)*8, StdIOSFixed, ftVal);
+    // Log the unknown precision?
     // Process as integer then pass next arguments
-    SqlSetError(sqlite3_bind_double(stmtData, iCol, dValue));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Constructor that stores similar types of integer ------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, int iValue, VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<Int/Int> = $ <$0x$>.",
-      iCol, iValue, StdIOSHex, iValue);
-    // Process as integer then pass next arguments
-    SqlSetError(sqlite3_bind_int64(stmtData, iCol,
-      static_cast<sqlite_int64>(iValue)));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Constructor that stores similar types of integer ------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const unsigned uValue, VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<UInt/Int> = $ <$0x$>.",
-      iCol, uValue, StdIOSHex, uValue);
-    // Process as integer then pass next arguments
-    SqlSetError(sqlite3_bind_int64(stmtData, iCol,
-      static_cast<sqlite_int64>(uValue)));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Constructor that stores similar types of integer ------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const long lValue, VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<Long/Int> = $ <$0x$>.",
-      iCol, lValue, StdIOSHex, lValue);
-    // Process as integer then pass next arguments
-    SqlSetError(sqlite3_bind_int64(stmtData, iCol,
-      static_cast<sqlite_int64>(lValue)));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Constructor that stores similar types of integer ------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const short sValue, VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<Short/Int> = $ <$0x$>.",
-      iCol, sValue, StdIOSHex, sValue);
-    // Process as integer then pass next arguments
-    SqlSetError(sqlite3_bind_int64(stmtData, iCol,
-      static_cast<sqlite_int64>(sValue)));
+    SqlSetError(sqlite3_bind_double(stmtData, iCol,
+      static_cast<double>(ftVal)));
     if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
       SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
   }
@@ -444,14 +426,20 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
       SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
   }
+  /* -- Initialise as a memory block --------------------------------------- */
+  template<typename ...VarArgs>
+    void SqlDoExecuteParam(int &iCol, const int iMax,
+      sqlite3_stmt*const stmtData, const MemConst &mcRef, VarArgs &&...vaArgs)
+  { SqlDoExecuteParam(iCol, iMax, stmtData, mcRef.MemPtr<char>(),
+      UtilIntOrMax<int>(mcRef.MemSize()), StdForward<VarArgs>(vaArgs)...); }
   /* -- Initialise as custom type ------------------------------------------ */
   template<typename ...VarArgs>
     void SqlDoExecuteParam(int &iCol, const int iMax,
       sqlite3_stmt*const stmtData, const char*const cpPtr, const size_t stSize,
       const int iType, VarArgs &&...vaArgs)
   { // Log the parameter
-    cLog->LogNLCDebugExSafe("- Arg #$<CStr/$> = \"$\" $ bytes.",
-      iCol, iType, cpPtr, stSize);
+    cLog->LogNLCDebugExSafe("- Arg #$<Multi/$> = $ bytes.",
+      iCol, ctParent.tlTypes.LukArrayGet(iType), stSize);
     // Process as forced custom type then pass next arguments
     SqlSetError((iType == SQLITE_TEXT ?
       sqlite3_bind_text(stmtData, iCol, cpPtr,
@@ -468,20 +456,6 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
            : (iType == SQLITE_NULL ?
       sqlite3_bind_null(stmtData, iCol)
            : SQLITE_ERROR))))));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Initialise as a memory block --------------------------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const MemConst &mcRef, VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<Memory/Blob> = $ bytes.",
-      iCol, mcRef.MemSize());
-    // Process as blob then pass next arguments
-    SqlSetError(sqlite3_bind_blob(stmtData, iCol, mcRef.MemPtr<char>(),
-      UtilIntOrMax<int>(mcRef.MemSize()), fcbSqliteTransient));
-    // Send the parameters if we've binded the maximum allowed
     if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
       SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
   }
@@ -595,7 +569,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
         // Print the result
         cLog->LogDebugExSafe("Sql won't delete database because $ ($).",
           SqlADResultToString(adrResult), adrResult);
-        // Sqlite docs recommend us to optimise before closing.
+        // SQLite docs recommend us to optimise before closing.
         SqlPragma("optimize");
         // Close the database
         SqlDoClose();
@@ -603,6 +577,15 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
         break;
     } // Log deinitialisation
     cLog->LogDebugExSafe("Sql database '$' deinitialised.", NameGet());
+  }
+  /* -- Report the last query result --------------------------------------- */
+  int SqlReportResult() const
+  { // Log the result and the reason
+    cLog->LogDebugExSafe("Sql execution took $ with $<$> and $.",
+      SqlTimeStr(), SqlResultToString(SqlGetError()), SqlGetError(),
+      SqlGetErrorStr());
+    // Return error status
+    return SqlGetError();
   }
   /* -- Set a pragma (used only with cvar callbacks) --------------- */ public:
   void SqlPragma(const StdStringView &ssvVar)
@@ -635,7 +618,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       (const uint64_t ullActualPages)->bool {
       // Calculate real size divisible by page size
       const uint64_t ullActualSize = ullActualPages * ullPageSize;
-      // Sqlite will ignore the value we set if it is under this value
+      // SQLite will ignore the value we set if it is under this value
       cLog->LogDebugExSafe(
         "Sql setting maximum size to $ ($x$ pages)...",
         StrToBytes(ullActualSize), ullActualPages, StrToBytes(ullPageSize));
@@ -651,7 +634,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
         StrToBytes(ullFreeBytes), ullFreePages, StrToBytes(ullPageSize));
       // Return success;
       return true;
-    };// Sqlite ignores the command if it is under the actual pages
+    };// SQLite ignores the command if it is under the actual pages
     if(ullRequestedPages >= ullCurrentPages)
       return DoSetMaxSize(ullRequestedPages);
     // Calculate real size divisible by page size
@@ -728,8 +711,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     SqlSetError(sqlite3_prepare_v2(sqlDB, ssvQuery.data(),
       UtilIntOrMax<int>(ssvQuery.size()), &stmtData, nullptr));
     // Starting LUA parameter and current enumerated parameter
-    const int iStartParam = 3;
-    int iParam = iStartParam;
+    int iParam = 3;
     // If succeeded then start parsing the input and ouput
     if(SqlIsNoError())
     { // Free the statement context incase of exception
@@ -818,12 +800,8 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       else SqlDoStep(stmtData);
     } // Get end query time to get total execution duration
     cdQuery = ivStart.CIDelta();
-    // Log result
-    cLog->LogDebugExSafe("- Total: $; Code: $<$>; RTT: $.",
-      iParam - iStartParam, SqlResultToString(SqlGetError()), SqlGetError(),
-      SqlTimeStr());
-    // Return error status
-    return SqlGetError();
+    // Report and return result
+    return SqlReportResult();
   }
   /* -- Convert records to lua table --------------------------------------- */
   void RecordsToLuaTable(lua_State*const lS)
@@ -898,16 +876,11 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     int SqlExecute(const StdString &strQuery, VarArgs &&...vaArgs)
   { // Ignore if nothing to dispatch
     if(strQuery.empty()) return SQLITE_ERROR;
-    // Parameters count
-    const size_t stCount = sizeof...(vaArgs);
     // Log query, do execution and return result
-    cLog->LogDebugExSafe("Sql executing '$'<$>...",
-      strQuery, strQuery.size());
+    cLog->LogDebugExSafe("Sql executing '$'<$>...", strQuery, strQuery.size());
     SqlDoExecute(strQuery, StdForward<VarArgs>(vaArgs)...);
-    cLog->LogDebugExSafe("- Total: $; Code: $<$>; RTT: $.",
-      stCount, SqlResultToString(SqlGetError()), SqlGetError(), SqlTimeStr());
-    // Return error status
-    return SqlGetError();
+    // Report and return result
+    return SqlReportResult();
   }
   /* -- Dispatch stored transaction with logging but return success bool -- */
   template<typename ...VarArgs>
@@ -1482,14 +1455,14 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
 static CVarReturn SqlPragmaOnOff(const StdString &strVar, const bool bState)
   { cSql->SqlPragma(strVar, bState ? cSqls->ssvOn : cSqls->ssvOff);
     return ACCEPT; }
-/* -- Set retry count ------------------------------------------------------ */
+/* -- sql_retrycount cvar was modified ------------------------------------- */
 static CVarReturn SqlRetryCountModified(const unsigned uCount)
   { return CVarSimpleSetInt(cSqls->uQueryRetries, uCount); }
-/* -- Set retry suspend time ----------------------------------------------- */
+/* -- sql_retrysuspend cvar was modified ----------------------------------- */
 static CVarReturn SqlRetrySuspendModified(const uint64_t ullMilliseconds)
   { return CVarSimpleSetIntNLG(cSqls->cdRetry,
       milliseconds{ ullMilliseconds }, cd0, cd1S); }
-/* -- Modify delete empty database permission ------------------------------ */
+/* -- sql_eraseempty cvar was modified ------------------------------------- */
 static CVarReturn SqlDeleteEmptyDBModified(const bool bState)
   { cSqls->sFlags.FlagSetOrClear(SF_DELETEEMPTYDB, bState);
     return ACCEPT; }
@@ -1504,6 +1477,9 @@ static CVarReturn SqlTempStoreModified(const StdString &strFile, StdString&)
 static CVarReturn SqlMaxSizeModified(const uint64_t ullSize)
   { return ullSize ? (ullSize <= 4294967294 ?
       BoolToCVarReturn(cSql->SqlSetMaxSize(ullSize)) : DENY) : ACCEPT; }
+/* -- Heap used ------------------------------------------------------------ */
+static size_t SqlHeapUsed()
+  { return static_cast<size_t>(sqlite3_memory_used()); }
 /* -- sql_synchronous cvar was modified ------------------------------------ */
 static CVarReturn SqlSynchronousModified(const bool bState)
   { return SqlPragmaOnOff("synchronous", bState); }
@@ -1513,7 +1489,7 @@ static CVarReturn SqlJournalModeModified(const bool bState)
 /* -- sql_autovacuum cvar was modified ------------------------------------- */
 static CVarReturn SqlAutoVacuumModified(const bool bState)
   { return SqlPragmaOnOff("auto_vacuum", bState); }
-/* -- sql_autovacuum cvar was modified ------------------------------------- */
+/* -- sql_foreignkeys cvar was modified ------------------------------------ */
 static CVarReturn SqlForeignKeysModified(const bool bState)
   { return SqlPragmaOnOff("foreign_keys", bState); }
 /* -- sql_lockingmode cvar was modified ------------------------------------ */
@@ -1524,6 +1500,40 @@ static CVarReturn SqlLockingModeModified(const bool bState)
 static CVarReturn SqlIncVacuumModified(const uint64_t ullVal)
   { cSql->SqlPragma(StrFormat("incremental_vacuum($)", ullVal));
     return ACCEPT; }
+/* -- sql_softlimit cvar was modified -------------------------------------- */
+static CVarReturn SqlSetSoftLimit(const size_t stSize)
+{ // Don't call anything if zero
+  if(!stSize) return ACCEPT;
+  // Set new soft heap limit and return failure if failed
+  if(sqlite3_soft_heap_limit64(static_cast<sqlite3_int64>(stSize)) < 0)
+    return DENY;
+  // Show SQLite memory status if the size is under the current usage
+  if(stSize > SqlHeapUsed())
+    cLog->LogInfoExSafe("Sql soft heap limit set to $ with $ free.",
+      StrToBytes(stSize), StrToBytes(stSize - SqlHeapUsed()));
+  // Size os over the currnet usage os show warning
+  else cLog->LogWarningExSafe("Sql soft heap limit set to $ with no free "
+    "usage so performance may be reduced.", StrToBytes(stSize));
+  // Success
+  return ACCEPT;
+}
+/* -- sql_hardlimit cvar was modified -------------------------------------- */
+static CVarReturn SqlSetHardLimit(const size_t stSize)
+{ // Don't call anything if zero
+  if(!stSize) return ACCEPT;
+  // Set new hard heap limit and return failure if failed
+  if(sqlite3_hard_heap_limit64(static_cast<sqlite3_int64>(stSize)) < 0)
+    return DENY;
+  // Show SQLite memory status if the size is under the current usage
+  if(stSize > SqlHeapUsed())
+    cLog->LogInfoExSafe("Sql hard heap limit set to $ with $ free.",
+      StrToBytes(stSize), StrToBytes(stSize - SqlHeapUsed()));
+  // Size os over the currnet usage os show warning
+  else cLog->LogWarningExSafe("Sql hard heap limit set to $ with no free "
+    "usage so subsequent operations may fail.", StrToBytes(stSize));
+  // Success
+  return ACCEPT;
+}
 /* -- sql_db cvar was modified --------------------------------------------- */
 static CVarReturn SqlUdbFileModified(const StdString &strFile,
   StdString &strVar)
@@ -1559,7 +1569,7 @@ static CVarReturn SqlUdbFileModified(const StdString &strFile,
   // Now open the memory database which should ALWAYS succeed.
   return cSql->SqlInitCore(strVar) ? ACCEPT_HANDLED : DENY;
 }
-/* ------------------------------------------------------------------------- */
+/* -- Initialise SQLite for the first time --------------------------------- */
 static void SqlInit()
 { // Initialise SQLite and throw error if failed
   const int iCode = sqlite3_initialize();
@@ -1567,9 +1577,6 @@ static void SqlInit()
     XC("Failed to initialise SQLite!",
        "Error", iCode, "Reason", cSqls->elStrings.LukArrayGet(iCode));
 }
-/* -- Heap used ------------------------------------------------------------ */
-static size_t SqlHeapUsed()
-  { return static_cast<size_t>(sqlite3_memory_used()); }
 /* ------------------------------------------------------------------------- */
 static void SqlDeInit()
 { // Shutdown sqlite
@@ -1587,13 +1594,16 @@ CTOR_END(Sqls, Sql, SQL, SqlInit(), SqlDeInit(),,
     "EMPTY",    /*16-17*/ "SCHEMA",    "TOOBIG",   /*18-19*/ "CONSTRAINT",
     "MISMATCH", /*20-21*/ "MISUSE",    "NOLFS",    /*22-23*/ "AUTH",
     "FORMAT",   /*24-25*/ "RANGE",     "NOTADB"    /*26---*/
-  }, "UNKNOWN"},                       // Unknown sqlite error
+  }, "UNKNOWN" },                      // Unknown sqlite error
   adrlStrings{{                        // Init 'can db be deleted' strings list
     "no tables",             /* 0-1 */ "no records",
     "temporary database",    /* 2-3 */ "option denied",
     "error reading tables",  /* 4-5 */ "tables exist",
     "error reading records", /* 6-7 */ "records exist"
-  }},
+  }, "unknown" },                      // Unknown reason
+  tlTypes{{                            // SQLITE_* types
+    "None", "Integer", "Float", "Text", "Blob", "Null"
+  }, "Unknown" },                      // Unknown type
   strMemoryDBName{ ":memory:" },       // Create a memory database by default
   strCVKeyColumn{ "K" },               // Init name of cvars 'key' column
   strCVFlagsColumn{ "F" },             // Init name of cvars 'flags' column

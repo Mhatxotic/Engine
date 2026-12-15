@@ -18,10 +18,10 @@ class Chrono
 { /* -- Private variables -------------------------------------------------- */
   ClkTimePoint     ctpStart;           // Don't make this a base class
   /* -- Subtract specified time from the stored time and return as - */ public:
-  double CCDeltaRangeToDouble(const ClkTimePoint &ctpEnd) const
+  double CCDeltaRangeToDouble(const ClkTimePoint ctpEnd) const
     { return ClockDurationToDouble(ctpEnd - ctpStart); }
   /* -- Same as above but clamps to zero so there is no negative time ------ */
-  double CCDeltaToClampedDouble(const ClkTimePoint &ctpEnd) const
+  double CCDeltaToClampedDouble(const ClkTimePoint ctpEnd) const
     { return UtilMaximum(CCDeltaRangeToDouble(ctpEnd), 0.0); }
   /* -- Return uptime as milliseconds in a 64-bit uint --------------------- */
   uint64_t CCDeltaMS() const

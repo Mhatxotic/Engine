@@ -113,11 +113,11 @@ class Log :                            // Members initially private
         StdIOSSetPrecision(6), llLine.dTime,
         LogLevelToString(llLine.lhlLevel).front(),llLine.strLine) };
       // Write stored line and write number of bytes written, and if we did?
-      if(const size_t stWritten = FStreamWriteString(strLine)) [[likely]]
+      if(const size_t stWritten = FStreamWriteString(strLine))
       { // Correct number of bytes
-        if(stWritten == strLine.size()) [[likely]]
+        if(stWritten == strLine.size())
         { // Flush success?
-          if(FStreamFlush()) [[likely]]
+          if(FStreamFlush())
           { // Remove the items we wrote and write the next line
             erase(cbegin(), llciItem);
             continue;
@@ -139,7 +139,7 @@ class Log :                            // Members initially private
         LogWarningExSafe("Log file write $ bytes error: $!",
           strLine.size(), StrFromErrNo());
       } // Reinitialise the log and if failed? Log complete and utter failure
-      if(!LogInit(NameGet())) [[unlikely]] return;
+      if(!LogInit(NameGet())) return;
         LogErrorExSafe("Log file cannot be reopened: $!", StrFromErrNo());
       // Return failure and don't remove stored message. Next time another
       // log event occurs, fwrite will fail and retry again. Note that the

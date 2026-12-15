@@ -292,13 +292,8 @@ class Core final :                     // Members initially private
           EvtMainSetExitReason(EMC_LUA_ERROR);
           // Done
           break;
-        // Lua executing was reinitialised?
-        case EMC_LUA_REINIT:
-          // Commit modified cvars. We know if we get this far, all the
-          // configurations are valid so let's make sure they're saved!
-          CVarsSaveToDatabase();
-          // Fall through to default
-          [[fallthrough]];
+        // Lua executing was reinitialised? Fall through to default
+        case EMC_LUA_REINIT: [[fallthrough]];
         // For anything else
         default:
           // Reset environment (entering)

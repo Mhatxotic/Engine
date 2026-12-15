@@ -219,6 +219,9 @@ struct CVars :                         // Members initially public
   /* -- Return the cvar name's default value as a string ------------------- */
   static const StdString &CVarsGetDefStrIt(const CVarMapConstIt &cvmciIt)
     { return cvmciIt->second.CVarGetDefValue(); }
+  /* -- Commit the specified variable -------------------------------------- */
+  static CVarCommitResult CVarsCommitIt(const CVarMapIt &cvmciIt)
+    { return cvmciIt->second.CVarCheckAndCommit(); }
   /* -- Unregister variable by iterator ------------------------------------ */
   void CVarsUnregister(const CVarMapIt &cvmiIt)
   { // Get cvar data and throw exception if variable has been locked
@@ -228,9 +231,10 @@ struct CVars :                         // Members initially public
         "Variable", cviRef.CVarGetVar());
     // Grab the variable for logging
     const StdString strVar{ cviRef.CVarGetVar() };
-    // If this cvar is marked as commit, force save or loaded from database?
-    // Move back into the initial list so it can be saved.
-    if(cviRef.FlagIsAnyOfSet(COMMIT | LOADED))
+    // If this cvar is marked as commit or committed, force save or loaded from
+    // database? Move back into the initial list so it can be reloaded on
+    // re-registration.
+    if(cviRef.FlagIsAnyOfSet(COMMIT | COMMITTED | LOADED))
       cvmPending.emplace(StdMove(*cvmiIt));
     // Erase iterator from list
     cvmActive.erase(cvmiIt);
@@ -360,8 +364,7 @@ struct CVars :                         // Members initially public
         return false;
       } // Else do the set and return success
       return CVarsSetInitialVar(cviRef, ssvVal, cvfcFlags);
-    }
-    // Check that we can create another variable
+    } // Check that we can create another variable
     if(cvmPending.size() >= stMaxInactiveCount)
     { // Can we throw error?
       if(cvcfcFlags.FlagIsSet(CCF_THROWONERROR))
@@ -418,12 +421,7 @@ struct CVars :                         // Members initially public
   }
   /* ----------------------------------------------------------------------- */
   size_t CVarsSaveToDatabase()
-  { // If there is no database?
-    if(!cSql->SqlIsOpened())
-    { // Log error silently and return
-      cLog->LogWarningSafe("CVars commit skipped because no database!");
-      return StdNPos;
-    } // Return if there is no table
+  { // Return if there is no table
     if(cSql->SqlCVarCreateTable() == CTR_FAIL) return StdNPos;
     // Begin transaction and if failed? Log error silently
     if(cSql->SqlBegin() == SQLITE_ERROR)

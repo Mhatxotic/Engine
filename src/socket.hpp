@@ -299,7 +299,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sockets, Socket, ICHelperUnsafe),
     // Pop first RX packet
     plData.pop_front();
     // Return timestamp
-    return ClockGetCount<duration<double>>(ctpEnd.time_since_epoch());
+    return ClockDurationToDouble(ctpEnd.time_since_epoch());
   }
   /* -- Packet management -------------------------------------------------- */
   static void SocketFlushPackets(PacketList &plList, size_t &stTotal)
