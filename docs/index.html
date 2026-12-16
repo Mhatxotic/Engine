@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- Reference for the Mhatxotic Engine API version 26.12.15.35 -->
-<!-- Automatically built at Tue Dec 15 17:09:52 2026 +0000 -->
-<!-- With Mhatxotic Engine Project Management Utility version 26.12.15.35 -->
+<!-- Reference for the Mhatxotic Engine API version 26.12.16.79 -->
+<!-- Automatically built at Wed Dec 16 21:14:42 2026 +0000 -->
+<!-- With Mhatxotic Engine Project Management Utility version 26.12.16.79 -->
 <!-- Copyright (c) 2006-2026 Mhatxotic Design, All Rights Reserved Worldwide -->
 <HTML lang="en-GB">
 <HEAD>
@@ -11,19 +11,19 @@
 	<META name="apple-mobile-web-app-title" content="Mhatxotic Engine API">
 	<META name="author" content="Mhatxotic Design">
 	<META name="copyright" content="Copyright © 2006-2026 Mhatxotic Design, All Rights Reserved">
-	<META name="description" content="Reference for the Mhatxotic Engine API version 26.12.15.35">
+	<META name="description" content="Reference for the Mhatxotic Engine API version 26.12.16.79">
 	<META name="format-detection" content="telephone=no">
-	<META name="generator" content="Mhatxotic Engine Project Management Utility version 26.12.15.35">
+	<META name="generator" content="Mhatxotic Engine Project Management Utility version 26.12.16.79">
 	<META name="google-site-verification" content="BvWxrqmgaIxqe_W8AW3OGK0fdCI_JfB_-gcOOxCF9_4">
 	<META name="googlebot" content="index,follow">
-	<META name="og:description" content="Reference for the Mhatxotic Engine API version 26.12.15.35">
+	<META name="og:description" content="Reference for the Mhatxotic Engine API version 26.12.16.79">
 	<META name="og:image" content="https://repository-images.githubusercontent.com/611875607/40b83f0a-0e08-4225-912f-3f7ffe188ba7">
-	<META name="og:title" content="Mhatxotic Engine 26.12.15.35 API reference">
+	<META name="og:title" content="Mhatxotic Engine 26.12.16.79 API reference">
 	<META name="og:url" content="https://mhatxotic.github.io/Engine/">
 	<META name="robots" content="index,follow">
 	<META name="viewport" content="width=device-width, initial-scale=1">
 	<LINK rel="icon" type="image/x-icon" href="favicon.ico">
-	<TITLE>Mhatxotic Engine 26.12.15.35 API reference</TITLE>
+	<TITLE>Mhatxotic Engine 26.12.16.79 API reference</TITLE>
 	<STYLE media="screen">
 	* { margin:0; padding:0 }
 	BODY { background-color:#111; border:0; font-family:sans-serif; overflow-x:hidden; text-shadow: 1px 1px #111 }
@@ -61,7 +61,7 @@
 	</STYLE>
 </HEAD>
 <BODY id="idx.top">
-	<H1>Mhatxotic Engine 26.12.15.35 API reference</H1>
+	<H1>Mhatxotic Engine 26.12.16.79 API reference</H1>
 	<NOSCRIPT>
 		<H2>JavaScript is required to show and hide elements.</H2>
 	</NOSCRIPT>
@@ -100,7 +100,7 @@
 	</SCRIPT>
 	<DIV id="idx" style="display:none">
 		<H2>Table of contents:-</H2>
-		<P>This build of the Mhatxotic Engine API consists of 965 functions (423 members, 542 methods) and 33 consts in 31 namespaces with 89 commands and 227 cvars.</P>
+		<P>This build of the Mhatxotic Engine API consists of 965 functions (423 members, 542 methods) and 33 consts in 31 namespaces with 89 commands and 229 cvars.</P>
 		<OL id="toc">
 			<LI id="idx.ns">
 				<DIV>
@@ -1934,10 +1934,10 @@
 									<LI><A href="#cc.sockreset">sockreset</A></LI>
 									<LI><A href="#cc.sources">sources</A></LI>
 									<LI><A href="#cc.sqlcheck">sqlcheck</A></LI>
-									<LI><A href="#cc.sqldefrag">sqldefrag</A></LI>
 									<LI><A href="#cc.sqlend">sqlend</A></LI>
 									<LI><A href="#cc.sqlexec">sqlexec</A></LI>
 									<LI><A href="#cc.sqls">sqls</A></LI>
+									<LI><A href="#cc.sqlvac">sqlvac</A></LI>
 									<LI><A href="#cc.stats">stats</A></LI>
 									<LI><A href="#cc.stopall">stopall</A></LI>
 									<LI><A href="#cc.streams">streams</A></LI>
@@ -1961,7 +1961,7 @@
 			<LI id="idx.cv">
 				<DIV>
 					<DIV>
-						<A href="#cvars">CVars</A> <I>(227 cvars)</I>
+						<A href="#cvars">CVars</A> <I>(229 cvars)</I>
 						<OL>
 							<LI><P>Variables that change the behaviour of the engine.</P></LI>
 							<LI>
@@ -2125,6 +2125,8 @@
 									<LI><A href="#cv.sql_hardlimit">sql_hardlimit</A></LI>
 									<LI><A href="#cv.sql_incvacuum">sql_incvacuum</A></LI>
 									<LI><A href="#cv.sql_journalmode">sql_journalmode</A></LI>
+									<LI><A href="#cv.sql_lascount">sql_lascount</A></LI>
+									<LI><A href="#cv.sql_lassize">sql_lassize</A></LI>
 									<LI><A href="#cv.sql_loadconfig">sql_loadconfig</A></LI>
 									<LI><A href="#cv.sql_lockingmode">sql_lockingmode</A></LI>
 									<LI><A href="#cv.sql_maxsize">sql_maxsize</A></LI>
@@ -12900,11 +12902,6 @@
 		<PRE>Checks the SQLite database to see if it is structured properly.<BR></PRE>
 		<H4><A href="#idx.cc">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
-	<DIV id="cc.sqldefrag" style="display:none">
-		<H3>sqldefrag</H3>
-		<PRE>Compacts the SQLite database reducing it's size on disk.<BR></PRE>
-		<H4><A href="#idx.cc">&#x25B2; Return to table of contents</A></H4>
-	</DIV>
 	<DIV id="cc.sqlend" style="display:none">
 		<H3>sqlend</H3>
 		<PRE>Ends the currently 'in-progress' SQL transaction. Used only if for some reason SQL is stuck in one.<BR></PRE>
@@ -12918,6 +12915,11 @@
 	<DIV id="cc.sqls" style="display:none">
 		<H3>sqls</H3>
 		<PRE>Lists all the databases created.<BR></PRE>
+		<H4><A href="#idx.cc">&#x25B2; Return to table of contents</A></H4>
+	</DIV>
+	<DIV id="cc.sqlvac" style="display:none">
+		<H3>sqlvac</H3>
+		<PRE>Completely compacts and defragments (vacuum) the SQLite database reducing it's size on disk. Note that if a conservative hard memory limit is set, this is prone to out of memory failures so make sure the hard limit is large enough.<BR></PRE>
 		<H4><A href="#idx.cc">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<DIV id="cc.stats" style="display:none">
@@ -13780,6 +13782,16 @@
 		<PRE>Performs 'pragma journal_mode x' when the database is opened to this value.<BR></PRE>
 		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
+	<DIV id="cv.sql_lascount" style="display:none">
+		<H3>sql_lascount</H3>
+		<PRE>Specifies the number of buffers to preallocate as lookaside memory when opening the main SQLite database. Leave at zero to not have this function called. The count must be a multiple of 8, greater or equal than 8 and 65536 or under. Make sure to set 'sql_lassize' too. Read the SQLite documentation for 'SQLITE_DBCONFIG_LOOKASIDE' for more information at https://sqlite.org/c3ref/c_dbconfig_defensive.html.<BR></PRE>
+		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
+	</DIV>
+	<DIV id="cv.sql_lassize" style="display:none">
+		<H3>sql_lassize</H3>
+		<PRE>Specifies the size of each buffers to preallocate as lookaside memory when opening the main SQLite database. Leave at zero to not have this function called. The value must be under 2GB (2147418112 bytes) and 'sql_preabcount' must be set or an error occurs. An error also occurs if this value is zero but 'sql_lascount' is set. Read the SQLite documentation for 'SQLITE_DBCONFIG_LOOKASIDE' for more information at https://sqlite.org/c3ref/c_dbconfig_defensive.html.<BR></PRE>
+		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
+	</DIV>
 	<DIV id="cv.sql_loadconfig" style="display:none">
 		<H3>sql_loadconfig</H3>
 		<PRE>Actually loads cvars from the configuration database.<BR></PRE>
@@ -14121,6 +14133,6 @@
 		<H4><A href="#idx.cv">&#x25B2; Return to table of contents</A></H4>
 	</DIV>
 	<ADDRESS>Copyright &copy; 2026 Mhatxotic Design, All Rights Reserved.<BR>
-	This document was generated at Tue Dec 15 17:09:52 2026 +0000</ADDRESS>
+	This document was generated at Wed Dec 16 21:14:42 2026 +0000</ADDRESS>
 </BODY>
 </HTML>

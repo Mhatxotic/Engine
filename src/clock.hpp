@@ -42,7 +42,7 @@ constexpr static double ClockTimePointRangeToDouble
   (const ClkTimePoint ctpEnd, const ClkTimePoint ctpStart)
 { return ClockDurationToDouble(ctpEnd - ctpStart); }
 /* -- Subtract one timepoint from the other and return as clamped double --- */
-constexpr static double ClockTimePointRangeToClampedDouble
+static double ClockTimePointRangeToClampedDouble
   (const ClkTimePoint ctpEnd, const ClkTimePoint ctpStart)
 { return UtilMaximum(ClockTimePointRangeToDouble(ctpEnd, ctpStart), 0.0); }
 /* -- Clock ---------------------------------------------------------------- */
@@ -99,16 +99,10 @@ template<class ClockType>struct Clock final
   /* -- Convert universal time to string ----------------------------------- */
   StdString ClockFormatTimeUTC(const char*const cpFormat = caTimeFormat) const
     { return TimeUTCTTtoStr(ClockGetTimeSeconds(), cpFormat); }
-  /* -- Convert time to short duration ------------------------------------- */
-  static StdString ClockToDurationString(unsigned uPrecision = 6)
-    { return TimeToShortDuration(ClockGetTimeDouble(), uPrecision); }
   /* -- Convert seconds to long duration relative to current time ---------- */
   StdString ClockToDurationRelative(const StdTimeT tDuration = 0,
     unsigned uCompMax = StdMaxUInt) const
   { return durLong.Parse(ClockGetTimeSeconds() - tDuration, uCompMax); }
-  /* -- Convert time to long duration -------------------------------------- */
-  StdString ClockToDurationLongStr(unsigned uCompMax = StdMaxUInt) const
-    { return ClockToDurationRelative(0, uCompMax); }
   /* -- Unused constructor ------------------------------------------------- */
   Clock() = default;
 }; /* -- Clocks we make use of --------------------------------------------- */

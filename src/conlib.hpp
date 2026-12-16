@@ -2054,10 +2054,13 @@ cSql->SqlReset();
 /* ------------------------------------------------------------------------- */
 } },                                   // End of 'sqlcheck' function
 /* ========================================================================= */
-// ! sqldefrag
-// ? Compacts the SQLite database reducing it's size on disk.
+// ! sqlvac
+// ? Completely compacts and defragments (vacuum) the SQLite database reducing
+// ? it's size on disk. Note that if a conservative hard memory limit is set,
+// ? this is prone to out of memory failures so make sure the hard limit is
+// ? large enough.
 /* ========================================================================= */
-{ "sqldefrag", 1, 1, CFL_BASIC, [](const Args &){
+{ "sqlvac", 1, 1, CFL_BASIC, [](const Args &){
 /* ------------------------------------------------------------------------- */
 // Don't continue if theres a transaction in progress
 if(cSql->SqlActive())
@@ -2066,7 +2069,9 @@ if(cSql->SqlActive())
 const uint64_t ullBefore = cSql->SqlSize();
 // Do the defrag and say why if failed
 if(cSql->SqlOptimise())
-  return cConsole->ConsoleAddLine(cSql->SqlGetErrorStr());
+  return cConsole->ConsoleAddLineF("UDB vacuum failed with $<$> because $.",
+    cSql->SqlGetErrorAsIdString(), cSql->SqlGetError(),
+    cSql->SqlGetErrorStr());
 // Get elapsed time (don't move this, or ->SqlReset() clears the duration).
 const double dT = cSql->SqlTime();
 // Clear up result as it allocates arrays
@@ -2211,12 +2216,12 @@ for(const Sql*const sPtr : *cSqls)
   const Sql &sRef = *sPtr;
   // Put initial data and flags in the output
   sTable.DataN(sRef.Serial()).DataE({
-    { sPtr->SqlIsOpened() && sPtr->SqlActive(), 'A' },
-    { sPtr->FlagIsSet(SF_DELETEEMPTYDB),        'D' },
-    { sPtr->SqlIsError(),                       'E' },
-    { sPtr->LockIsSet(),                        'L' },
-    { sPtr->SqlIsOpened(),                      'O' },
-    { sPtr->FlagIsSet(SF_ISTEMPDB),             'T' },
+    { sPtr->SqlActive(),                 'A' },
+    { sPtr->FlagIsSet(SF_DELETEEMPTYDB), 'D' },
+    { sPtr->SqlIsError(),                'E' },
+    { sPtr->LockIsSet(),                 'L' },
+    { sPtr->SqlIsOpened(),               'O' },
+    { sPtr->FlagIsSet(SF_ISTEMPDB),      'T' },
   });
   // If the database is opened?
   if(sRef.SqlIsOpened())

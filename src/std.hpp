@@ -76,9 +76,12 @@ constexpr static TypeTo StdToNonConstCast(TypeFrom tfV)
   { return reinterpret_cast<TypeTo>(const_cast<TypeNonConst>(tfV)); }
 /* -- Concept to test for string types ------------------------------------- */
 template<typename AnyType, typename DecayedType = StdDecay<AnyType>>
-  concept StdIsString =
-    StdIsSame<DecayedType, StdString> ||
-    StdIsSame<DecayedType, StdStringView>;
+  concept StdIsStdString = StdIsSame<DecayedType, StdString>;
+template<typename AnyType, typename DecayedType = StdDecay<AnyType>>
+  concept StdIsStdStringView = StdIsSame<DecayedType, StdStringView>;
+template<typename AnyType>
+  concept StdIsString = StdIsStdString<AnyType> ||
+                        StdIsStdStringView<AnyType>;
 template<typename AnyType, typename DecayedType = StdDecay<AnyType>>
   concept StdIsWideString =
     StdIsSame<DecayedType, StdWideString> ||

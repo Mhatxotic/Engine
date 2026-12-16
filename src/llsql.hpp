@@ -106,7 +106,7 @@ LLFUNC(GetReason, 1, LuaUtilPushVar(lS, AgSql{lS, 1}().SqlGetErrorStr()))
 // ?   etc...
 // ? }
 /* ------------------------------------------------------------------------- */
-LLFUNC(GetRecords, 1, AgSql{lS, 1}().RecordsToLuaTable(lS))
+LLFUNC(GetRecords, 1, AgSql{lS, 1}().SqlRecordsToLuaTable(lS))
 /* ========================================================================= */
 // $ Sql:GetSize
 // ? Returns size of database.

@@ -190,6 +190,29 @@ CVarItemStaticList{{
 { CFL_BASIC, "sql_retrycount", "1000",
   CB(SqlRetryCountModified, unsigned), CVarFlagsConst{ TINTEGER | PNOUI } },
 /* ------------------------------------------------------------------------- */
+// ! SQL_LASCOUNT
+// ? Specifies the number of buffers to preallocate as lookaside memory when
+// ? opening the main SQLite database. Leave at zero to not have this function
+// ? called. The count must be a multiple of 8, greater or equal than 8 and
+// ? 65536 or under. Make sure to set 'sql_lassize' too. Read the SQLite
+// ? documentation for 'SQLITE_DBCONFIG_LOOKASIDE' for more information at
+// ? https://sqlite.org/c3ref/c_dbconfig_defensive.html.
+/* ------------------------------------------------------------------------- */
+{ CFL_BASIC, "sql_lascount", "0",
+  CB(SqlLookasideCountModified, int), CVarFlagsConst{ TUINTEGER | PNOUI } },
+/* ------------------------------------------------------------------------- */
+// ! SQL_LASSIZE
+// ? Specifies the size of each buffers to preallocate as lookaside memory when
+// ? opening the main SQLite database. Leave at zero to not have this function
+// ? called. The value must be under 2GB (2147418112 bytes) and
+// ? 'sql_preabcount' must be set or an error occurs. An error also occurs if
+// ? this value is zero but 'sql_lascount' is set. Read the SQLite
+// ? documentation for 'SQLITE_DBCONFIG_LOOKASIDE' for more information at
+// ? https://sqlite.org/c3ref/c_dbconfig_defensive.html.
+/* ------------------------------------------------------------------------- */
+{ CFL_BASIC, "sql_lassize", "0",
+  CB(SqlLookasideSizeModified, int), CVarFlagsConst{ TUINTEGER | PNOUI } },
+/* ------------------------------------------------------------------------- */
 // ! SQL_DB
 // ? Specifies the Sql database filename to use. This filename is subject
 // ? to sandboxing and cannot leave the startup directory. The extension ".udb"

@@ -28,6 +28,25 @@ using namespace IUtil::P;              using namespace LSql;
 /* -- Replacement for SQLITE_TRANSIENT which cases warnings ---------------- */
 static sqlite3_destructor_type fcbSqliteTransient =
   reinterpret_cast<sqlite3_destructor_type>(-1);
+/* -- Single argument execution concept (SqlDoExecuteParam()) -------------- */
+template<typename AnyType,                                     // Any type
+         typename DecayedType = StdRemoveConstVolRef<AnyType>> // Omit &const
+concept SqlIsValidSingleArgExec =
+  StdIsIntegral<DecayedType> ||        // Is an integer?...
+  StdIsFloat<DecayedType> ||           // ...or is a float?
+  StdIsString<DecayedType> ||          // ...or is an std::string(_view)?
+  StdIsSame<DecayedType, MemConst> ||  // ...or is a 'MemConst' class?
+  StdIsSame<DecayedType, Memory>;      // ...or is a 'Memory' class?
+/* -- Double argument execution concept (SqlDoExecuteParam()) -------------- */
+template<typename AnyType1,                                      // Any type 1
+         typename AnyType2,                                      // Any type 2
+         typename DecayedType1 = StdRemoveConstVolRef<AnyType1>, // Omit &const
+         typename DecayedType2 = StdRemoveConstVolRef<AnyType2>> // Omit &const
+concept SqlIsValidDoubleArgExec =
+  (StdIsConstCharPtr<DecayedType1> &&  // Type 1 is const char*?
+   StdIsIntegral<DecayedType2>) ||     // ...and type 2 is integral?
+  (StdIsIntegral<DecayedType1> &&      // ...or type 1 is integral?
+   StdIsConstCharPtr<DecayedType2>);   // ...and type 2 is const char*?
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Public typedefs ------------------------------------------------------ */
@@ -60,14 +79,12 @@ enum ADResult : unsigned               // Results for CanDeleteDatabase()
 };/* ----------------------------------------------------------------------- */
 CTOR_BEGIN(Sqls, Sql, CLHelperUnsafe,  // Sql collector class
   /* -- Const strings ------------------------------------------------------ */
-  using ADRList = LookupArray<ADR_MAX>;         // AD result strings list
+  using ADRList   = LookupArray<ADR_MAX>;       // AD result strings list
   using ErrorList = LookupArray<SQLITE_NOTICE>; // SQLite errors strings list
-  using TypeList = LookupArray<SQLITE_NULL+1>;  // SQLITE_* type list
   /* ----------------------------------------------------------------------- */
   SqlFlags         sFlags;             // Sql flags
   const ErrorList  elStrings;          // SQLite error strings list
   const ADRList    adrlStrings;        // Can db be deleted strings list
-  const TypeList   tlTypes;            // SQLITE_* type list
   const StdString  strMemoryDBName;    // Memory only database (no disk)
   const StdString  strCVKeyColumn;     // Name of cvar 'key' column
   const StdString  strCVFlagsColumn;   // Name of cvar 'flags' column
@@ -87,10 +104,13 @@ CTOR_BEGIN(Sqls, Sql, CLHelperUnsafe,  // Sql collector class
   const StdStringView ssvSIndexColumn; // Name of schema 'index' column
   const StdStringView ssvSValueColumn; // Name of schema 'value' column
   const StdStringView ssvSVersionKey;  // Name of schema version record name
+  int              iLookasideCount;    // Number of buffers to preallocate
+  int              iLookasideSize;     // Length of each buffer
+  size_t           stLookaside;        // Preallocation size for lookaside
   unsigned         uQueryRetries;      // Times to retry query before failing
   ClkDuration      cdRetry;            // Sleep for this time when retrying
 );/* ----------------------------------------------------------------------- */
-static Sql        *cSql = nullptr;     // Pointer to main SQL db (Core::Sql)
+static Sql *cSql = nullptr;            // Pointer to main SQL db (Core::Sql)
 /* ------------------------------------------------------------------------- */
 struct SqlData :                       // Query response data item class
   /* -- Base classes ------------------------------------------------------- */
@@ -157,14 +177,14 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     // Insert a new pair moving key and value across.
     srmMap.emplace(make_pair(cpKey, StdMove(sdRef)));
   }
-  /* -- Build a new node from an integral value ---------------------------- */
-  template<typename PtrType>
-    requires (!StdIsPointer<PtrType>)
-  void SqlDoPair(SqlRecordsMap &srmMap, const int iType,
-    const char*const cpKey, const PtrType ptVal)
-  { SqlDoPair(srmMap, iType, cpKey, &ptVal, sizeof(ptVal)); }
+  /* -- Build a new node from an integral or float value ------------------- */
+  template<typename IntType>
+    requires StdIsIntegral<IntType> || StdIsFloat<IntType>
+  void SqlDoPairInt(SqlRecordsMap &srmMap, const int iType,
+    const char*const cpKey, const IntType itVal)
+  { SqlDoPair(srmMap, iType, cpKey, &itVal, sizeof(itVal)); }
   /* -- Set error code ----------------------------------------------------- */
-  void SqlSetError(const int iCode) { iError = iCode; }
+  void SqlSetError(const int iCode = SQLITE_OK) { iError = iCode; }
   /* -- Compile the sql command and store output rows ---------------------- */
   void SqlDoStep(sqlite3_stmt*const stmtData)
   { // Retry count
@@ -197,13 +217,13 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
         { // 64-bit integer? Size the memory block and assign integer to it
           case SQLITE_INTEGER:
           { // Insert the int64 data into the vector
-            SqlDoPair(srmMap, iType, sqlite3_column_name(stmtData, iCol),
+            SqlDoPairInt(srmMap, iType, sqlite3_column_name(stmtData, iCol),
               sqlite3_column_int64(stmtData, iCol));
             break;
           } // 64-bit IEEE float?
           case SQLITE_FLOAT:
           { // Insert the double into the vector
-            SqlDoPair(srmMap, iType, sqlite3_column_name(stmtData, iCol),
+            SqlDoPairInt(srmMap, iType, sqlite3_column_name(stmtData, iCol),
               sqlite3_column_double(stmtData, iCol));
             break;
           } // Raw data?
@@ -239,37 +259,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       } // Move key/values into records list if there were keys inserted
       if(!srmMap.empty()) srKeys.emplace_back(StdMove(srmMap));
     } // Set error code to OK because it's set to SQLITE_DONE
-    SqlSetError(SQLITE_OK);
-  }
-  /* -- Can database be deleted, no point keeping if it's empty! ----------- */
-  ADResult SqlCanDatabaseBeDeleted()
-  { // No if this is a temporary database as theres nothing to delete.
-    if(FlagIsSet(SF_ISTEMPDB)) return ADR_ERR_TEMP_DB;
-    // No if we are not allowed to delete the database
-    if(FlagIsClear(SF_DELETEEMPTYDB)) return ADR_ERR_DENY_OPTION;
-    // Compare how many tables there are in the database...
-    switch(SqlGetRecordCount("sqlite_master",
-      " AS tables WHERE `type`='table'"))
-    { // Error occured? Don't delete the database!
-      case StdMaxSizeT: return ADR_ERR_LU_TABLE;
-      // No tables? Delete the database!
-      case 0: return ADR_OK_NO_TABLES;
-      // Only one or two tables (key and/or cvars table)?
-      case 1: case 2:
-        // Get number of records in the cvars table
-        switch(SqlGetRecordCount(ctParent.ssvCVTable))
-        { // Error occured? Don't delete the database!
-          case StdMaxSizeT: return ADR_ERR_LU_RECORD;
-          // Zero records? Delete the database! There is always the
-          // mandatory private key inside the cvars database so there is no
-          // point keeping that if there is nothing else in the cvars database.
-          case 0: return ADR_OK_NO_RECORDS;
-          // More than one record? Do not delete the database
-          default: return ADR_ERR_RECORDS_EXIST;
-        } // Call should not continue after this switch statement
-      // More than one table? Do not delete
-      default: return ADR_ERR_TABLES_EXIST;
-    } // Call should not continue after this switch statement
+    SqlSetError();
   }
   /* -- Sends arguments to sql if at maximum ------------------------------- */
   bool SqlDoExecuteParamCheckCommit(sqlite3_stmt*const stmtData, int &iCol,
@@ -289,6 +279,14 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     // Success
     return true;
   }
+  /* -- Sends arguments to sql if at maximum and process next -------------- */
+  template<typename ...VarArgs>
+    void SqlDoExecuteParamCheckCommitNext(sqlite3_stmt*const stmtData,
+      int &iCol, const int iMax, VarArgs &&...vaArgs)
+  { // Check the commit and process the next argument if we can carry on
+    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
+      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
+  }
   /* -- No more calls so just compile what we have left -------------------- */
   void SqlDoExecuteParam(const int iCol, const int iMax,
     sqlite3_stmt*const stmtData)
@@ -298,178 +296,131 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     XC("Internal error: Not enough Sql parameters sent!",
       "Statement", sqlite3_sql(stmtData), "Expected", iMax, "Actual", iCol);
   }
-  /* -- Constructor that stores an integer --------------------------------- */
-  template<typename IntType, typename ...VarArgs>
-    requires StdIsIntegral<IntType> && (!StdIsSame<IntType, bool>)
+  /* -- Process a single argument  integer --------------------------------- */
+  template<typename AnyType, typename ...VarArgs>
+    requires SqlIsValidSingleArgExec<AnyType>
   void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const IntType itVal, VarArgs &&...vaArgs)
-  { // Log 64-bit int types
-    if constexpr(StdIsSame<IntType, sqlite_int64>)
-      cLog->LogDebugExSafe("- Arg #$<Int64/Int> = $ <$0x$>.",
-        iCol, itVal, StdIOSHex, itVal);
-    // Log int types
-    else if constexpr(StdIsSame<IntType, int>)
-      cLog->LogDebugExSafe("- Arg #$<Int/Int> = $ <$0x$>.",
-        iCol, itVal, StdIOSHex, itVal);
-    // Log unsigned int types
-    else if constexpr(StdIsSame<IntType, unsigned>)
-      cLog->LogDebugExSafe("- Arg #$<UInt/Int> = $ <$0x$>.",
-        iCol, itVal, StdIOSHex, itVal);
-    // Log long types
-    else if constexpr(StdIsSame<IntType, long>)
-      cLog->LogDebugExSafe("- Arg #$<Long/Int> = $ <$0x$>.",
-        iCol, itVal, StdIOSHex, itVal);
-    // Log short types
-    else if constexpr(StdIsSame<IntType, short>)
-      cLog->LogDebugExSafe("- Arg #$<Short/Int> = $ <$0x$>.",
-        iCol, itVal, StdIOSHex, itVal);
-    // Unhandled types
-    else cLog->LogDebugExSafe("- Arg #$<Int$/Int> = $ <$0x$>.",
-      iCol, sizeof(itVal), itVal, StdIOSHex, itVal);
-    // Process as integer then pass next arguments
-    SqlSetError(sqlite3_bind_int64(stmtData, iCol,
-      static_cast<sqlite_int64>(itVal)));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Initialise as double of type SQLITE_FLOAT -------------------------- */
-  template<typename FloatType, typename ...VarArgs>
-    requires StdIsFloat<FloatType>
-  void SqlDoExecuteParam(int &iCol, const int iMax,
-    sqlite3_stmt*const stmtData, const FloatType ftVal, VarArgs &&...vaArgs)
-  { // Log the double parameter?
-    if constexpr(StdIsSame<FloatType, double>)
-      cLog->LogDebugExSafe("- Arg #$<Double/Num> = $$.",
-        iCol, StdIOSFixed, ftVal);
-    // Log the float parameter?
-    else if constexpr(StdIsSame<FloatType, float>)
-      cLog->LogDebugExSafe("- Arg #$<Float/Num> = $$.",
-        iCol, StdIOSFixed, ftVal);
-    // Unhandled types (impossible?)
-    else cLog->LogDebugExSafe("- Arg #$<Float$/Num> = $$.",
-      iCol, sizeof(ftVal)*8, StdIOSFixed, ftVal);
-    // Log the unknown precision?
-    // Process as integer then pass next arguments
-    SqlSetError(sqlite3_bind_double(stmtData, iCol,
-      static_cast<double>(ftVal)));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
+      sqlite3_stmt*const stmtData, AnyType &&atVal, VarArgs &&...vaArgs)
+  { // Get decayed type without reference or const
+    using DecayedType = StdRemoveConstVolRef<AnyType>;
+    // Is a memory block?
+    if constexpr(StdIsSame<DecayedType, MemConst> ||
+                 StdIsSame<DecayedType, Memory>)
+    { // Log the parameter
+      cLog->LogNLCDebugExSafe("- Arg #$<Mem/Blob> = $ bytes.",
+        iCol, atVal.template MemSize<int>());
+      // Process as blob then pass next arguments
+      SqlSetError(sqlite3_bind_blob(stmtData, iCol,
+        atVal.template MemPtr<char>(), atVal.template MemSize<int>(),
+        fcbSqliteTransient));
+    } // Is a STL string or string view?
+    else if constexpr(StdIsString<DecayedType>)
+    { // Is a STL string?
+      if constexpr(StdIsStdString<DecayedType>)
+        cLog->LogDebugExSafe("- Arg #$<Str/Text> = \"$\" ($ bytes).",
+          iCol, atVal, atVal.size());
+      // Is a STL string view?
+      else if constexpr(StdIsStdStringView<DecayedType>)
+        cLog->LogDebugExSafe("- Arg #$<StrV/Text> = \"$\" ($ bytes).",
+          iCol, atVal, atVal.size());
+      // Unhandled types
+      else static_assert(false, "Unknown STL string type!");
+      // Process as text then pass next arguments
+      SqlSetError(sqlite3_bind_text(stmtData, iCol, atVal.data(),
+        UtilIntOrMax<int>(atVal.size()), fcbSqliteTransient));
+    } // Is an integer?
+    else if constexpr(StdIsIntegral<DecayedType>)
+    { // Log 64-bit int types
+      if constexpr(StdIsSame<DecayedType, int64_t>)
+        cLog->LogDebugExSafe("- Arg #$<Int64/Int> = $ <$0x$>.",
+          iCol, atVal, StdIOSHex, atVal);
+      // Log int types
+      else if constexpr(StdIsSame<DecayedType, int>)
+        cLog->LogDebugExSafe("- Arg #$<Int/Int> = $ <$0x$>.",
+          iCol, atVal, StdIOSHex, atVal);
+      // Log unsigned int types
+      else if constexpr(StdIsSame<DecayedType, unsigned>)
+        cLog->LogDebugExSafe("- Arg #$<UInt/Int> = $ <$0x$>.",
+          iCol, atVal, StdIOSHex, atVal);
+      // Log long types
+      else if constexpr(StdIsSame<DecayedType, long>)
+        cLog->LogDebugExSafe("- Arg #$<Long/Int> = $ <$0x$>.",
+          iCol, atVal, StdIOSHex, atVal);
+      // Log short types
+      else if constexpr(StdIsSame<DecayedType, short>)
+        cLog->LogDebugExSafe("- Arg #$<Short/Int> = $ <$0x$>.",
+          iCol, atVal, StdIOSHex, atVal);
+      // Unhandled types
+      else static_assert(false, "Unknown integral type!");
+      // Process as integer then pass next arguments
+      SqlSetError(sqlite3_bind_int64(stmtData, iCol,
+        static_cast<sqlite_int64>(atVal)));
+    } // Is floating point number?
+    else if(StdIsFloat<DecayedType>)
+    { // Log the double parameter?
+      if constexpr(StdIsSame<DecayedType, double>)
+        cLog->LogDebugExSafe("- Arg #$<Double/Num> = $$.",
+          iCol, StdIOSFixed, atVal);
+      // Log the float parameter?
+      else if constexpr(StdIsSame<DecayedType, float>)
+        cLog->LogDebugExSafe("- Arg #$<Float/Num> = $$.",
+          iCol, StdIOSFixed, atVal);
+      // Unhandled types (impossible?)
+      else static_assert(false, "Unknown float type!");
+      // Log the unknown precision?
+      // Process as integer then pass next arguments
+      SqlSetError(sqlite3_bind_double(stmtData, iCol,
+        static_cast<double>(atVal)));
+    } // Unhandled types (impossible?)
+    else static_assert(false, "Unknown float or integral type!");
+    // Check the commit and process the next argument
+    SqlDoExecuteParamCheckCommitNext(stmtData, iCol, iMax,
+      StdForward<VarArgs>(vaArgs)...);
   }
   /* -- Initialise as a c-string with the specified size as text ----------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const size_t stSize, const char*const cpStr,
-      VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<Size+CStr/Text> = \"$\" ($ bytes).",
-      iCol, cpStr, stSize);
-    // Process as text then pass next arguments
-    SqlSetError(sqlite3_bind_text(stmtData, iCol, cpStr,
-      UtilIntOrMax<int>(stSize), fcbSqliteTransient));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Initialise as a stand alone text string ---------------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const char*const cpStr, VarArgs &&...vaArgs)
-  { // Get text length
-    const size_t stLen = strlen(cpStr);
-    // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<CStr/Text> = \"$\" ($ bytes).",
-      iCol, cpStr, stLen);
-    // Process as text then pass next arguments
-    SqlSetError(sqlite3_bind_text(stmtData, iCol, cpStr,
-      UtilIntOrMax<int>(stLen), fcbSqliteTransient));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Initialise as a c++ string ----------------------------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const StdString &strStr,
-      VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<Str/Text> = \"$\" ($ bytes).",
-      iCol, strStr, strStr.size());
-    // Process as text then pass next arguments
-    SqlSetError(sqlite3_bind_text(stmtData, iCol, strStr.data(),
-      UtilIntOrMax<int>(strStr.size()), fcbSqliteTransient));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Initialise as a c++ StdStringView ---------------------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const StdStringView &ssvStr,
-      VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogDebugExSafe("- Arg #$<StrV/Text> = \"$\" ($ bytes).",
-      iCol, ssvStr, ssvStr.size());
-    // Process as text then pass next arguments
-    SqlSetError(sqlite3_bind_text(stmtData, iCol, ssvStr.data(),
-      UtilIntOrMax<int>(ssvStr.size()), fcbSqliteTransient));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Initialise as a c-string with the specified size as a blob --------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const char*const cpPtr, const size_t stSize,
-      VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogNLCDebugExSafe("- Arg #$<Ptr+Size/Blob> = $ bytes.",
-      iCol, stSize);
-    // Process as blob then pass next arguments
-    SqlSetError(sqlite3_bind_blob(stmtData, iCol, cpPtr,
-      UtilIntOrMax<int>(stSize), fcbSqliteTransient));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
-  }
-  /* -- Initialise as a memory block --------------------------------------- */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const MemConst &mcRef, VarArgs &&...vaArgs)
-  { SqlDoExecuteParam(iCol, iMax, stmtData, mcRef.MemPtr<char>(),
-      UtilIntOrMax<int>(mcRef.MemSize()), StdForward<VarArgs>(vaArgs)...); }
-  /* -- Initialise as custom type ------------------------------------------ */
-  template<typename ...VarArgs>
-    void SqlDoExecuteParam(int &iCol, const int iMax,
-      sqlite3_stmt*const stmtData, const char*const cpPtr, const size_t stSize,
-      const int iType, VarArgs &&...vaArgs)
-  { // Log the parameter
-    cLog->LogNLCDebugExSafe("- Arg #$<Multi/$> = $ bytes.",
-      iCol, ctParent.tlTypes.LukArrayGet(iType), stSize);
-    // Process as forced custom type then pass next arguments
-    SqlSetError((iType == SQLITE_TEXT ?
-      sqlite3_bind_text(stmtData, iCol, cpPtr,
-        UtilIntOrMax<int>(stSize), fcbSqliteTransient)
-           : (iType == SQLITE_BLOB ?
-      sqlite3_bind_blob(stmtData, iCol, cpPtr,
-        UtilIntOrMax<int>(stSize), fcbSqliteTransient)
-           : (iType == SQLITE_INTEGER ?
-      sqlite3_bind_int64(stmtData, iCol,
-        StrToNum<sqlite_int64>(StdStringView{ cpPtr, stSize }))
-           : (iType == SQLITE_FLOAT ?
-      sqlite3_bind_double(stmtData, iCol,
-        StrToNum<double>(StdStringView{ cpPtr, stSize }))
-           : (iType == SQLITE_NULL ?
-      sqlite3_bind_null(stmtData, iCol)
-           : SQLITE_ERROR))))));
-    if(SqlDoExecuteParamCheckCommit(stmtData, iCol, iMax))
-      SqlDoExecuteParam(iCol, iMax, stmtData, StdForward<VarArgs>(vaArgs)...);
+  template<typename AnyType1, typename AnyType2, typename ...VarArgs>
+    requires SqlIsValidDoubleArgExec<AnyType1, AnyType2>
+  void SqlDoExecuteParam(int &iCol, const int iMax,
+    sqlite3_stmt*const stmtData, AnyType1 &&atOne, AnyType2 &&atTwo,
+    VarArgs &&...vaArgs)
+  { // Get decayed type without reference or const
+    using DecayedType1 = StdRemoveConstVolRef<AnyType1>;
+    using DecayedType2 = StdRemoveConstVolRef<AnyType2>;
+    // Is text? (const size_t, const char*)
+    if constexpr(StdIsIntegral<DecayedType1> &&
+                (StdIsConstCharPtr<DecayedType2>))
+    { // Log the parameter
+      cLog->LogDebugExSafe("- Arg #$<Size+CStr/Text> = \"$\" ($ bytes).",
+        iCol, atTwo, atOne);
+      // Process as text then pass next arguments
+      SqlSetError(sqlite3_bind_text(stmtData, iCol, atTwo,
+        UtilIntOrMax<int>(atOne), fcbSqliteTransient));
+    } // Is blob? (const char*, const size_t)
+    else if constexpr(StdIsConstCharPtr<DecayedType1> &&
+                      StdIsIntegral<DecayedType2>)
+    { // Log the parameter
+      cLog->LogNLCDebugExSafe("- Arg #$<Ptr+Size/Blob> = $ bytes.",
+        iCol, atTwo);
+      // Process as blob then pass next arguments
+      SqlSetError(sqlite3_bind_blob(stmtData, iCol, atOne,
+        UtilIntOrMax<int>(atTwo), fcbSqliteTransient));
+    } // Unhandled types
+    else static_assert(false, "Unknown double type!");
+    // Check the commit and process the next argument
+    SqlDoExecuteParamCheckCommitNext(stmtData, iCol, iMax,
+      StdForward<VarArgs>(vaArgs)...);
   }
   /* -- Send command to sql in raw format ---------------------------------- */
   template<typename ...VarArgs>
-    void SqlDoExecute(const StdString &strQuery, VarArgs &&...vaArgs)
+    void SqlDoExecute(const StdStringView &strvQuery, VarArgs &&...vaArgs)
   { // Reset previous results
     SqlReset();
     // Set query start time
     const Interval ivStart;
     // Statement preparation
     sqlite3_stmt *stmtData = nullptr;
-    SqlSetError(sqlite3_prepare_v2(sqlDB, strQuery.data(),
-      UtilIntOrMax<int>(strQuery.size()), &stmtData, nullptr));
+    SqlSetError(sqlite3_prepare_v2(sqlDB, strvQuery.data(),
+      UtilIntOrMax<int>(strvQuery.size()), &stmtData, nullptr));
     // If succeeded then start parsing the input and ouput
     if(SqlIsNoError())
     { // Free the statement context incase of exception
@@ -544,6 +495,35 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       cLog->LogExSafe(uRetries > 0 ? LH_WARNING : LH_INFO,
         "Sql database '$' closed with $ retries.",
         NameGet(), uRetries);
+    }; // Function to check if the database can be deleted
+    auto SqlCanDatabaseBeDeleted = [this]()->ADResult
+    { // No if this is a temporary database as theres nothing to delete.
+      if(FlagIsSet(SF_ISTEMPDB)) return ADR_ERR_TEMP_DB;
+      // No if we are not allowed to delete the database
+      if(FlagIsClear(SF_DELETEEMPTYDB)) return ADR_ERR_DENY_OPTION;
+      // Compare how many tables there are in the database...
+      switch(SqlGetRecordCount("sqlite_master",
+        " AS tables WHERE `type`='table'"))
+      { // Error occured? Don't delete the database!
+        case StdMaxSizeT: return ADR_ERR_LU_TABLE;
+        // No tables? Delete the database!
+        case 0: return ADR_OK_NO_TABLES;
+        // Only one or two tables (key and/or cvars table)?
+        case 1: case 2:
+          // Get number of records in the cvars table
+          switch(SqlGetRecordCount(ctParent.ssvCVTable))
+          { // Error occured? Don't delete the database!
+            case StdMaxSizeT: return ADR_ERR_LU_RECORD;
+            // Zero records? Delete the database! There is always the
+            // mandatory private key inside the cvars database so there is no
+            // point keeping that if there is nothing else in the cvars database.
+            case 0: return ADR_OK_NO_RECORDS;
+            // More than one record? Do not delete the database
+            default: return ADR_ERR_RECORDS_EXIST;
+          } // Call should not continue after this switch statement
+        // More than one table? Do not delete
+        default: return ADR_ERR_TABLES_EXIST;
+      } // Call should not continue after this switch statement
     }; // Check if database should be deleted, if it should'nt?
     switch(const ADResult adrResult = SqlCanDatabaseBeDeleted())
     { // Deletion is ok?
@@ -706,13 +686,10 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     SqlReset();
     // Set query start time
     const Interval ivStart;
-    // Statement preparation
+    // Prepare the callers statement and if succeeded?
     sqlite3_stmt *stmtData = nullptr;
     SqlSetError(sqlite3_prepare_v2(sqlDB, ssvQuery.data(),
       UtilIntOrMax<int>(ssvQuery.size()), &stmtData, nullptr));
-    // Starting LUA parameter and current enumerated parameter
-    int iParam = 3;
-    // If succeeded then start parsing the input and ouput
     if(SqlIsNoError())
     { // Free the statement context incase of exception
       using SqliteStatementPtr = StdUniquePtr<sqlite3_stmt,
@@ -720,7 +697,9 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       const SqliteStatementPtr sspPtr{ stmtData, sqlite3_finalize };
       // Get maximum parameters allowed before we have to send them
       if(const int iMax = sqlite3_bind_parameter_count(stmtData))
-      { // No parameters specified? Just execute the statement
+      { // Starting LUA parameter and current enumerated parameter
+        int iParam = 3;
+        // No parameters specified? Just execute the statement
         if(LuaBaseIsNone(lS, iParam)) SqlSetError(SQLITE_FORMAT);
         // Parameter is valid?
         else
@@ -804,7 +783,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     return SqlReportResult();
   }
   /* -- Convert records to lua table --------------------------------------- */
-  void RecordsToLuaTable(lua_State*const lS)
+  void SqlRecordsToLuaTable(lua_State*const lS)
   { // Create the table, we're creating a indexed/value array
     LuaUtilPushArray(lS, srKeys.size());
     const int iAIndex = LuaBaseGetTop(lS);
@@ -850,9 +829,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
           // Since we don't store anything invalid in srKeys, this will NEVER
           // get here, but we'll hard fail just incase. GCC needs the typecast.
           default: XC("Invalid record type in results!",
-            "Record", static_cast<uint64_t>(liId),
-            "Column", srmpRef.first,
-            "Type",   sdRef.iType);
+            "Record", liId, "Column", srmpRef.first, "Type", sdRef.iType);
             break;
         } // Push key name
         LuaBaseSetField(lS, iOIndex, srmpRef.first.data());
@@ -862,31 +839,26 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       ++liId;
     }
   }
-  /* -- Reset last sql result ---------------------------------------------- */
-  void SqlReset()
-  { // Clear error
-    SqlSetError(SQLITE_OK);
-    // Clear last result data
-    srKeys.clear();
-    // Reset query time
-    cdQuery = cd0;
-  }
+  /* -- Reset last sql error, result and query time ------------------------ */
+  void SqlReset() { SqlSetError(); srKeys.clear(); cdQuery = cd0; }
   /* -- Dispatch stored transaction with logging --------------------------- */
   template<typename ...VarArgs>
-    int SqlExecute(const StdString &strQuery, VarArgs &&...vaArgs)
+    int SqlExecute(const StdStringView &strvQuery, VarArgs &&...vaArgs)
   { // Ignore if nothing to dispatch
-    if(strQuery.empty()) return SQLITE_ERROR;
+    if(strvQuery.empty()) return SQLITE_ERROR;
     // Log query, do execution and return result
-    cLog->LogDebugExSafe("Sql executing '$'<$>...", strQuery, strQuery.size());
-    SqlDoExecute(strQuery, StdForward<VarArgs>(vaArgs)...);
+    cLog->LogDebugExSafe("Sql executing '$'<$>...",
+      strvQuery, strvQuery.size());
+    SqlDoExecute(strvQuery, StdForward<VarArgs>(vaArgs)...);
     // Report and return result
     return SqlReportResult();
   }
   /* -- Dispatch stored transaction with logging but return success bool -- */
   template<typename ...VarArgs>
-    bool SqlExecuteAndSuccess(const StdString &strQuery, VarArgs &&...vaArgs)
-      { return SqlExecute(strQuery,
-          StdForward<VarArgs>(vaArgs)...) == SQLITE_OK; }
+    bool SqlExecuteAndSuccess(const StdStringView &strvQuery,
+      VarArgs &&...vaArgs)
+  { return SqlExecute(strvQuery,
+      StdForward<VarArgs>(vaArgs)...) == SQLITE_OK; }
   /* -- Check integrity ---------------------------------------------------- */
   bool SqlCheckIntegrity()
   { // Do check (We need a result so dont use SqlPragma())
@@ -1068,28 +1040,21 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     cLog->LogDebugSafe("Sql created CVars table.");
     return CTR_OK;
   }
-  /* ----------------------------------------------------------------------- */
-  CreateTableResult SqlLuaCacheDropTable()
-  { // If table exists return that it already exists
-    if(SqlGetRecordCount(ctParent.ssvLCTable) == StdMaxSizeT)
-      return CTR_OK_ALREADY;
-    // Drop the SQL table and if failed?
-    cLog->LogDebugSafe("Sql destroying the cache table...");
-    if(SqlDropTable(ctParent.ssvLCTable))
-    { // Write error in console and return failure
-      cLog->LogWarningExSafe(
-        "Sql failed to destroy cache table because $ ($)!",
-        SqlGetErrorStr(), SqlGetError());
-      return CTR_FAIL;
-    } // Write success in console and return success
-    cLog->LogDebugSafe("Sql destroyed cache table.");
-    return CTR_OK;
-  }
-  /* ----------------------------------------------------------------------- */
-  CreateTableResult SqlLuaCacheCreateTable()
-  { // If table already exists then return success already
-    if(SqlIsTableExist(ctParent.ssvLCTable)) return CTR_OK_ALREADY;
-    // Create the SQL table for our settings if it does not exist
+  /* -- Drop and recreate LUA code cache table ----------------------------- */
+  CreateTableResult SqlLuaCacheRebuildTable()
+  { // If LUA code cache table exists?
+    if(SqlIsTableExist(ctParent.ssvLCTable))
+    { // Drop the SQL table and if failed?
+      cLog->LogDebugSafe("Sql destroying the cache table...");
+      if(SqlDropTable(ctParent.ssvLCTable))
+      { // Write error in console and return failure
+        cLog->LogWarningExSafe(
+          "Sql failed to destroy cache table because $ ($)!",
+          SqlGetErrorStr(), SqlGetError());
+        return CTR_FAIL;
+      } // Write success in console and return success
+      cLog->LogDebugSafe("Sql destroyed cache table.");
+    } // Create the SQL table for our settings if it does not exist
     cLog->LogDebugSafe("Sql creating the cache table...");
     if(SqlExecute(StrFormat(
          "CREATE table `$`("              // Table name
@@ -1109,39 +1074,21 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     cLog->LogDebugSafe("Sql created the cache table.");
     return CTR_OK;
   }
-  /* ----------------------------------------------------------------------- */
-  CreateTableResult SqlLuaCacheRebuildTable()
-    { SqlLuaCacheDropTable(); return SqlLuaCacheCreateTable(); }
-  /* ----------------------------------------------------------------------- */
-  bool SqlCVarCommitData(const StdString &strVar,
-    const SqlCVarDataFlagsConst &scvdfcFlags, const int iType,
-    const char*const cpData, const size_t stLength)
-  { // Try to write the specified cvar and if failed?
-    if(SqlExecute(StrFormat(
-         "INSERT or REPLACE into `$`(`$`,`$`,`$`) VALUES(?,?,?)",
-         ctParent.ssvCVTable, ctParent.strCVKeyColumn,
-         ctParent.strCVFlagsColumn, ctParent.strCVValueColumn),
-         strVar, scvdfcFlags.FlagGet<int>(), cpData, stLength, iType))
-    { // Log the warning and return failure
-      cLog->LogWarningExSafe(
-        "Sql failed to commit CVar '$' (T:$;ST:$;B:$) because $ ($)!",
-        strVar, scvdfcFlags.FlagGet(), iType, stLength, SqlGetErrorStr(),
-        SqlGetError());
-      return false;
-    } // Report and return success
-    cLog->LogDebugExSafe("Sql commited CVar '$' (T:$;ST:$;B:$).",
-      strVar, scvdfcFlags.FlagGet(), iType, stLength);
-    return true;
-  }
-  /* ----------------------------------------------------------------------- */
+  /* -- Commit a string value to CVars table (cvar.hpp) -------------------- */
   bool SqlCVarCommitString(const StdString &strVar, const StdString &strVal)
-    { return SqlCVarCommitData(strVar, SD_NONE,
-        SQLITE_TEXT, strVal.data(), strVal.size()); }
-  /* ----------------------------------------------------------------------- */
+    { return SqlExecute(StrFormat(
+        "INSERT or REPLACE into `$`(`$`,`$`,`$`) VALUES(?,?,?)",
+        ctParent.ssvCVTable, ctParent.strCVKeyColumn,
+        ctParent.strCVFlagsColumn, ctParent.strCVValueColumn),
+        strVar, SD_NONE.FlagGet<int>(), strVal) == SQLITE_OK; }
+  /* -- Commit a raw data blob to CVars table (cvar.hpp) ------------------- */
   bool SqlCVarCommitBlob(const StdString &strVar, const MemConst &mcSrc)
-    { return SqlCVarCommitData(strVar, SD_ENCRYPTED,
-        SQLITE_BLOB, mcSrc.MemPtr<char>(), mcSrc.MemSize()); }
-  /* ----------------------------------------------------------------------- */
+    { return SqlExecute(StrFormat(
+        "INSERT or REPLACE into `$`(`$`,`$`,`$`) VALUES(?,?,?)",
+        ctParent.ssvCVTable, ctParent.strCVKeyColumn,
+        ctParent.strCVFlagsColumn, ctParent.strCVValueColumn),
+        strVar, SD_ENCRYPTED.FlagGet<int>(), mcSrc) == SQLITE_OK; }
+  /* -- Purge a cvar from cvars table (cvars.hpp) -------------------------- */
   PurgeResult SqlCVarPurgeData(const char*const cpKey, const size_t stKey)
   { // Try to purge the cvar from the database and if it failed?
     if(!SqlExecuteAndSuccess("DELETE from `C` WHERE `K`=?", stKey, cpKey))
@@ -1168,99 +1115,6 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     SqlReset();
     // Temporary database boolean
     FlagClear(SF_ISTEMPDB);
-  }
-  /* -- Load schema version ------------------------------------------------ */
-  void SqlLoadSchemaVersion()
-  { // If table exists create a new table
-    if(!SqlIsTableExist(ctParent.ssvSKeyTable)) goto NewKeyNoDrop;
-    // Check record count
-    switch(SqlGetRecordCount(ctParent.ssvSKeyTable))
-    { // Error reading table?
-      case StdMaxSizeT:
-      { // Log failure and create a new private key
-        cLog->LogWarningExSafe(
-          "Sql failed to read schema table because $ ($<$>)!",
-          SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
-        goto NewKey;
-      } // Any other value is not allowed
-      default:
-      { // Read schema version key and if failed?
-        if(SqlExecute(StrFormat("SELECT `$` from `$` WHERE `$`=?",
-             ctParent.ssvSValueColumn, ctParent.ssvSKeyTable,
-             ctParent.ssvSIndexColumn), ctParent.ssvSVersionKey))
-        { // Log failure and create a new private key
-          cLog->LogWarningExSafe(
-            "Sql failed to read schema version because $ ($<$>)!",
-            SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
-          goto NewKey;
-        } // If not enough results?
-        if(srKeys.empty())
-        { // Log failure and create a new private key
-          cLog->LogWarningSafe("Sql did find any schema version record!");
-          goto NewKey;
-        } // Get reference to version and check its valid
-        const SqlData &sdRef = srKeys.front().cbegin()->second;
-        if(sdRef.iType != SQLITE_INTEGER)
-        { // Log failure and create new private key table
-          cLog->LogWarningExSafe(
-            "Sql schema version record type of $ not SQLITE_INTEGER!",
-            sdRef.iType);
-          goto NewKey;
-        } // Read record data. It must be 8 bytes. If it isnt?
-        if(sdRef.MemSize() != sizeof(sqlite3_int64))
-        { // Log failure and create new private key table
-          cLog->LogWarningExSafe(
-            "Sql schema version record size of $ not correct size of $!",
-            sdRef.MemSize(), sizeof(sqlite3_int64));
-          break;
-        } // Convert to integer and compare
-        switch(const sqlite3_int64 llLVersion =
-          sdRef.MemReadInt<sqlite3_int64>())
-        { // Is our correct version?
-          case llVersion:
-            // Notify log of correct version
-            cLog->LogDebugExSafe("Sql schema version $ verified!", llLVersion);
-            break;
-          // Is different version?
-          default:
-            // Notify log of version difference and create new version key
-            cLog->LogWarningExSafe("Sql schema version of $ different from "
-              "engine version of $!", llLVersion, llVersion);
-            // Set updated to the new version
-            goto NewKeyNoDropInsert;
-        } // Done
-        return;
-      }
-    } // Could not read new private key so setup new private key
-    NewKey:
-    // Try to drop the original private key table
-    if(SqlDropTable(ctParent.ssvSKeyTable))
-      cLog->LogWarningExSafe(
-        "Sql failed to drop schema table because $ ($<$>)!",
-        SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
-    // Skipped dropping non-existant table
-    NewKeyNoDrop:
-    // Now try to create the table that holds the private key and if failed?
-    if(!SqlExecuteAndSuccess(StrFormat(
-          "CREATE table `$`(`$` TEXT UNIQUE NOT NULL,"
-          "`$` INTEGER NOT NULL)",
-          ctParent.ssvSKeyTable, ctParent.ssvSIndexColumn,
-          ctParent.ssvSValueColumn)))
-      cLog->LogWarningExSafe(
-        "Sql failed to create schema table because $ ($<$>)!",
-        SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
-    // Skipped drop and recreation of existing table
-    NewKeyNoDropInsert:
-    // Now try to create the table that holds the private key and if failed?
-    if(!SqlExecuteAndSuccess(StrFormat(
-          "INSERT or REPLACE into `$`(`$`,`$`) VALUES(?,?)",
-          ctParent.ssvSKeyTable, ctParent.ssvSIndexColumn,
-          ctParent.ssvSValueColumn), ctParent.ssvSVersionKey, llVersion))
-      cLog->LogWarningExSafe(
-        "Sql failed to insert schema version record because $ ($<$>)!",
-        SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
-    // Notify log of version update
-    else cLog->LogInfoExSafe("Sql schema version updated to $.", llVersion);
   }
   /* -- Create new private key --------------------------------------------- */
   bool SqlCreatePrivateKeyNoDrop()
@@ -1308,75 +1162,6 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
         SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
     // Now create the private key table
     return SqlCreatePrivateKeyNoDrop();
-  }
-  /* -- Load private key --------------------------------------------------- */
-  void SqlLoadPrivateKey()
-  { // If table exists create a new table
-    if(!SqlIsTableExist(ctParent.ssvPKeyTable)) SqlCreatePrivateKeyNoDrop();
-    // Check record count
-    switch(const size_t stCount = SqlGetRecordCount(ctParent.ssvPKeyTable))
-    { // Error reading table?
-      case StdMaxSizeT:
-      { // Log failure and create a new private key
-        cLog->LogWarningExSafe(
-          "Sql failed to read key table because $ ($<$>)!",
-          SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
-        SqlCreatePrivateKey();
-        return;
-      } // Any other value is not allowed
-      default:
-      { // Log failure and create a new private key
-        cLog->LogWarningExSafe("Sql key table corrupt ($ != $)!",
-          stCount, cCrypt->pkKey.qkData.size());
-        SqlCreatePrivateKey();
-        return;
-      } // Read enough entries?
-      case Crypt::stPkTotalCount:
-      { // Read keys and if failed?
-        if(SqlExecute(StrFormat("SELECT `$` from `$` ORDER BY `$` ASC",
-          ctParent.ssvPValueColumn, ctParent.ssvPKeyTable,
-          ctParent.ssvPIndexColumn)))
-        { // Log failure and create a new private key
-          cLog->LogWarningExSafe(
-            "Sql failed to read key table because $ ($<$>)!",
-            SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
-          SqlCreatePrivateKey();
-          return;
-        } // If not enough results?
-        if(srKeys.size() != cCrypt->pkKey.qkData.size())
-        { // Log failure and create a new private key
-          cLog->LogWarningExSafe("Sql read only $ of $ key table records!",
-            srKeys.size(), cCrypt->pkKey.qkData.size());
-          SqlCreatePrivateKey();
-          return;
-        } // Record index number
-        size_t stIndex = 0;
-        // Update the private key parts
-        for(const SqlRecordsMap &rItem : srKeys)
-        { // Get reference to data item and if it's not the right type?
-          const SqlData &sdRef = rItem.cbegin()->second;
-          if(sdRef.iType != SQLITE_INTEGER)
-          { // Log failure and create new private key table
-            cLog->LogWarningExSafe(
-              "Sql key table at column $ not correct type ($)!",
-              stIndex, sdRef.iType);
-            SqlCreatePrivateKey();
-            return;
-          } // Read record data. It must be 8 bytes. If it isnt?
-          if(sdRef.MemSize() != sizeof(sqlite3_int64))
-          { // Log failure and create new private key table
-            cLog->LogWarningExSafe(
-              "Sql key table at column $ expected $ not $ bytes!",
-              stIndex, sizeof(sqlite3_int64), sdRef.MemSize());
-            SqlCreatePrivateKey();
-            return;
-          } // Read in the value to the private key table
-          cCrypt->CryptWritePrivateKey(stIndex++,
-            static_cast<uint64_t>(sdRef.MemReadInt<sqlite3_int64>()));
-        } // Log result and return
-        cLog->LogDebugSafe("Sql loaded key table from database successfully!");
-      }
-    }
   }
   /* -- Init database called from LuaLib ----------------------------------- */
   void SqlInit(const StdStringView &ssvDb)
@@ -1431,14 +1216,198 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     } // Set to this database and set name
     sqlDB = sqlDBtemp;
     NameSet(strDb);
-    // Load schema version then private key
-    SqlLoadSchemaVersion();
-    SqlLoadPrivateKey();
+    // Reserve memory if required
+    if(ctParent.iLookasideCount && ctParent.iLookasideSize)
+    { // Perform reserve of memory and capture result
+      SqlSetError(sqlite3_db_config(sqlDB, SQLITE_DBCONFIG_LOOKASIDE,
+        nullptr, ctParent.iLookasideSize, ctParent.iLookasideCount));
+      // If error occurred?
+      if(SqlGetError() != SQLITE_OK)
+      { // Show warning
+        cLog->LogWarningExSafe("Sql could not preallocate $ ($x$) of "
+          " lookaside memory because $ ($<$>)!",
+          StrToBytes(ctParent.stLookaside), ctParent.iLookasideCount,
+          StrToBytes(ctParent.iLookasideSize), SqlGetErrorStr(),
+          SqlGetErrorAsIdString(), SqlGetError());
+        // Clear error state
+        SqlSetError();
+      } // Show preallocation success
+      else cLog->LogInfoExSafe("Sql preallocated $ ($x$) of lookaside memory.",
+        StrToBytes(ctParent.stLookaside), ctParent.iLookasideCount,
+        StrToBytes(ctParent.iLookasideSize));
+    } // No reserve lookahead memory
+    // Here we load the schema version. This tells us if the cvars and
+    // private key layout is how we expect it to be. So if the table exists
+    // we move to the part where we don't need to (re)create the table.
+    if(!SqlIsTableExist(ctParent.ssvSKeyTable)) goto SchemaNoTable;
+    // Check schema table record count
+    switch(SqlGetRecordCount(ctParent.ssvSKeyTable))
+    { // Error reading table?
+      case StdMaxSizeT:
+      { // Log failure and create a new private key
+        cLog->LogWarningExSafe(
+          "Sql failed to read schema table because $ ($<$>)!",
+          SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
+        goto SchemaDropTable;
+      } // Any other value is not allowed
+      default:
+      { // Read schema version key and if failed?
+        if(SqlExecute(StrFormat("SELECT `$` from `$` WHERE `$`=?",
+             ctParent.ssvSValueColumn, ctParent.ssvSKeyTable,
+             ctParent.ssvSIndexColumn), ctParent.ssvSVersionKey))
+        { // Log failure and create a new private key
+          cLog->LogWarningExSafe(
+            "Sql failed to read schema version because $ ($<$>)!",
+            SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
+          goto SchemaDropTable;
+        } // If not enough results?
+        if(srKeys.empty())
+        { // Log failure and create a new private key
+          cLog->LogWarningSafe("Sql did find any schema version record!");
+          goto SchemaDropTable;
+        } // Get reference to version and check its valid
+        const SqlData &sdRef = srKeys.front().cbegin()->second;
+        if(sdRef.iType != SQLITE_INTEGER)
+        { // Log failure and create new private key table
+          cLog->LogWarningExSafe(
+            "Sql schema version record type of $ not SQLITE_INTEGER!",
+            sdRef.iType);
+          goto SchemaDropTable;
+        } // Read record data. It must be 8 bytes. If it isnt?
+        if(sdRef.MemSize() != sizeof(sqlite3_int64))
+        { // Log failure and create new private key table
+          cLog->LogWarningExSafe(
+            "Sql schema version record size of $ not correct size of $!",
+            sdRef.MemSize(), sizeof(sqlite3_int64));
+          break;
+        } // Convert to integer and compare
+        switch(const sqlite3_int64 llLVersion =
+          sdRef.MemReadInt<sqlite3_int64>())
+        { // Is our correct version?
+          case llVersion:
+            // Notify log of correct version
+            cLog->LogDebugExSafe("Sql schema version $ verified!", llLVersion);
+            break;
+          // Is different version?
+          default:
+            // Notify log of version difference and create new version key
+            cLog->LogWarningExSafe("Sql schema version of $ different from "
+              "engine version of $!", llLVersion, llVersion);
+            // Set updated to the new version
+            goto SchemaSetup;
+        } // Done
+        goto SchemaCheckFinished;
+      }
+    } // Could not read new private key so setup new private key
+    SchemaDropTable:
+    // Try to drop the original private key table
+    if(SqlDropTable(ctParent.ssvSKeyTable))
+      cLog->LogWarningExSafe(
+        "Sql failed to drop schema table because $ ($<$>)!",
+        SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
+    // Skipped dropping non-existant table
+    SchemaNoTable:
+    // Now try to create the table that holds the private key and if failed?
+    if(!SqlExecuteAndSuccess(StrFormat(
+          "CREATE table `$`(`$` TEXT UNIQUE NOT NULL,"
+          "`$` INTEGER NOT NULL)",
+          ctParent.ssvSKeyTable, ctParent.ssvSIndexColumn,
+          ctParent.ssvSValueColumn)))
+      cLog->LogWarningExSafe(
+        "Sql failed to create schema table because $ ($<$>)!",
+        SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
+    // Skipped drop and recreation of existing table
+    SchemaSetup:
+    // Now try to create the table that holds the private key and if failed?
+    if(!SqlExecuteAndSuccess(StrFormat(
+          "INSERT or REPLACE into `$`(`$`,`$`) VALUES(?,?)",
+          ctParent.ssvSKeyTable, ctParent.ssvSIndexColumn,
+          ctParent.ssvSValueColumn), ctParent.ssvSVersionKey, llVersion))
+      cLog->LogWarningExSafe(
+        "Sql failed to insert schema version record because $ ($<$>)!",
+        SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
+    // Notify log of version update
+    else cLog->LogInfoExSafe("Sql schema version updated to $.", llVersion);
+    // Finished schema check
+    SchemaCheckFinished:
+    // Here we load the current or recreate a random private key. This private
+    // key protects all CVars marked as PROTECTED with this key. The private
+    // key only stays in the database and not anywhere else. Of course, keeping
+    // the private key and the encrypted data together is pointless for true
+    // encryption, but if someone really wanted your data, they'd find a more
+    // brutal method regardless. It just delays the human-eye, human slowness
+    // and won't show data in plain-text at least.
+    if(!SqlIsTableExist(ctParent.ssvPKeyTable)) SqlCreatePrivateKeyNoDrop();
+    // Check record count
+    switch(const size_t stCount = SqlGetRecordCount(ctParent.ssvPKeyTable))
+    { // Error reading table?
+      case StdMaxSizeT:
+      { // Log failure and create a new private key
+        cLog->LogWarningExSafe(
+          "Sql failed to read key table because $ ($<$>)!",
+          SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
+        SqlCreatePrivateKey();
+        goto PrivateKeyFinished;
+      } // Any other value is not allowed
+      default:
+      { // Log failure and create a new private key
+        cLog->LogWarningExSafe("Sql key table corrupt ($ != $)!",
+          stCount, cCrypt->pkKey.qkData.size());
+        SqlCreatePrivateKey();
+        goto PrivateKeyFinished;
+      } // Read enough entries?
+      case Crypt::stPkTotalCount:
+      { // Read keys and if failed?
+        if(SqlExecute(StrFormat("SELECT `$` from `$` ORDER BY `$` ASC",
+          ctParent.ssvPValueColumn, ctParent.ssvPKeyTable,
+          ctParent.ssvPIndexColumn)))
+        { // Log failure and create a new private key
+          cLog->LogWarningExSafe(
+            "Sql failed to read key table because $ ($<$>)!",
+            SqlGetErrorStr(), SqlGetErrorAsIdString(), SqlGetError());
+          SqlCreatePrivateKey();
+          goto PrivateKeyFinished;
+        } // If not enough results?
+        if(srKeys.size() != cCrypt->pkKey.qkData.size())
+        { // Log failure and create a new private key
+          cLog->LogWarningExSafe("Sql read only $ of $ key table records!",
+            srKeys.size(), cCrypt->pkKey.qkData.size());
+          SqlCreatePrivateKey();
+          goto PrivateKeyFinished;
+        } // Record index number
+        size_t stIndex = 0;
+        // Update the private key parts
+        for(const SqlRecordsMap &rItem : srKeys)
+        { // Get reference to data item and if it's not the right type?
+          const SqlData &sdRef = rItem.cbegin()->second;
+          if(sdRef.iType != SQLITE_INTEGER)
+          { // Log failure and create new private key table
+            cLog->LogWarningExSafe(
+              "Sql key table at column $ not correct type ($)!",
+              stIndex, sdRef.iType);
+            SqlCreatePrivateKey();
+            goto PrivateKeyFinished;
+          } // Read record data. It must be 8 bytes. If it isnt?
+          if(sdRef.MemSize() != sizeof(sqlite3_int64))
+          { // Log failure and create new private key table
+            cLog->LogWarningExSafe(
+              "Sql key table at column $ expected $ not $ bytes!",
+              stIndex, sizeof(sqlite3_int64), sdRef.MemSize());
+            SqlCreatePrivateKey();
+            goto PrivateKeyFinished;
+          } // Read in the value to the private key table
+          cCrypt->CryptWritePrivateKey(stIndex++,
+            static_cast<uint64_t>(sdRef.MemReadInt<sqlite3_int64>()));
+        } // Log result and return
+        cLog->LogDebugSafe("Sql loaded key table from database successfully!");
+      }
+    } // Finish loading private key
+    PrivateKeyFinished:
     // Log successfull initialisation and return success
     cLog->LogInfoExSafe("Sql core database '$' initialised.", NameGet());
     return true;
   }
-  /* -- Constructor without registration --------------------------- */ public:
+  /* -- Constructor without registration ----------------------------------- */
   explicit Sql() :
     /* -- Initialisers ----------------------------------------------------- */
     ICHelperSql{ cSqls, this },        // Register the object in collector
@@ -1500,6 +1469,25 @@ static CVarReturn SqlLockingModeModified(const bool bState)
 static CVarReturn SqlIncVacuumModified(const uint64_t ullVal)
   { cSql->SqlPragma(StrFormat("incremental_vacuum($)", ullVal));
     return ACCEPT; }
+/* -- sql_lascount cvar was modified --------------------------------------- */
+static CVarReturn SqlLookasideCountModified(const int iCount)
+{ // Must not be less than 8 bytes, be divisible by 8 and no larger than 65536
+  return !iCount ? ACCEPT :
+    (iCount % CHAR_BIT == 0 ? CVarSimpleSetIntNLG(
+      cSqls->iLookasideCount, iCount, CHAR_BIT, 65536) : DENY);
+}
+/* -- sql_lassize cvar was modified ---------------------------------------- */
+static CVarReturn SqlLookasideSizeModified(const int iSize)
+{ // If not set, the count must not be set too
+  if(!iSize) return BoolToCVarReturn(!cSqls->iLookasideCount);
+  // Update the new value
+  cSqls->iLookasideSize = iSize;
+  // Calculate total memory to be allocated
+  cSqls->stLookaside =
+    static_cast<size_t>(cSqls->iLookasideSize * cSqls->iLookasideCount);
+  // Must be less than 2GB
+  return BoolToCVarReturn(cSqls->stLookaside <= 2147418112);
+}
 /* -- sql_softlimit cvar was modified -------------------------------------- */
 static CVarReturn SqlSetSoftLimit(const size_t stSize)
 { // Don't call anything if zero
@@ -1601,9 +1589,6 @@ CTOR_END(Sqls, Sql, SQL, SqlInit(), SqlDeInit(),,
     "error reading tables",  /* 4-5 */ "tables exist",
     "error reading records", /* 6-7 */ "records exist"
   }, "unknown" },                      // Unknown reason
-  tlTypes{{                            // SQLITE_* types
-    "None", "Integer", "Float", "Text", "Blob", "Null"
-  }, "Unknown" },                      // Unknown type
   strMemoryDBName{ ":memory:" },       // Create a memory database by default
   strCVKeyColumn{ "K" },               // Init name of cvars 'key' column
   strCVFlagsColumn{ "F" },             // Init name of cvars 'flags' column
@@ -1623,6 +1608,9 @@ CTOR_END(Sqls, Sql, SQL, SqlInit(), SqlDeInit(),,
   ssvSIndexColumn{ "K" },              // Init name of schema 'key' column
   ssvSValueColumn{ "V" },              // Init name of schema 'value' column
   ssvSVersionKey{ "V" },               // Init name of version # key in schema
+  iLookasideCount(0),                  // Initialised by cvar 'sql_lascount'
+  iLookasideSize(0),                   // Initialised by cvar 'sql_lassize'
+  stLookaside(0),                      // Initialised by above cvars
   uQueryRetries(3),                    // Initially 3 retries
   cdRetry{ cd1S })                     // Initially wait 1 second per retry
 /* ------------------------------------------------------------------------- */
