@@ -26,27 +26,37 @@ using namespace IStd::P;               using namespace IString::P;
 using namespace ISystem::P;            using namespace ISysUtil::P;
 using namespace IUtil::P;              using namespace LSql;
 /* -- Replacement for SQLITE_TRANSIENT which cases warnings ---------------- */
-static sqlite3_destructor_type fcbSqliteTransient =
+static const sqlite3_destructor_type fcbSqliteTransient =
   reinterpret_cast<sqlite3_destructor_type>(-1);
 /* -- Single argument execution concept (SqlDoExecuteParam()) -------------- */
+template<typename AnyType>             // Is a const char pointer?
+  constexpr static bool StdIsConstCharPtr = StdIsSame<AnyType, const char*>;
+template<typename AnyType>             // Is a 'Memory' or 'MemConst' class?
+  constexpr static bool StdIsMemoryClass =
+    StdIsSame<AnyType, MemConst> || StdIsSame<AnyType, Memory>;
 template<typename AnyType,                                     // Any type
          typename DecayedType = StdRemoveConstVolRef<AnyType>> // Omit &const
 concept SqlIsValidSingleArgExec =
   StdIsIntegral<DecayedType> ||        // Is an integer?...
   StdIsFloat<DecayedType> ||           // ...or is a float?
   StdIsString<DecayedType> ||          // ...or is an std::string(_view)?
-  StdIsSame<DecayedType, MemConst> ||  // ...or is a 'MemConst' class?
-  StdIsSame<DecayedType, Memory>;      // ...or is a 'Memory' class?
+  StdIsMemoryClass<DecayedType>;       // ...or is a 'Memoery/MemConst' class?
 /* -- Double argument execution concept (SqlDoExecuteParam()) -------------- */
+template<typename AnyType1, typename AnyType2>
+  constexpr static bool StdIsCharInt =
+    StdIsConstCharPtr<AnyType1> &&     // Type 1 is const char*?
+    StdIsIntegral<AnyType2>;           // ...and type 2 is integral?
+template<typename AnyType1, typename AnyType2>
+  constexpr static bool StdIsIntChar =
+    StdIsIntegral<AnyType1> &&         // Type 1 is integral?
+    StdIsConstCharPtr<AnyType2>;       // ...and type 2 is const char*?
 template<typename AnyType1,                                      // Any type 1
          typename AnyType2,                                      // Any type 2
          typename DecayedType1 = StdRemoveConstVolRef<AnyType1>, // Omit &const
          typename DecayedType2 = StdRemoveConstVolRef<AnyType2>> // Omit &const
 concept SqlIsValidDoubleArgExec =
-  (StdIsConstCharPtr<DecayedType1> &&  // Type 1 is const char*?
-   StdIsIntegral<DecayedType2>) ||     // ...and type 2 is integral?
-  (StdIsIntegral<DecayedType1> &&      // ...or type 1 is integral?
-   StdIsConstCharPtr<DecayedType2>);   // ...and type 2 is const char*?
+  StdIsCharInt<DecayedType1, DecayedType2> ||  // const char* / integer?
+  StdIsIntChar<DecayedType1, DecayedType2>;    // integer / const char*?
 /* ------------------------------------------------------------------------- */
 namespace P {                          // Start of public module namespace
 /* -- Public typedefs ------------------------------------------------------ */
@@ -304,8 +314,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
   { // Get decayed type without reference or const
     using DecayedType = StdRemoveConstVolRef<AnyType>;
     // Is a memory block?
-    if constexpr(StdIsSame<DecayedType, MemConst> ||
-                 StdIsSame<DecayedType, Memory>)
+    if constexpr(StdIsMemoryClass<DecayedType>)
     { // Log the parameter
       cLog->LogNLCDebugExSafe("- Arg #$<Mem/Blob> = $ bytes.",
         iCol, atVal.template MemSize<int>());
@@ -387,8 +396,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
     using DecayedType1 = StdRemoveConstVolRef<AnyType1>;
     using DecayedType2 = StdRemoveConstVolRef<AnyType2>;
     // Is text? (const size_t, const char*)
-    if constexpr(StdIsIntegral<DecayedType1> &&
-                (StdIsConstCharPtr<DecayedType2>))
+    if constexpr(StdIsIntChar<DecayedType1, DecayedType2>)
     { // Log the parameter
       cLog->LogDebugExSafe("- Arg #$<Size+CStr/Text> = \"$\" ($ bytes).",
         iCol, atTwo, atOne);
@@ -396,8 +404,7 @@ CTOR_MEM_BEGIN_CSLAVE(Sqls, Sql, ICHelperUnsafe),
       SqlSetError(sqlite3_bind_text(stmtData, iCol, atTwo,
         UtilIntOrMax<int>(atOne), fcbSqliteTransient));
     } // Is blob? (const char*, const size_t)
-    else if constexpr(StdIsConstCharPtr<DecayedType1> &&
-                      StdIsIntegral<DecayedType2>)
+    else if constexpr(StdIsCharInt<DecayedType1, DecayedType2>)
     { // Log the parameter
       cLog->LogNLCDebugExSafe("- Arg #$<Ptr+Size/Blob> = $ bytes.",
         iCol, atTwo);

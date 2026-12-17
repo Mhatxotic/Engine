@@ -92,8 +92,6 @@ template<typename AnyType>
   constexpr static size_t StdExtent = ::std::extent_v<AnyType>;
 template<typename AnyType>
   constexpr static size_t StdTupleSize = ::std::tuple_size_v<AnyType>;
-template<typename AnyType>
-  concept StdIsConstCharPtr = StdIsSame<AnyType, const char*>;
 template<class AnyType>
   constexpr static bool StdIsTrCopyable =
     ::std::is_trivially_copyable_v<AnyType>;
